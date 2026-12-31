@@ -1,0 +1,246 @@
+;; expect: reject TypeMismatch test
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; As InPlacePushedArgumentsKeepTheirOrder but with the long spine at the top (not under a Π):
+;; the control case at nesting depth 0. A type error.
+(data (Bool) () () (Type 0) (tt) (ff))
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(record (R) () (Type 0) (fst ℕ) (snd ℕ))
+
+(define (G)
+  (-> ((_ : Bool)) (Type 0))
+  (lambda (b)
+    ((eliminator Bool 1) (lambda (_) (Type 0)) (-> ((_ : ℕ)) ℕ) R b)))
+
+(define (K) (-> ((_ : Bool)) Bool) (lambda (b) b))
+
+(define (test)
+  (->
+    ((Q
+       :
+       (->
+         ((_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (b : Bool)
+          (_ : (G b)))
+         (Type 0)))
+     (_
+       :
+       (Q
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         zero
+         tt
+         (lambda (n) n))))
+    (Q
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      zero
+      ff
+      (product (fst zero) (snd zero))))
+  (lambda (Q a) a))

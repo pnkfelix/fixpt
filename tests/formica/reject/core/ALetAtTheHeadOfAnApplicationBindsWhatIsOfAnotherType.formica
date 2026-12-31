@@ -1,0 +1,12 @@
+;; expect: reject TypeMismatch t
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A `let` gives the type of what it binds, `let x : K = t in u` (docs/kernel/core.md, "Raw syntax"), and `t` is held to it wherever the
+;; `let` stands (docs/kernel/theory.md, Δ2). Here it stands at the head of an application, where its type is inferred, and binds an element of B at A.
+;; Its body does not mention what is bound.
+
+(define (t)
+  (-> ((A : (Type 0)) (B : (Type 0)) (a : A) (b : B) (f : (-> ((_ : A)) A)))
+    A)
+  (lambda (A B a b f) ((let ((x : A b)) f) a)))

@@ -1,0 +1,15 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Two references with the same four, or five, level arguments are one type.
+
+(data (T a b c d) () () (Type 0) (t))
+
+(define (four) (-> ((_ : (inst T 0 0 0 1))) (inst T 0 0 0 1)) (lambda (x) x))
+
+(data (U a b c d e) () () (Type 0) (u))
+
+(define (five)
+  (-> ((_ : (inst U 0 0 0 0 1))) (inst U 0 0 0 0 1))
+  (lambda (x) x))

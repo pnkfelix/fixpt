@@ -1,0 +1,11 @@
+;; expect: reject InvalidSignature R
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The field names of a declared record are PAIRWISE distinct (docs/kernel/theory-data.md, row Δ4a, as in P3). Here the
+;; first and the third are one name, with another between them. Were R admitted, .f would have two readings.
+;; Twin: accept/signatures/RecordFieldTwiceAtADistanceTwin.
+
+(data (Two) () () (Type 0) (a) (b))
+
+(record (R) () (Type 0) (f Two) (g Two) (f Two))

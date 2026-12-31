@@ -1,0 +1,18 @@
+;; expect: reject UnboundName claim
+;; stage: K1
+;; theory: J9.v3
+;; twin: accept/theory/J9AVariableOfEachKind.core.antt; broken: the λ binds no name where it bound α, and the body still says α. (The α of the type is bound there alone)
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J9: a variable α : 𝔽 is a cofibration where the context gives it, and
+;; nowhere else.
+
+(define (claim)
+  (->
+    ((A : (Type 0))
+     (f : (-> ((_ : A) (i : dim) (α : cof)) A))
+     (_ : A)
+     (i : dim)
+     (α : cof))
+    A)
+  (lambda (A f x (i : dim) (_ : cof)) (f x i α)))

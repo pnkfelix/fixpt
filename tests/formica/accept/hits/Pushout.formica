@@ -1,0 +1,54 @@
+;; expect: accept
+;; stage: K2b
+;; nf: glued
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The pushout of f : C → A and g : C → B (docs/kernel/hits.md): `push c`'s faces apply the
+;; PARAMETERS f and g inside the external arguments of earlier constructors —
+;; `[i=0 ↦ inl (f c) | i=1 ↦ inr (g c)]` — which is why a path constructor's value, and so its
+;; term, carries the declaration's parameters (docs/kernel/signatures.md R3): `push A B C f g c 0`
+;; must be `inl (f c)` with nothing but the term in hand. `glued` checks that it is.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Pushout)
+  ((A : (Type 0))
+   (B : (Type 0))
+   (C : (Type 0))
+   (f : (-> ((_ : C)) A))
+   (g : (-> ((_ : C)) B)))
+  ()
+  (Type 0)
+  (inl (_ : A))
+  (inr (_ : B))
+  (push (c : C) (i : dim) ((= i 0) (inl (f c))) ((= i 1) (inr (g c)))))
+
+;; ℕ ⊔_ℕ ℕ along suc and (λ n. n): the point n of the right copy is glued to suc n on the left
+(define (P) (Type 0) (Pushout ℕ ℕ ℕ (lambda (n) (suc n)) (lambda (n) n)))
+
+(define (glue)
+  (-> ((n : ℕ)) (path P (inl (suc n)) (inr n)))
+  (lambda (n) (cube (i) (push ℕ ℕ ℕ (lambda (n) (suc n)) (lambda (n) n) n i))))
+
+;; recursion into ℕ: both copies by the identity is NOT a map out of the pushout (suc n ≠ n);
+;; left copy by pred, right copy by the identity is, with the constant path on each `push`
+(define (pred)
+  (-> ((_ : ℕ)) ℕ)
+  (lambda (k) ((eliminator ℕ 0) (lambda (_) ℕ) zero (lambda (j _) j) k)))
+
+(define (collapse)
+  (-> ((_ : P)) ℕ)
+  (lambda (x)
+    ((eliminator Pushout 0)
+     ℕ
+     ℕ
+     ℕ
+     (lambda (n) (suc n))
+     (lambda (n) n)
+     (lambda (_) ℕ)
+     (lambda (a) (pred a))
+     (lambda (b) b)
+     (lambda (c) (cube (_) c))
+     x)))
+
+(define (glued) ℕ (collapse (at (glue (suc (suc zero))) 0)))

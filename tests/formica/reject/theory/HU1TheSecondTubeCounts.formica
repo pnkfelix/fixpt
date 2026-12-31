@@ -1,0 +1,69 @@
+;; expect: reject TypeMismatch claim
+;; stage: K3
+;; theory: HU1
+;; twin: accept/theory/HU1WithTwoTubesOfTwoBodies.core.antt; broken: the right side has another second tube
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-universe.md, row HU1: every tube of a composition at a composite type enters its value. t1 and
+;; t1' agree at y = r, so both compositions stand over one cap. Elsewhere they are two variables, so the two
+;; compositions, which differ on the second face alone, are not equal.
+
+(define (F α)
+  (->
+    ((i : dim)
+     (j : dim)
+     (φ : cof)
+     (b : (-> ((z : dim) (holds (or (= z i) φ))) (Type α))))
+    (Type α))
+  (lambda ((i : dim) (j : dim) (φ : cof) b)
+    (hcom i j (Type α) ((φ (z) (b z holds))) (b i holds))))
+
+(define (claim α)
+  (->
+    ((i : dim)
+     (j : dim)
+     (r : dim)
+     (r* : dim)
+     (k : dim)
+     (φ : cof)
+     (b : (-> ((z : dim) (holds (or (= z i) φ))) (Type α)))
+     (t0 : (-> ((_ : dim)) ((inst F α) i j φ b)))
+     (t1 : (-> ((_ : dim)) ((inst F α) i j φ b)))
+     (t1* : (-> ((y : dim)) (sub ((inst F α) i j φ b) ((= y r) (t1 r)))))
+     (c
+       :
+       (sub
+         ((inst F α) i j φ b)
+         ((or (= k 0) (= k 1)) (system ((= k 0) (t0 r)) ((= k 1) (t1 r))))))
+     (P : (-> ((_ : ((inst F α) i j φ b))) (Type 0)))
+     (_
+       :
+       (P
+         (hcom
+           r
+           r*
+           ((inst F α) i j φ b)
+           (((= k 0) (y) (t0 y)) ((= k 1) (y) (t1 y)))
+           (out-sub c)))))
+    (P
+      (hcom
+        r
+        r*
+        ((inst F α) i j φ b)
+        (((= k 0) (y) (t0 y)) ((= k 1) (y) (out-sub (t1* y))))
+        (out-sub c))))
+  (lambda
+    ((i : dim)
+     (j : dim)
+     (r : dim)
+     (r* : dim)
+     (k : dim)
+     (φ : cof)
+     b
+     t0
+     t1
+     t1*
+     c
+     P
+     p)
+    p))

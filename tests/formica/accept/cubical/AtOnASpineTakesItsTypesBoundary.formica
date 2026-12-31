@@ -1,0 +1,33 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The type of a stuck term is read along its eliminations (docs/kernel/extension-types.md, section 12, the table): past
+;; arguments, past a projection whose type mentions an earlier field, and past another `@`.
+(define (app)
+  (->
+    ((A : (Type 0)) (f : (-> ((x : A) (y : A)) (path A x y))) (a : A) (b : A))
+    (path A a b))
+  (lambda (A f a b) (cube (i) (at (f a b) i))))
+
+(define (proj)
+  (-> ((A : (Type 0)) (r : (productof (pt A) (loop (path A pt pt)))))
+    (path A (extract r pt) (extract r pt)))
+  (lambda (A r) (cube (i) (at (extract r loop) i))))
+
+(define (square)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (s : (path (path A a a) (cube (_) a) (cube (_) a))))
+    (path A a a))
+  (lambda (A a s) (cube (j) (at (at s 0) j))))
+
+(define (inner)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (s : (path (path A a a) (cube (_) a) (cube (_) a)))
+     (i : dim))
+    (path A a a))
+  (lambda (A a s (i : dim)) (cube (j) (at (at s i) j))))

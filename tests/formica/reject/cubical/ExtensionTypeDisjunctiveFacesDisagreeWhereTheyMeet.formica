@@ -1,0 +1,12 @@
+;; expect: reject BoundaryMismatch Bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; As ExtensionTypeFacesDisagreeAtACorner for faces that are not single equations, which formation
+;; treats clause by clause (docs/kernel/extension-types.md §1 "Formation"): x = 0 ∨ x = 1 meets y
+;; = 0 at two corners, and a differs from b at both.
+;; Twin: accept/cubical/ExtensionTypeDisjunctiveFacesDisagreeWhereTheyMeetTwin.core.antt.
+
+(define (Bad)
+  (-> ((A : (Type 0)) (a : A) (b : A)) (Type 0))
+  (lambda (A a b) (ext (x y) A ((or (= x 0) (= x 1)) a) ((= y 0) b))))

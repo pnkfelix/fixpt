@@ -1,0 +1,11 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Introduction checks the body against EVERY face under that face (docs/kernel/extension-types.md §2).
+;; Here the body meets the two edge faces (p's endpoints are a) but not the diagonal: p @ i is not
+;; a at a generic i = j.
+(define (bad)
+  (-> ((A : (Type 0)) (a : A) (p : (path A a a)))
+    (ext (i j) A ((= i 0) a) ((= i 1) a) ((= i j) a)))
+  (lambda (A a p) (cube (i j) (at p i))))

@@ -1,0 +1,134 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; An eliminator with a method of 35 binders computes.
+
+(data (B) () () (Type 0) (tt) (ff))
+
+(data (W) () () (Type 0)
+  (z)
+  (s (_ : W))
+  (big
+    (_ : W)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)))
+
+(define (f)
+  (->
+    ((_ : W)
+     (_ : B)
+     (_ : B)
+     (_ : B)
+     (_ : B)
+     (_ : B)
+     (_ : B)
+     (_ : B)
+     (_ : B)
+     (_ : B)
+     (_ : B)
+     (_ : B)
+     (_ : B)
+     (_ : B)
+     (_ : B))
+    B)
+  (lambda (u a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13)
+    ((eliminator W 0)
+     (lambda (_)
+       (->
+         ((_ : B)
+          (_ : B)
+          (_ : B)
+          (_ : B)
+          (_ : B)
+          (_ : B)
+          (_ : B)
+          (_ : B)
+          (_ : B)
+          (_ : B)
+          (_ : B)
+          (_ : B)
+          (_ : B)
+          (_ : B))
+         B))
+     (lambda (a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13) a0)
+     (lambda (_ r a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13)
+       (r a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13))
+     (lambda
+       (_
+         r
+         y0
+         y1
+         y2
+         y3
+         y4
+         y5
+         y6
+         y7
+         y8
+         y9
+         y10
+         y11
+         y12
+         y13
+         y14
+         y15
+         y16
+         y17
+         y18
+         y19
+         a0
+         a1
+         a2
+         a3
+         a4
+         a5
+         a6
+         a7
+         a8
+         a9
+         a10
+         a11
+         a12
+         a13)
+       (r a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13))
+     u
+     a0
+     a1
+     a2
+     a3
+     a4
+     a5
+     a6
+     a7
+     a8
+     a9
+     a10
+     a11
+     a12
+     a13)))
+
+(define (t)
+  (->
+    ((P : (-> ((_ : B)) (Type 0)))
+     (_ : (P (f (s (s z)) tt ff ff ff ff ff ff ff ff ff ff ff ff ff))))
+    (P tt))
+  (lambda (P p) p))

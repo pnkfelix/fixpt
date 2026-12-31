@@ -1,0 +1,82 @@
+;; expect: accept
+;; stage: K2b
+;; nf: total
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Length-indexed vectors, the first indexed family (docs/kernel/signatures.md's `A ⊢ Vec`;
+;; docs/kernel/eliminators.md, the `Vec` instance): the index telescope is written after the
+;; colon, each constructor's target says at which length it builds, and a recursive argument
+;; names the length of the sub-vector. The eliminator's motive ranges over the index AND the
+;; vector, and ι fires at the refined index with no equation in sight —
+;; `elim … (suc m) (vcons m x xs) ≡ m_cons m x xs (elim … m xs)`. `total` folds a concrete vector
+;; built by `append` and `map`, so its normal form (a numeral) pins ι at every length.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (add)
+  (-> ((_ : ℕ) (_ : ℕ)) ℕ)
+  (lambda (m n)
+    ((eliminator ℕ 0) (lambda (_) ℕ) n (lambda (k ih) (suc ih)) m)))
+
+(data (Vec) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (vnil (target zero))
+  (vcons (m : ℕ) (_ : A) (_ : (Vec m)) (target (suc m))))
+
+;; fold: the motive ignores the vector but must still take the index
+(define (sum)
+  (-> ((n : ℕ) (_ : (Vec ℕ n))) ℕ)
+  (lambda (n v)
+    ((eliminator Vec 0)
+     ℕ
+     (lambda (k _) ℕ)
+     zero
+     (lambda (m x xs ih) (add x ih))
+     n
+     v)))
+
+;; map: the motive's result type is indexed by the same length
+(define (map)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (_ : (-> ((_ : A)) B))
+     (n : ℕ)
+     (_ : (Vec A n)))
+    (Vec B n))
+  (lambda (A B f n v)
+    ((eliminator Vec 0)
+     A
+     (lambda (k _) (Vec B k))
+     vnil
+     (lambda (m x xs ih) (vcons m (f x) ih))
+     n
+     v)))
+
+;; append: the result length is computed by add, and ι at ℕ makes the types meet
+;; (add (suc m) n ≡ suc (add m n), so vcons (add m n) … : Vec A (add (suc m) n))
+(define (append)
+  (-> ((A : (Type 0)) (m : ℕ) (n : ℕ) (_ : (Vec A m)) (_ : (Vec A n)))
+    (Vec A (add m n)))
+  (lambda (A m n xs ys)
+    ((eliminator Vec 0)
+     A
+     (lambda (k _) (Vec A (add k n)))
+     ys
+     (lambda (k x xs ih) (vcons (add k n) x ih))
+     m
+     xs)))
+
+(define (one) ℕ (suc zero))
+
+(define (two) ℕ (suc one))
+
+(define (three) ℕ (suc two))
+
+(define (v12) (Vec ℕ two) (vcons one one (vcons zero two vnil)))
+
+(define (v3) (Vec ℕ one) (vcons zero three vnil))
+
+;; [1,2] ++ [3], doubled, summed: (1+2+3)·2 = 12
+(define (total)
+  ℕ
+  (sum three (map ℕ ℕ (lambda (x) (add x x)) three (append ℕ two one v12 v3))))

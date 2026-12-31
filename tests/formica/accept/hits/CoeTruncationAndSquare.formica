@@ -1,0 +1,169 @@
+;; expect: accept
+;; stage: K2b
+;; nf: tmove
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The correction of fixtures/accept/hits/CoeSuspension.core.antt where it cannot be optimized away
+;; (docs/kernel/kan-data.md "Coercion"; Cavallo–Harper, CHTT Part IV §6.3: the faces "may not commute
+;; with coercion on the nose"): the propositional truncation's `squash x y i` has RECURSIVE
+;; variables as faces, so along `z. Trunc (F z)` the tubes are `z. coe z 1 (coe 0 z x)` — two
+;; coercions that no rule composes (no regularity) — around the rebuilt `squash (coe x) (coe y) i`;
+;; the nf pins exactly that. Restricting after building: at i = 0 it IS `coe 0 1 x` (the tube's
+;; far end), at r = s it is the constructor. Then a two-dimensional constructor in a parameterized
+;; declaration (`sq`, whose faces are an earlier path constructor and points at a field): its
+;; coercion's `i`-tubes are themselves corrected composites of `seg`, its `j`-tubes and corner the
+;; rebuilt points — each checked by restriction, incl. the corner under a conjunction. Last, coe
+;; THROUGH a composite at the truncation goes componentwise (Fig. 8's fhcom rule, Lemma 6.7): under
+;; i = 1 it is coe of that tube's end.
+
+(data (Trunc) ((A : (Type 0))) () (Type 0)
+  (inc (_ : A))
+  (squash (x : Trunc) (y : Trunc) (i : dim) ((= i 0) x) ((= i 1) y)))
+
+(data (Cyl) ((A : (Type 0))) () (Type 0)
+  (inl (_ : A))
+  (inr (_ : A))
+  (seg (a : A) (j : dim) ((= j 0) (inl a)) ((= j 1) (inr a)))
+  (sq
+    (a : A)
+    (i : dim)
+    (j : dim)
+    ((= i 0) (seg a j))
+    ((= i 1) (seg a j))
+    ((= j 0) (inl a))
+    ((= j 1) (inr a))))
+
+(define (tmove)
+  (->
+    ((F : (-> ((_ : dim)) (Type 0)))
+     (x : (Trunc (F 0)))
+     (y : (Trunc (F 0)))
+     (i : dim))
+    (Trunc (F 1)))
+  (lambda (F x y (i : dim)) (coe 0 1 (z) (Trunc (F z)) (squash (F 0) x y i))))
+
+(define (tmove0)
+  (->
+    ((F : (-> ((_ : dim)) (Type 0)))
+     (x : (Trunc (F 0)))
+     (y : (Trunc (F 0)))
+     (i : dim)
+     (u : (Trunc (F 1)))
+     (_ : (path (Trunc (F 1)) (tmove F x y i) u))
+     (holds (= i 0)))
+    (path (Trunc (F 1)) (coe 0 1 (z) (Trunc (F z)) x) u))
+  (lambda (F x y (i : dim) u α (holds (= i 0))) α))
+
+(define (tmove1)
+  (->
+    ((F : (-> ((_ : dim)) (Type 0)))
+     (x : (Trunc (F 0)))
+     (y : (Trunc (F 0)))
+     (i : dim)
+     (u : (Trunc (F 1)))
+     (_ : (path (Trunc (F 1)) (tmove F x y i) u))
+     (holds (= i 1)))
+    (path (Trunc (F 1)) (coe 0 1 (z) (Trunc (F z)) y) u))
+  (lambda (F x y (i : dim) u α (holds (= i 1))) α))
+
+;; backward, and between variables
+(define (tback)
+  (->
+    ((F : (-> ((_ : dim)) (Type 0)))
+     (r : dim)
+     (s : dim)
+     (x : (Trunc (F r)))
+     (y : (Trunc (F r)))
+     (i : dim))
+    (Trunc (F s)))
+  (lambda (F (r : dim) (s : dim) x y (i : dim))
+    (coe r s (z) (Trunc (F z)) (squash (F r) x y i))))
+
+(define (tbackDiag)
+  (->
+    ((F : (-> ((_ : dim)) (Type 0)))
+     (r : dim)
+     (s : dim)
+     (x : (Trunc (F r)))
+     (y : (Trunc (F r)))
+     (i : dim)
+     (u : (Trunc (F s)))
+     (_ : (path (Trunc (F s)) (tback F r s x y i) u))
+     (holds (= r s)))
+    (path (Trunc (F r)) (squash (F r) x y i) u))
+  (lambda (F (r : dim) (s : dim) x y (i : dim) u α (holds (= r s))) α))
+
+(define (cmove)
+  (-> ((F : (-> ((_ : dim)) (Type 0))) (a : (F 0)) (i : dim) (j : dim))
+    (Cyl (F 1)))
+  (lambda (F a (i : dim) (j : dim))
+    (coe 0 1 (z) (Cyl (F z)) (sq (F 0) a i j))))
+
+(define (cmove-i0)
+  (->
+    ((F : (-> ((_ : dim)) (Type 0)))
+     (a : (F 0))
+     (i : dim)
+     (j : dim)
+     (u : (Cyl (F 1)))
+     (_ : (path (Cyl (F 1)) (cmove F a i j) u))
+     (holds (= i 0)))
+    (path (Cyl (F 1)) (coe 0 1 (z) (Cyl (F z)) (seg (F 0) a j)) u))
+  (lambda (F a (i : dim) (j : dim) u α (holds (= i 0))) α))
+
+(define (cmove-j1)
+  (->
+    ((F : (-> ((_ : dim)) (Type 0)))
+     (a : (F 0))
+     (i : dim)
+     (j : dim)
+     (u : (Cyl (F 1)))
+     (_ : (path (Cyl (F 1)) (cmove F a i j) u))
+     (holds (= j 1)))
+    (path (Cyl (F 1)) (inr (coe 0 1 (z) (F z) a)) u))
+  (lambda (F a (i : dim) (j : dim) u α (holds (= j 1))) α))
+
+(define (cmove-corner)
+  (->
+    ((F : (-> ((_ : dim)) (Type 0)))
+     (a : (F 0))
+     (i : dim)
+     (j : dim)
+     (u : (Cyl (F 1)))
+     (_ : (path (Cyl (F 1)) (cmove F a i j) u))
+     (holds (and (= i 1) (= j 0))))
+    (path (Cyl (F 1)) (inl (coe 0 1 (z) (F z) a)) u))
+  (lambda (F a (i : dim) (j : dim) u α (holds (and (= i 1) (= j 0)))) α))
+
+;; coe through a composite at the truncation
+(define (thru)
+  (->
+    ((F : (-> ((_ : dim)) (Type 0)))
+     (x : (Trunc (F 0)))
+     (y : (Trunc (F 0)))
+     (i : dim))
+    (Trunc (F 1)))
+  (lambda (F x y (i : dim))
+    (coe
+      0
+      1
+      (z)
+      (Trunc (F z))
+      (hcom
+        0
+        1
+        (Trunc (F 0))
+        (((= i 0) (k) x) ((= i 1) (k) (squash (F 0) x y k)))
+        x))))
+
+(define (thru1)
+  (->
+    ((F : (-> ((_ : dim)) (Type 0)))
+     (x : (Trunc (F 0)))
+     (y : (Trunc (F 0)))
+     (i : dim)
+     (u : (Trunc (F 1)))
+     (_ : (path (Trunc (F 1)) (thru F x y i) u))
+     (holds (= i 1)))
+    (path (Trunc (F 1)) (coe 0 1 (z) (Trunc (F z)) y) u))
+  (lambda (F x y (i : dim) u α (holds (= i 1))) α))

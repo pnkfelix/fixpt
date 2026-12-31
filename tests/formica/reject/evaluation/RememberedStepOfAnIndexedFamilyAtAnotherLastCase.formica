@@ -1,0 +1,25 @@
+;; expect: reject TypeMismatch claim
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A step of an indexed family's eliminator is remembered under its parameters, motives and ALL its cases.
+;; What it gave at b zero with the last case f, which is f zero, must not be given with the last case g.
+;; Twin: accept/evaluation/RememberedStepOfAnIndexedFamilyAtAnotherLastCaseTwin.core.antt.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (F) () ((_ : ℕ)) (Type 0)
+  (a (target zero))
+  (b (n : ℕ) (target (suc n))))
+
+(define (claim)
+  (->
+    ((M : (-> ((n : ℕ) (_ : (F n))) (Type 0)))
+     (m : (M zero a))
+     (f : (-> ((n : ℕ)) (M (suc n) (b n))))
+     (g : (-> ((n : ℕ)) (M (suc n) (b n))))
+     (Q : (-> ((_ : (M (suc zero) (b zero)))) (Type 0)))
+     (_ : (Q ((eliminator F 0) M m f (suc zero) (b zero))))
+     (_ : (Q ((eliminator F 0) M m f (suc zero) (b zero)))))
+    (Q ((eliminator F 0) M m g (suc zero) (b zero))))
+  (lambda (M m f g Q x y) y))

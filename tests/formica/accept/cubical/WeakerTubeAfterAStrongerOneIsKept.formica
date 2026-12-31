@@ -1,0 +1,25 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Forcing a system may merge clauses the branch has made EQUIVALENT; a clause that is merely
+;; implied by an earlier one covers more and must stay (docs/kernel/cubical.md "The Kan
+;; operations"). The second face i = 0 is implied by
+;; the first, i = 0 ∧ j = 0, and not conversely. Under i = 0 with j generic only the second holds,
+;; and the composite must be that tube's end p @ 1, which is b.
+
+(define (kept)
+  (-> ((A : (Type 0)) (a : A) (b : A) (p : (path A a b)) (i : dim) (j : dim))
+    (sub A ((= i 0) b)))
+  (lambda (A a b p (i : dim) (j : dim))
+    (let
+      ((v
+         :
+         A
+         (hcom
+           0
+           1
+           A
+           (((and (= i 0) (= j 0)) (k) (at p k)) ((= i 0) (k) (at p k)))
+           a)))
+      (in-sub v))))

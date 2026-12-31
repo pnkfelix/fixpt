@@ -1,0 +1,18 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; On the diagonal the two are one type.
+;; Twin of reject/universe/VTypesAtTwoDimensions.core.antt.
+
+(define (ok)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (i : dim)
+     (j : dim)
+     (holds (= i j))
+     (_ : (V i A B e)))
+    (V j A B e))
+  (lambda (A B e (i : dim) (j : dim) (holds (= i j)) t) t))

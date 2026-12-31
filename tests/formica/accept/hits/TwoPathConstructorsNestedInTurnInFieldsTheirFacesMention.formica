@@ -1,0 +1,29 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; As PathConstructorNestedInAFieldItsFacesMention, with two constructors in turn (docs/kernel/hits.md, "External arguments are bound").
+(data (K) ((A : (Type 0))) () (Type 0)
+  (pt (_ : A))
+  (nd (_ : K))
+  (w1 (u : K) (x : dim) ((= x 0) u) ((= x 1) (nd u)))
+  (w2 (u : K) (x : dim) (y : dim) ((= x 0) (nd u)) ((= y 1) (nd u)))
+  (sq
+    (v : K)
+    (x : dim)
+    (y : dim)
+    (z : dim)
+    ((= z 0)
+     (w2
+       (w1
+         (w2 (w1 (w2 (w1 (w2 (w1 (w2 (w1 v x) x y) x) x y) x) x y) x) x y)
+         x)
+       x
+       y))
+    ((= z 1)
+     (w2
+       (w1
+         (w2 (w1 (w2 (w1 (w2 (w1 (w2 (w1 v x) x y) x) x y) x) x y) x) x y)
+         x)
+       x
+       y))))

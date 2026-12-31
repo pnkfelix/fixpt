@@ -1,0 +1,23 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The twin of reject/evaluation/HeadFormOffTheFace: the last use is under the face too.
+(data (T) () () (Type 0) (a) (b))
+
+(define (id) (-> ((_ : T)) T) (lambda (x) x))
+
+(define (point)
+  (-> ((_ : (path T a b)) (_ : dim)) T)
+  (lambda (q (r : dim)) (at q r)))
+
+(define (thm)
+  (-> ((p : (path T a b)) (i : dim) (Q : (-> ((_ : T)) (Type 0))) (_ : (Q a)))
+    T)
+  (lambda (p (i : dim) Q q)
+    (let ((x : T (point p i)))
+      (let
+        ((on : (-> ((holds (= i 0))) (Q (id x))) (lambda ((holds (= i 0))) q)))
+        (let
+          ((again : (-> ((holds (= i 0))) (Q x)) (lambda ((holds (= i 0))) q)))
+          a)))))

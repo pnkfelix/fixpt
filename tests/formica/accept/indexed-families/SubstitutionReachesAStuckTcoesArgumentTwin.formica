@@ -1,0 +1,60 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The honest twin of reject/indexed-families/SubstitutionReachesAStuckTcoesArgument.core.antt. As
+;; SubstitutionReachesAStuckTcoe, for the element that is coerced: a dimension substitution acts on every part of a
+;; tcoe that is stuck on a variable (docs/soundness-ledger.md, stability under substitution). Of the tube only the
+;; coerced element v k mentions k. Under j = 0 the composite is its tube at k := 1 (docs/kernel/theory.md, row H5),
+;; so the coerced element is v 1. underALaterDimension is the reject text with 1 where that has m.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Vec) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (vnil (target zero))
+  (vcons (m : ℕ) (_ : A) (_ : (Vec m)) (target (suc m))))
+
+(define (reaches)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (C : (Type 0))
+     (n : ℕ)
+     (v : (-> ((_ : dim)) (Vec (A 0) n)))
+     (g : (-> ((_ : (Vec (A 1) n))) C))
+     (j : dim))
+    (sub C ((= j 0) (g (tcoe 0 1 (z) (Vec (A z)) (n) (v 1))))))
+  (lambda (A C n v g (j : dim))
+    (let
+      ((c
+         :
+         C
+         (hcom
+           0
+           1
+           C
+           (((= j 0) (k) (g (tcoe 0 1 (z) (Vec (A z)) (n) (v k)))))
+           (g (tcoe 0 1 (z) (Vec (A z)) (n) (v 0))))))
+      (in-sub c))))
+
+(define (underALaterDimension)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (C : (Type 0))
+     (n : ℕ)
+     (v : (-> ((_ : dim)) (Vec (A 0) n)))
+     (g : (-> ((_ : (Vec (A 1) n))) C))
+     (Q : (-> ((_ : C)) (Type 0)))
+     (j : dim)
+     (_
+       :
+       (Q
+         (hcom
+           0
+           1
+           C
+           (((= j 0) (k) (g (tcoe 0 1 (z) (Vec (A z)) (n) (v k)))))
+           (g (tcoe 0 1 (z) (Vec (A z)) (n) (v 0))))))
+     (m : dim)
+     (holds (= j 0)))
+    (Q (g (tcoe 0 1 (z) (Vec (A z)) (n) (v 1)))))
+  (lambda (A C n v g Q (j : dim) y (m : dim) (holds (= j 0))) y))

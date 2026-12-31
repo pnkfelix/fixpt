@@ -1,0 +1,181 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The methods of a stuck eliminator deep in a term follow an equation.
+
+(data (B) () () (Type 0) (tt) (ff))
+
+(axiom (A) (Type 0))
+
+(axiom (b) A)
+
+(axiom (s) (-> ((_ : A)) A))
+
+(axiom (f) (-> ((i : dim) (j : dim)) A))
+
+(axiom (g) (-> ((_ : A) (_ : A)) A))
+
+(axiom (P) (-> ((_ : A)) (Type 0)))
+
+(define (ida) (-> ((_ : A)) A) (lambda (x) x))
+
+(define (U) (Type 0) (productof))
+
+(define (t)
+  (->
+    ((i : dim)
+     (v : B)
+     (_
+       :
+       (P
+         (g
+           (f i i)
+           (s
+             (s
+               (s
+                 (s
+                   (s
+                     (s
+                       (s
+                         (s
+                           (s
+                             (s
+                               (s
+                                 (s
+                                   (s
+                                     (s
+                                       (s
+                                         (s
+                                           (s
+                                             (s
+                                               (s
+                                                 (s
+                                                   (s
+                                                     (s
+                                                       (s
+                                                         (s
+                                                           (s
+                                                             (s
+                                                               (s
+                                                                 (s
+                                                                   (s
+                                                                     (s
+                                                                       (s
+                                                                         (s
+                                                                           ((eliminator
+                                                                              B
+                                                                              0)
+                                                                            (lambda
+                                                                              (_)
+                                                                              A)
+                                                                            (f
+                                                                              i
+                                                                              1)
+                                                                            b
+                                                                            v)))))))))))))))))))))))))))))))))))))
+    U)
+  (lambda ((i : dim) v x)
+    (let
+      ((y
+         :
+         (P
+           (g
+             (f i i)
+             (s
+               (s
+                 (s
+                   (s
+                     (s
+                       (s
+                         (s
+                           (s
+                             (s
+                               (s
+                                 (s
+                                   (s
+                                     (s
+                                       (s
+                                         (s
+                                           (s
+                                             (s
+                                               (s
+                                                 (s
+                                                   (s
+                                                     (s
+                                                       (s
+                                                         (s
+                                                           (s
+                                                             (s
+                                                               (s
+                                                                 (s
+                                                                   (s
+                                                                     (s
+                                                                       (s
+                                                                         (s
+                                                                           (s
+                                                                             ((eliminator
+                                                                                B
+                                                                                0)
+                                                                              (lambda
+                                                                                (_)
+                                                                                A)
+                                                                              (ida
+                                                                                (f
+                                                                                  i
+                                                                                  1))
+                                                                              b
+                                                                              v)))))))))))))))))))))))))))))))))))
+         x))
+      (let
+        ((z
+           :
+           (-> ((holds (= i 0)))
+             (P
+               (g
+                 (f i i)
+                 (s
+                   (s
+                     (s
+                       (s
+                         (s
+                           (s
+                             (s
+                               (s
+                                 (s
+                                   (s
+                                     (s
+                                       (s
+                                         (s
+                                           (s
+                                             (s
+                                               (s
+                                                 (s
+                                                   (s
+                                                     (s
+                                                       (s
+                                                         (s
+                                                           (s
+                                                             (s
+                                                               (s
+                                                                 (s
+                                                                   (s
+                                                                     (s
+                                                                       (s
+                                                                         (s
+                                                                           (s
+                                                                             (s
+                                                                               (s
+                                                                                 ((eliminator
+                                                                                    B
+                                                                                    0)
+                                                                                  (lambda
+                                                                                    (_)
+                                                                                    A)
+                                                                                  (f
+                                                                                    0
+                                                                                    1)
+                                                                                  b
+                                                                                  v))))))))))))))))))))))))))))))))))))
+           (lambda ((holds (= i 0))) x)))
+        (product)))))

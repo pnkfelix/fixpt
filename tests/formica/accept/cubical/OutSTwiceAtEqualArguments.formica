@@ -1,0 +1,125 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Two eliminations of a subtype of a subtype are equal if their arguments are.
+
+(define (U) (Type 0) (productof))
+
+(axiom (A) (Type 0))
+
+(axiom (a) A)
+
+(axiom (s) (-> ((_ : A)) A))
+
+(define (ka) A a)
+
+(axiom (f)
+  (-> ((φ : cof) (_ : A))
+    (sub
+      (let
+        ((z
+           :
+           A
+           (s
+             (s
+               (s
+                 (s
+                   (s
+                     (s
+                       (s
+                         (s
+                           (s
+                             (s
+                               (s
+                                 (s
+                                   (s
+                                     (s
+                                       (s
+                                         (s
+                                           (s
+                                             (s
+                                               (s
+                                                 (s
+                                                   (s
+                                                     (s
+                                                       (s
+                                                         (s
+                                                           (s
+                                                             (s
+                                                               (s
+                                                                 (s
+                                                                   (s
+                                                                     (s
+                                                                       (s
+                                                                         (s
+                                                                           (s
+                                                                             (s
+                                                                               (s
+                                                                                 (s
+                                                                                   (s
+                                                                                     (s
+                                                                                       (s
+                                                                                         (s
+                                                                                           ka))))))))))))))))))))))))))))))))))))))))))
+        (sub (-> ((_ : U)) U) (φ (lambda (x) x))))
+      (#f (in-sub (lambda (x) x))))))
+
+(axiom (g)
+  (-> ((φ : cof) (_ : A))
+    (sub
+      (let
+        ((z
+           :
+           A
+           (s
+             (s
+               (s
+                 (s
+                   (s
+                     (s
+                       (s
+                         (s
+                           (s
+                             (s
+                               (s
+                                 (s
+                                   (s
+                                     (s
+                                       (s
+                                         (s
+                                           (s
+                                             (s
+                                               (s
+                                                 (s
+                                                   (s
+                                                     (s
+                                                       (s
+                                                         (s
+                                                           (s
+                                                             (s
+                                                               (s
+                                                                 (s
+                                                                   (s
+                                                                     (s
+                                                                       (s
+                                                                         (s
+                                                                           (s
+                                                                             (s
+                                                                               (s
+                                                                                 (s
+                                                                                   (s
+                                                                                     (s
+                                                                                       (s
+                                                                                         (s
+                                                                                           ka))))))))))))))))))))))))))))))))))))))))))
+        (sub A (φ a)))
+      (#f (in-sub a)))))
+
+(define (t)
+  (->
+    ((φ : cof)
+     (P : (-> ((_ : A)) (Type 0)))
+     (_ : (P (out-sub (out-sub (g φ a))))))
+    (P (out-sub (out-sub (g φ ka)))))
+  (lambda ((φ : cof) P x) x))

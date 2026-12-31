@@ -1,0 +1,20 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K1
+;; theory: J9.q, H4.1
+;; twin: accept/theory/J9CongruenceAtAStuckCoeToItsEnd.core.antt; broken: on the right the end is 1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J9: equals for equals. The end counts, also where both results are in one
+;; type.
+
+(define (claim)
+  (->
+    ((X : (Type 0))
+     (P : (path (Type 0) X X))
+     (i : dim)
+     (j : dim)
+     (x : (at P i))
+     (holds (= j 0)))
+    (path X (coe i 0 (k) (at P k) x) (coe i 1 (k) (at P k) x)))
+  (lambda (X P (i : dim) (j : dim) x (holds (= j 0)))
+    (cube (_) (coe i 0 (k) (at P k) x))))

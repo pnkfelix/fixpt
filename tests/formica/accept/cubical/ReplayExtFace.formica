@@ -1,0 +1,40 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Evaluation — the postponed replay of argument frames over a glued value (docs/kernel/
+;; has the theory; this is the bulk append):
+;; an extension-application frame BETWEEN two argument runs of a postponed
+;; replay, whose face is false where the value is built (let, before the cofibration is assumed)
+;; and true where it is compared: the replay runs under the creation branch (no face fires, the
+;; bulk append stops at the @ frame and resumes after it), then the ambient branch re-forces the
+;; neutral and the face fires through the appended frames.
+(data (N) () () (Type 0) (z) (s (_ : N)))
+
+(define (g) (-> ((_ : N) (_ : N)) N) (lambda (a b) (s a)))
+
+(define (ap) (-> ((A : (Type 0)) (_ : A)) A) (lambda (A x) x))
+
+(define (E) (Type 0) (ext (i) (-> ((_ : N) (_ : N)) N) ((= i 0) g)))
+
+(define (t)
+  (->
+    ((h : (-> ((_ : N) (_ : N)) E))
+     (a : N)
+     (b : N)
+     (c : N)
+     (d : N)
+     (j : dim)
+     (holds (= j 0)))
+    (path N ((at (ap (-> ((_ : N) (_ : N)) E) h a b) j) c d) (s c)))
+  (lambda (h a b c d (j : dim))
+    (let ((v : N ((at (ap (-> ((_ : N) (_ : N)) E) h a b) j) c d)))
+      (lambda ((holds (= j 0))) (cube (_) v)))))
+
+;; and with the face true from the start
+(define (t0)
+  (-> ((h : (-> ((_ : N) (_ : N)) E)) (a : N) (b : N) (c : N) (d : N))
+    (path N ((at (ap (-> ((_ : N) (_ : N)) E) h a b) 0) c d) (s c)))
+  (lambda (h a b c d) (cube (_) (s c))))
+
+;; under j unconstrained the two sides differ (h is a variable): see the reject twin

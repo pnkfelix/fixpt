@@ -1,0 +1,51 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K2b
+;; theory: E3
+;; twin: accept/theory/E3AtTwoIndices.core.antt; broken: the motive is read with the first index in the second's place
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row E3. The motive looks at the second index alone: at one it is the paths from x to
+;; y, at two the lines that begin at x and have no face at 1. The composite lies at the indices one and two, so the
+;; eliminator composes in the lines, and at i = 1 it is a composite in T of which nothing is known. The claim reads
+;; it there as y, which is the face of the motive at one, the FIRST index.
+
+(data (Two) () () (Type 0) (one) (two))
+
+(data (Ix) ((F : (-> ((_ : Two)) (Type 0)))) ((x : Two) (_ : (F x))) (Type 0)
+  (mk (x : Two) (f : (F x)) (target x f)))
+
+(define (claim)
+  (->
+    ((T : (Type 0))
+     (x : T)
+     (y : T)
+     (m
+       :
+       (-> ((a : Two) (b : Two))
+         ((eliminator Two 1)
+          (lambda (_) (Type 0))
+          (path T x y)
+          (ext (i) T ((= i 0) x))
+          b)))
+     (r : dim)
+     (s : dim)
+     (φ : cof)
+     (t : (-> ((_ : dim)) (Ix (lambda (_) Two) one two))))
+    (path T x y))
+  (lambda (T x y m (r : dim) (s : dim) (φ : cof) t)
+    (cube
+      (i)
+      (at
+        ((eliminator Ix 0)
+         (lambda (_) Two)
+         (lambda (a b _)
+           ((eliminator Two 1)
+            (lambda (_) (Type 0))
+            (path T x y)
+            (ext (i) T ((= i 0) x))
+            b))
+         m
+         one
+         two
+         (hcom r s (Ix (lambda (_) Two) one two) ((φ (z) (t z))) (t r)))
+        i))))

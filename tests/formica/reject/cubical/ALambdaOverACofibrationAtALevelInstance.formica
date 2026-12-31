@@ -1,0 +1,14 @@
+;; expect: reject TypeMismatch bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; overF {5} φ is Type 5 (docs/kernel/theory.md, row Δ1): the level argument goes under the λ over 𝔽. So an element
+;; of Type w, bad's own parameter, is not one of it.
+
+(define (overF u)
+  (-> ((φ : cof)) (Type (+ u 1)))
+  (lambda ((φ : cof)) (Type u)))
+
+(define (bad w)
+  (-> ((φ : cof) (_ : (Type w))) ((inst overF 5) φ))
+  (lambda ((φ : cof) X) X))

@@ -1,0 +1,36 @@
+;; expect: accept
+;; stage: K2b
+;; theory: J9.q, N6
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J9: equals for equals. On a variable tcoe does not compute. On the right
+;; its start is 0 by a hypothesis (C4), and its line, its index and its argument are respelled. P is
+;; a loop of types, so v is in the line at 0 and at 1.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Vec) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (vnil (target zero))
+  (vcons (m : ℕ) (_ : A) (_ : (Vec m)) (target (suc m))))
+
+(define (row)
+  (->
+    ((X : (Type 0))
+     (P : (path (Type 0) X X))
+     (m : ℕ)
+     (v : (Vec X m))
+     (i : dim)
+     (j : dim)
+     (holds (= i 0)))
+    (path
+      (Vec (at P j) m)
+      (tcoe 0 j (k) (Vec (at P k)) (m) v)
+      (tcoe
+        i
+        j
+        (k)
+        (Vec (at (the (path (Type 0) X X) P) k))
+        ((the ℕ m))
+        (the (Vec X m) v))))
+  (lambda (X P m v (i : dim) (j : dim) (holds (= i 0)))
+    (cube (_) (tcoe 0 j (k) (Vec (at P k)) (m) v))))

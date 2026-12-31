@@ -1,0 +1,23 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K1
+;; theory: J9.q, H4.1
+;; twin: accept/theory/J9CongruenceAtAStuckCoeFromItsStart.core.antt; broken: on the right the start is 1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J9: equals for equals. The start counts, also where the argument and the
+;; line are the same and are typed at both starts.
+
+(define (claim)
+  (->
+    ((X : (Type 0))
+     (P : (path (Type 0) X X))
+     (x : X)
+     (i : dim)
+     (j : dim)
+     (holds (= i 0)))
+    (path
+      (at P j)
+      (coe 0 j (k) (at P k) x)
+      (coe 1 j (k) (at (the (path (Type 0) X X) P) k) (the X x))))
+  (lambda (X P x (i : dim) (j : dim) (holds (= i 0)))
+    (cube (_) (coe 0 j (k) (at P k) x))))

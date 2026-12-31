@@ -1,0 +1,75 @@
+;; expect: accept
+;; stage: K2a
+;; theory: J9.q, H4.2, N7
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J9: equals for equals. At a plain data type hcom on variables does not
+;; compute (theory-data.md, G1, asks a shared constructor), nor does the eliminator on it. On the
+;; right the composition's ends are equal by hypotheses, and its faces, tubes and cap are respelled.
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (row)
+  (->
+    ((A : (Type 0))
+     (x : A)
+     (y : A)
+     (a : Bool)
+     (l : dim)
+     (u : (path Bool a a))
+     (v : (path Bool a a))
+     (c : (sub Bool ((or (= l 0) (= l 1)) a)))
+     (i : dim)
+     (j : dim)
+     (r : dim)
+     (holds (= i j))
+     (holds (= r 0)))
+    (path
+      A
+      ((eliminator Bool 0)
+       (lambda (_) A)
+       x
+       y
+       (hcom
+         0
+         i
+         Bool
+         (((= l 0) (k) (at u k)) ((= l 1) (k) (at v k)))
+         (out-sub c)))
+      ((eliminator Bool 0)
+       (lambda (_) A)
+       x
+       y
+       (hcom
+         r
+         j
+         Bool
+         (((= 0 l) (k) (at (the (path Bool a a) u) k))
+          ((= 1 l) (k) (at (the (path Bool a a) v) k)))
+         (the Bool (out-sub c))))))
+  (lambda
+    (A
+      x
+      y
+      a
+      (l : dim)
+      u
+      v
+      c
+      (i : dim)
+      (j : dim)
+      (r : dim)
+      (holds (= i j))
+      (holds (= r 0)))
+    (cube
+      (_)
+      ((eliminator Bool 0)
+       (lambda (_) A)
+       x
+       y
+       (hcom
+         0
+         i
+         Bool
+         (((= l 0) (k) (at u k)) ((= l 1) (k) (at v k)))
+         (out-sub c))))))

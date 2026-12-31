@@ -1,0 +1,78 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A coerced function whose line names the first and the fifteenth dimension follows an equation on the fifteenth.
+
+(axiom (A) (Type 0))
+
+(define (U) (Type 0) (productof))
+
+(axiom (Q) (-> ((T : (Type 0)) (_ : T)) (Type 0)))
+
+(define (t)
+  (->
+    ((d0 : dim)
+     (d1 : dim)
+     (d2 : dim)
+     (d3 : dim)
+     (d4 : dim)
+     (d5 : dim)
+     (d6 : dim)
+     (d7 : dim)
+     (d8 : dim)
+     (d9 : dim)
+     (d10 : dim)
+     (d11 : dim)
+     (d12 : dim)
+     (d13 : dim)
+     (y0 : dim)
+     (y1 : dim)
+     (y2 : dim)
+     (G3 : (-> ((_ : dim) (_ : dim) (_ : dim)) (Type 0)))
+     (h : (-> ((_ : (G3 d0 y0 0))) A))
+     (h2 : (-> ((_ : (G3 d0 y0 0))) A))
+     (_
+       :
+       (Q
+         (-> ((_ : (G3 d0 y0 1))) A)
+         (coe 0 1 (z) (-> ((_ : (G3 d0 y0 z))) A) h))))
+    U)
+  (lambda
+    ((d0 : dim)
+     (d1 : dim)
+     (d2 : dim)
+     (d3 : dim)
+     (d4 : dim)
+     (d5 : dim)
+     (d6 : dim)
+     (d7 : dim)
+     (d8 : dim)
+     (d9 : dim)
+     (d10 : dim)
+     (d11 : dim)
+     (d12 : dim)
+     (d13 : dim)
+     (y0 : dim)
+     (y1 : dim)
+     (y2 : dim)
+     G3
+     h
+     h2
+     x)
+    (let
+      ((y
+         :
+         (Q
+           (-> ((_ : (G3 d0 y0 1))) A)
+           (lambda (x) (coe 0 1 (z) A (h (coe 1 0 (z) (G3 d0 y0 z) x)))))
+         x))
+      (let
+        ((z
+           :
+           (-> ((holds (= y0 1)))
+             (Q
+               (-> ((_ : (G3 d0 1 1))) A)
+               (lambda (x) (coe 0 1 (z) A (h (coe 1 0 (z) (G3 d0 1 z) x))))))
+           (lambda ((holds (= y0 1))) x)))
+        (product)))))

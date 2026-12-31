@@ -1,0 +1,40 @@
+;; expect: reject TypeMismatch bad
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Under i = 0 a path applied at i is its end, "any e, neutral included" (docs/kernel/extension-types.md §2): z, not s z. Here
+;; the application is hidden inside a call, `wrap`, that stands in a hypothesis's type, made where i is free.
+;; Twin: accept/evaluation/CallHidingAPathAtAnotherValueOnItsFaceTwin.
+
+(data (N) () () (Type 0) (z) (s (_ : N)))
+
+(define (add)
+  (-> ((_ : N) (_ : N)) N)
+  (lambda (x y) ((eliminator N 0) (lambda (u) N) y (lambda (m ih) (s ih)) x)))
+
+(define (pow)
+  (-> ((_ : N)) N)
+  (lambda (x)
+    ((eliminator N 0) (lambda (u) N) (s z) (lambda (m ih) (add ih ih)) x)))
+
+(define (const)
+  (-> ((_ : N)) (path N z z))
+  (lambda (x)
+    ((eliminator N 0)
+     (lambda (u) (path N z z))
+     (cube (_) z)
+     (lambda (m ih) ih)
+     x)))
+
+(define (wrap)
+  (-> ((_ : N) (i : dim)) N)
+  (lambda (x (i : dim)) (at (const x) i)))
+
+(define (bad)
+  (->
+    ((P : (-> ((_ : N)) (Type 0)))
+     (i : dim)
+     (_ : (P (wrap (pow (s (s (s z)))) i)))
+     (holds (= i 0)))
+    (P (s z)))
+  (lambda (P (i : dim) x (holds (= i 0))) x))

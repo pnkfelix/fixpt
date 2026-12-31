@@ -1,0 +1,40 @@
+;; expect: accept
+;; stage: K2b
+;; theory: E2
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row E2: the eliminator on a path constructor is its method applied at
+;; the dimension, at EVERY dimension.
+
+(data (Tr) ((A : (Type 0))) () (Type 0)
+  (inc (_ : A))
+  (sq (x : Tr) (y : Tr) (i : dim) ((= i 0) x) ((= i 1) y))
+  (ln (a : A) (i : dim))
+  (half (a : A) (i : dim) ((= i 0) (inc a))))
+
+(define (row)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (Tr A))) (Type 0)))
+     (mi : (-> ((a : A)) (P (inc a))))
+     (ms
+       :
+       (-> ((x : (Tr A)) (hx : (P x)) (y : (Tr A)) (hy : (P y)))
+         (path-over (i) (P (sq A x y i)) hx hy)))
+     (ml : (-> ((a : A)) (ext (i) (P (ln A a i)))))
+     (mh : (-> ((a : A)) (ext (i) (P (half A a i)) ((= i 0) (mi a)))))
+     (x : (Tr A))
+     (y : (Tr A))
+     (i : dim))
+    (path
+      (P (sq A x y i))
+      ((eliminator Tr 0) A P mi ms ml mh (sq A x y i))
+      (at
+        (ms
+          x
+          ((eliminator Tr 0) A P mi ms ml mh x)
+          y
+          ((eliminator Tr 0) A P mi ms ml mh y))
+        i)))
+  (lambda (A P mi ms ml mh x y (i : dim))
+    (cube (_) ((eliminator Tr 0) A P mi ms ml mh (sq A x y i)))))

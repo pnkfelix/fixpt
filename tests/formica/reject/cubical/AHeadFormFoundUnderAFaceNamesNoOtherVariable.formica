@@ -1,0 +1,85 @@
+;; expect: reject TypeMismatch lemma
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; `k (⟨l⟩ y @ l)` is `t` of the `y` in `e`, and `f` of the `y` of the statement (docs/kernel/extension-types.md, section 12). With `lemma`, `bad` would be a proof of the empty type.
+
+(data (Empty) () () (Type 0))
+
+(data (Unit) () () (Type 0) (tt))
+
+(data (B) () () (Type 0) (t) (f))
+
+(data (Pr) () () (Type 0) (mk (_ : B) (_ : B)))
+
+(define (k) (-> ((_ : (ext (l) B))) B) (lambda (w) (at w 0)))
+
+(define (F)
+  (-> ((_ : (path B t t)) (_ : B)) Pr)
+  (lambda (p z)
+    (let ((v : B (at p 0)))
+      ((eliminator B 0) (lambda (_) Pr) (mk v z) (mk f z) v))))
+
+(define (lemma)
+  (->
+    ((y : (path B f f))
+     (z : B)
+     (P : (-> ((_ : Pr)) (Type 0)))
+     (_ : (P (F (cube (_) t) z))))
+    (P (mk (k (cube (l) (at y l))) z)))
+  (let
+    ((e
+       :
+       (->
+         ((_ : B)
+          (y : (path B t t))
+          (z : B)
+          (h
+            :
+            (ext
+              (i)
+              (path B (k (cube (l) (at y l))) (k (cube (l) (at y l))))
+              ((= i 0) (cube (_) t))))
+          (i : dim))
+         Unit)
+       (lambda (d y z h (i : dim))
+         (let ((a : (path B t t) (at h i)))
+           (let
+             ((a1
+                :
+                (-> ((Q : (-> ((_ : (path B t t))) (Type 0))) (_ : (Q a)))
+                  (Q (at h i)))
+                (lambda (Q q) q)))
+             (let ((o : Pr (F a z)))
+               (let
+                 ((s2
+                    :
+                    (-> ((P : (-> ((_ : Pr)) (Type 0))) (_ : (P o)))
+                      (P (mk t z)))
+                    (lambda (P p) p)))
+                 (let
+                   ((s4
+                      :
+                      (-> ((holds (= i 0))) Unit)
+                      (lambda ((holds (= i 0)))
+                        (let
+                          ((s5
+                             :
+                             (-> ((P : (-> ((_ : Pr)) (Type 0))) (_ : (P o)))
+                               (P (mk t z)))
+                             (lambda (P p) p)))
+                          tt))))
+                   tt))))))))
+    (lambda (y z P p) p)))
+
+(define (bad)
+  Empty
+  (lemma
+    (cube (_) f)
+    t
+    (lambda (z)
+      ((eliminator Pr 1)
+       (lambda (_) (Type 0))
+       (lambda (a b) ((eliminator B 1) (lambda (_) (Type 0)) Unit Empty a))
+       z))
+    tt))

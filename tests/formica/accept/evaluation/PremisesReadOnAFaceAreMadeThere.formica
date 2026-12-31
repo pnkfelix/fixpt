@@ -1,0 +1,128 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; What an agreement premise reads on a face is made on that face: the premise's term, and its type where the rule holds
+;; the type's term (docs/kernel/cubical.md "Agreement premises"). `lem n` is cheap to check and its ends
+;; are `true`, but at a generic `i` it costs 2ⁿ: each level holds the one before it twice. A call made off a face is
+;; computed where it was made, so a term or a type of the seven premises below that was made
+;; off the faces and read on them would open `lem big @ i` at a generic `i` and pass the step limit. Made on the face,
+;; `lem big @ i` is its end there, `lem` unread (docs/kernel/extension-types.md §5).
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(data (Nat) () () (Type 0) (zero) (suc (_ : Nat)))
+
+(define (not)
+  (-> ((_ : Bool)) Bool)
+  (lambda (b) ((eliminator Bool 0) (lambda (c) Bool) false true b)))
+
+(define (both)
+  (-> ((_ : Bool) (_ : Bool)) Bool)
+  (lambda (a b) ((eliminator Bool 0) (lambda (c) Bool) b b a)))
+
+(define (F)
+  (-> ((_ : Bool)) (Type 0))
+  (lambda (b) ((eliminator Bool 1) (lambda (c) (Type 0)) Bool Bool b)))
+
+(define (lem)
+  (-> ((_ : Nat)) (path Bool true true))
+  (lambda (n)
+    ((eliminator Nat 0)
+     (lambda (c) (path Bool true true))
+     (cube (j) true)
+     (lambda (m ih) (cube (j) (both (at ih j) (at ih j))))
+     n)))
+
+;; the same over a square whose diagonal is `true`
+(define (sq)
+  (-> ((_ : Nat)) (ext (i j) Bool ((= i j) true)))
+  (lambda (n)
+    ((eliminator Nat 0)
+     (lambda (c) (ext (i j) Bool ((= i j) true)))
+     (cube (i j) true)
+     (lambda (m ih) (cube (i j) (both (at ih i j) (at ih i j))))
+     n)))
+
+(define (big)
+  Nat
+  (suc
+    (suc
+      (suc
+        (suc
+          (suc
+            (suc
+              (suc
+                (suc
+                  (suc
+                    (suc
+                      (suc
+                        (suc
+                          (suc
+                            (suc
+                              (suc (suc (suc (suc (suc (suc (suc zero))))))))))))))))))))))
+
+;; an hcom's cap, held to each tube where the tube starts (let-bound and unused, so that it is checked and no normal form holds it)
+(define (capOnItsTubesFaces)
+  (-> ((i : dim)) Bool)
+  (lambda ((i : dim))
+    (let
+      ((v
+         :
+         Bool
+         (hcom
+           0
+           1
+           Bool
+           (((= i 0) (z) false) ((= i 1) (z) false))
+           (not (at (lem big) i)))))
+      true)))
+
+;; an extension type's family, at which each face's component is checked
+(define (familyOnItsFaces)
+  (->
+    ((x : Bool)
+     (_ : (ext (i) (F (not (at (lem big) i))) ((or (= i 0) (= i 1)) x))))
+    Bool)
+  (lambda (x s) true))
+
+;; a subtype's base, at which its partial element is checked
+(define (baseOnItsFace)
+  (->
+    ((x : Bool) (i : dim) (_ : (sub (F (not (at (lem big) i))) ((= i 0) x))))
+    Bool)
+  (lambda (x (i : dim) s) true))
+
+;; a V type's B, at which its equivalence is checked where the dimension is 0 (let-bound and unused, likewise)
+(define (vBaseOnItsFace)
+  (-> ((_ : ((inst equiv 0) Bool Bool)) (i : dim)) Bool)
+  (lambda (e (i : dim))
+    (let ((T : (Type 0) (V i Bool (F (not (at (lem big) i))) e))) true)))
+
+;; in_s's element, held to the subtype's system
+(define (elementOnItsFace)
+  (-> ((i : dim)) Bool)
+  (lambda ((i : dim))
+    (let ((v : (sub Bool ((= i 0) false)) (in-sub (not (at (lem big) i)))))
+      true)))
+
+;; an abstraction's body, held to a face that pins no dimension to a constant
+(define (bodyOnItsFace)
+  Bool
+  (let
+    ((v
+       :
+       (ext (i j) Bool ((= i j) false))
+       (cube (i j) (not (at (sq big) i j)))))
+    true))
+
+;; a box's cap, held to each side coerced back
+(define (boxCapOnItsFace)
+  (-> ((i : dim)) Bool)
+  (lambda ((i : dim))
+    (let
+      ((v
+         :
+         (hcom 0 1 (Type 0) (((= i 0) (z) Bool)) Bool)
+         (box 0 1 Bool (((= i 0) (z) Bool false)) (not (at (lem big) i)))))
+      true)))

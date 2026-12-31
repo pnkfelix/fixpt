@@ -1,0 +1,14 @@
+;; expect: reject BoundaryMismatch sw
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; As BoxAtComputedTypeHiddenCap: under j = 0 with i generic the box below is its SECOND side (the
+;; first whose face holds), but at i = 1 the evaluator selects the FIRST true side in written
+;; order, E. Every side is checked under its own face and must be the cap coerced along its tube
+;; there; under i = 1 the side E is not U (docs/kernel/universe.md "Unstable formers as input").
+
+(define (sw)
+  (-> ((U : (Type 0)) (E : (Type 0)) (i : dim) (j : dim) (holds (= j 0)))
+    (Type 0))
+  (lambda (U E (i : dim) (j : dim) (holds (= j 0)))
+    (box 0 1 (Type 0) (((= i 1) (z) (Type 0) E) ((= j 0) (z) (Type 0) U)) U)))

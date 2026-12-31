@@ -1,0 +1,21 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K3
+;; theory: P7.η
+;; twin: accept/theory/P7EtaComparesTheCaps.core.antt; broken: on the right the cap is another element c of the extent: it is the side coerced back under φ as b is, and differs off it
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row P7 (η): the caps count, also where the sides are one.
+
+(define (claim α)
+  (->
+    ((A : (Type α))
+     (φ : cof)
+     (u : A)
+     (b : (sub A (φ (coe 1 0 (_) A u))))
+     (c : (sub A (φ (coe 1 0 (_) A u)))))
+    (path
+      (hcom 0 1 (Type α) ((φ (_) A)) A)
+      (box 0 1 A ((φ (_) A u)) (out-sub b))
+      (box 0 1 A ((φ (_) A (the A u))) (the A (out-sub c)))))
+  (lambda (A (φ : cof) u b c)
+    (cube (_) (box 0 1 A ((φ (_) A u)) (out-sub b)))))

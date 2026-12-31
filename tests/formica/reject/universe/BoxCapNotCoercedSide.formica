@@ -1,0 +1,16 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A box's cap must be its side coerced back along the tube: u₀ : A [φ ↦ coe s r (i.B) u]
+;; (docs/kernel/universe.md "Formal composite types"). Here cap and side are the SAME variable a and
+;; the tube is a loop P : Path (Type 0) A A, so the premise asks a ≡ coe 1 0 (z. P @ z) a under
+;; j = 0 — false: coercion along a line of types is not the identity unless the rule for that line
+;; says so, and P @ z is neutral (no regularity either, docs/kernel/cubical.md "Not definitional").
+;; Differs from reject/universe/BoxSides.core.antt, whose cap is an unrelated element: here only the
+;; missing coercion separates cap from side.
+
+(define (bad)
+  (-> ((A : (Type 0)) (P : (path (Type 0) A A)) (j : dim) (a : A))
+    (hcom 0 1 (Type 0) (((= j 0) (z) (at P z))) A))
+  (lambda (A P (j : dim) a) (box 0 1 A (((= j 0) (z) (at P z) a)) a)))

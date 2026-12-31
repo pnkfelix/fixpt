@@ -1,0 +1,25 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The tubes that a cap carries agree pairwise (docs/kernel/theory.md, P7, H1). The first and third differ where i = 0 and j = 0.
+;; twin: accept/universe/CapCarriesFirstAndThirdTubesThatDisagreeTwin.core.antt; broken: the third tube
+
+(define (bad)
+  (->
+    ((A : (Type 0))
+     (p : (path (Type 0) A A))
+     (q : (path (Type 0) A A))
+     (i : dim)
+     (j : dim)
+     (t : (hcom 0 1 (Type 0) (((= i 0) (k) (at p k)) ((= i 1) (k) A)) A)))
+    A)
+  (lambda (A p q (i : dim) (j : dim) t)
+    (cap
+      0
+      1
+      A
+      (((= i 0) (k) (at p k))
+       ((= i 1) (k) A)
+       ((and (= i 0) (= j 0)) (k) (at q k)))
+      t)))

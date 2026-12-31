@@ -1,0 +1,59 @@
+;; expect: accept
+;; stage: K1
+;; nf: atTheDiagonal
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; No per-instance "plain coe" shortcut (docs/kernel/extension-types.md §4 item 7). With the corner
+;; boundary [i = 0 ∧ j = 1 ↦ u], coe's composite at open (k, l) has one open tube; at (m, m) that
+;; tube's clause m = 0 ∧ m = 1 is inconsistent and is dropped — leaving a composite with NO tubes
+;; around the coercion, which antt does not equate with its cap. Evaluating directly at (m, m) must
+;; give that same empty composite (pinned), not a bare coe: otherwise restricting the open value
+;; to the diagonal and evaluating at the diagonal would disagree.
+
+(define (C)
+  (-> ((A : (-> ((_ : dim)) (Type 0))) (u : (-> ((z : dim)) (A z))) (_ : dim))
+    (Type 0))
+  (lambda (A u (z : dim)) (ext (i j) (A z) ((and (= i 0) (= j 1)) (u z)))))
+
+(define (atTheDiagonal)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (u : (-> ((z : dim)) (A z)))
+     (e : (C A u 0))
+     (m : dim))
+    (A 1))
+  (lambda (A u e (m : dim)) (at (coe 0 1 (z) (C A u z) e) m m)))
+
+(define (open)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (u : (-> ((z : dim)) (A z)))
+     (e : (C A u 0))
+     (k : dim)
+     (l : dim))
+    (A 1))
+  (lambda (A u e (k : dim) (l : dim)) (at (coe 0 1 (z) (C A u z) e) k l)))
+
+(define (restrictThenEvaluate)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (u : (-> ((z : dim)) (A z)))
+     (e : (C A u 0))
+     (k : dim)
+     (l : dim)
+     (holds (= k l)))
+    (path (A 1) (open A u e k l) (atTheDiagonal A u e k)))
+  (lambda (A u e (k : dim) (l : dim) (holds (= k l)))
+    (cube (_) (atTheDiagonal A u e k))))
+
+(define (notTheCap)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (u : (-> ((z : dim)) (A z)))
+     (e : (C A u 0))
+     (m : dim))
+    (path
+      (A 1)
+      (atTheDiagonal A u e m)
+      (hcom 0 1 (A 1) () (coe 0 1 (z) (A z) (at e m m)))))
+  (lambda (A u e (m : dim)) (cube (_) (atTheDiagonal A u e m))))

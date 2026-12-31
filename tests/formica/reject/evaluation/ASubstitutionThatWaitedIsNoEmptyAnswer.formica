@@ -1,0 +1,406 @@
+;; expect: reject BoundaryMismatch lemma
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; `f` looks at the field `q`, so the two sides differ. The lets before them leave a long type under substitutions that wait; what is remembered of those must not make the type of `f`'s argument a type with one element.
+
+(data (Empty) () () (Type 0))
+
+(data (Unit) () () (Type 0) (tt))
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(data (N) () () (Type 0) (zero) (suc (_ : N)))
+
+(define (dbl)
+  (-> ((_ : N)) N)
+  (lambda (n)
+    ((eliminator N 0) (lambda (_) N) zero (lambda (_ r) (suc (suc r))) n)))
+
+(define (n5) N (suc (suc (suc (suc (suc zero))))))
+
+(define (big) N (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl n5)))))))))
+
+(define (burn)
+  (-> ((_ : N)) N)
+  (lambda (n) ((eliminator N 0) (lambda (_) N) zero (lambda (_ r) r) n)))
+
+(define (K) (-> ((i : dim) (_ : (Type 0))) (Type 0)) (lambda ((i : dim) X) X))
+
+(define (D) (Type 0) (productof (p Bool) (q Bool)))
+
+(define (B) (Type 0) (productof (p Bool)))
+
+(define (A) (Type 0) (-> ((_ : Bool)) D))
+
+(define (T)
+  (-> ((i : dim)) (Type 0))
+  (lambda ((i : dim))
+    (let ((y1 : (Type 0) (K i A)))
+      (let ((y2 : (Type 0) (K i y1)))
+        (let ((y3 : (Type 0) (K i y2)))
+          (let ((y4 : (Type 0) (K i y3)))
+            (let ((y5 : (Type 0) (K i y4)))
+              (let ((y6 : (Type 0) (K i y5)))
+                (let ((y7 : (Type 0) (K i y6)))
+                  (let ((y8 : (Type 0) (K i y7)))
+                    (let ((y9 : (Type 0) (K i y8)))
+                      (let ((y10 : (Type 0) (K i y9)))
+                        (let ((y11 : (Type 0) (K i y10)))
+                          (let ((y12 : (Type 0) (K i y11)))
+                            (let ((y13 : (Type 0) (K i y12)))
+                              (let ((y14 : (Type 0) (K i y13)))
+                                (let ((y15 : (Type 0) (K i y14)))
+                                  (let ((y16 : (Type 0) (K i y15)))
+                                    (let ((y17 : (Type 0) (K i y16)))
+                                      (let ((y18 : (Type 0) (K i y17)))
+                                        (let ((y19 : (Type 0) (K i y18)))
+                                          (let ((y20 : (Type 0) (K i y19)))
+                                            (let ((y21 : (Type 0) (K i y20)))
+                                              (let
+                                                ((y22 : (Type 0) (K i y21)))
+                                                (let
+                                                  ((y23 : (Type 0) (K i y22)))
+                                                  (let
+                                                    ((y24
+                                                       :
+                                                       (Type 0)
+                                                       (K i y23)))
+                                                    (let
+                                                      ((y25
+                                                         :
+                                                         (Type 0)
+                                                         (K i y24)))
+                                                      (let
+                                                        ((y26
+                                                           :
+                                                           (Type 0)
+                                                           (K i y25)))
+                                                        (let
+                                                          ((y27
+                                                             :
+                                                             (Type 0)
+                                                             (K i y26)))
+                                                          (let
+                                                            ((y28
+                                                               :
+                                                               (Type 0)
+                                                               (K i y27)))
+                                                            (let
+                                                              ((y29
+                                                                 :
+                                                                 (Type 0)
+                                                                 (K i y28)))
+                                                              (let
+                                                                ((y30
+                                                                   :
+                                                                   (Type 0)
+                                                                   (K i y29)))
+                                                                (let
+                                                                  ((y31
+                                                                     :
+                                                                     (Type 0)
+                                                                     (K i y30)))
+                                                                  (let
+                                                                    ((y32
+                                                                       :
+                                                                       (Type
+                                                                         0)
+                                                                       (K
+                                                                         i
+                                                                         y31)))
+                                                                    (let
+                                                                      ((y33
+                                                                         :
+                                                                         (Type
+                                                                           0)
+                                                                         (K
+                                                                           i
+                                                                           y32)))
+                                                                      (let
+                                                                        ((y34
+                                                                           :
+                                                                           (Type
+                                                                             0)
+                                                                           (K
+                                                                             i
+                                                                             y33)))
+                                                                        (let
+                                                                          ((y35
+                                                                             :
+                                                                             (Type
+                                                                               0)
+                                                                             (K
+                                                                               i
+                                                                               y34)))
+                                                                          (let
+                                                                            ((y36
+                                                                               :
+                                                                               (Type
+                                                                                 0)
+                                                                               (K
+                                                                                 i
+                                                                                 y35)))
+                                                                            (let
+                                                                              ((y37
+                                                                                 :
+                                                                                 (Type
+                                                                                   0)
+                                                                                 (K
+                                                                                   i
+                                                                                   y36)))
+                                                                              (let
+                                                                                ((y38
+                                                                                   :
+                                                                                   (Type
+                                                                                     0)
+                                                                                   (K
+                                                                                     i
+                                                                                     y37)))
+                                                                                (let
+                                                                                  ((y39
+                                                                                     :
+                                                                                     (Type
+                                                                                       0)
+                                                                                     (K
+                                                                                       i
+                                                                                       y38)))
+                                                                                  (let
+                                                                                    ((y40
+                                                                                       :
+                                                                                       (Type
+                                                                                         0)
+                                                                                       (K
+                                                                                         i
+                                                                                         y39)))
+                                                                                    (let
+                                                                                      ((y41
+                                                                                         :
+                                                                                         (Type
+                                                                                           0)
+                                                                                         (K
+                                                                                           i
+                                                                                           y40)))
+                                                                                      (let
+                                                                                        ((y42
+                                                                                           :
+                                                                                           (Type
+                                                                                             0)
+                                                                                           (K
+                                                                                             i
+                                                                                             y41)))
+                                                                                        (let
+                                                                                          ((y43
+                                                                                             :
+                                                                                             (Type
+                                                                                               0)
+                                                                                             (K
+                                                                                               i
+                                                                                               y42)))
+                                                                                          (let
+                                                                                            ((y44
+                                                                                               :
+                                                                                               (Type
+                                                                                                 0)
+                                                                                               (K
+                                                                                                 i
+                                                                                                 y43)))
+                                                                                            (let
+                                                                                              ((y45
+                                                                                                 :
+                                                                                                 (Type
+                                                                                                   0)
+                                                                                                 (K
+                                                                                                   i
+                                                                                                   y44)))
+                                                                                              (let
+                                                                                                ((y46
+                                                                                                   :
+                                                                                                   (Type
+                                                                                                     0)
+                                                                                                   (K
+                                                                                                     i
+                                                                                                     y45)))
+                                                                                                (let
+                                                                                                  ((y47
+                                                                                                     :
+                                                                                                     (Type
+                                                                                                       0)
+                                                                                                     (K
+                                                                                                       i
+                                                                                                       y46)))
+                                                                                                  (let
+                                                                                                    ((y48
+                                                                                                       :
+                                                                                                       (Type
+                                                                                                         0)
+                                                                                                       (K
+                                                                                                         i
+                                                                                                         y47)))
+                                                                                                    (let
+                                                                                                      ((y49
+                                                                                                         :
+                                                                                                         (Type
+                                                                                                           0)
+                                                                                                         (K
+                                                                                                           i
+                                                                                                           y48)))
+                                                                                                      (let
+                                                                                                        ((y50
+                                                                                                           :
+                                                                                                           (Type
+                                                                                                             0)
+                                                                                                           (K
+                                                                                                             i
+                                                                                                             y49)))
+                                                                                                        (let
+                                                                                                          ((y51
+                                                                                                             :
+                                                                                                             (Type
+                                                                                                               0)
+                                                                                                             (K
+                                                                                                               i
+                                                                                                               y50)))
+                                                                                                          (let
+                                                                                                            ((y52
+                                                                                                               :
+                                                                                                               (Type
+                                                                                                                 0)
+                                                                                                               (K
+                                                                                                                 i
+                                                                                                                 y51)))
+                                                                                                            (let
+                                                                                                              ((y53
+                                                                                                                 :
+                                                                                                                 (Type
+                                                                                                                   0)
+                                                                                                                 (K
+                                                                                                                   i
+                                                                                                                   y52)))
+                                                                                                              (let
+                                                                                                                ((y54
+                                                                                                                   :
+                                                                                                                   (Type
+                                                                                                                     0)
+                                                                                                                   (K
+                                                                                                                     i
+                                                                                                                     y53)))
+                                                                                                                (let
+                                                                                                                  ((y55
+                                                                                                                     :
+                                                                                                                     (Type
+                                                                                                                       0)
+                                                                                                                     (K
+                                                                                                                       i
+                                                                                                                       y54)))
+                                                                                                                  (let
+                                                                                                                    ((y56
+                                                                                                                       :
+                                                                                                                       (Type
+                                                                                                                         0)
+                                                                                                                       (K
+                                                                                                                         i
+                                                                                                                         y55)))
+                                                                                                                    (let
+                                                                                                                      ((y57
+                                                                                                                         :
+                                                                                                                         (Type
+                                                                                                                           0)
+                                                                                                                         (K
+                                                                                                                           i
+                                                                                                                           y56)))
+                                                                                                                      (let
+                                                                                                                        ((y58
+                                                                                                                           :
+                                                                                                                           (Type
+                                                                                                                             0)
+                                                                                                                           (K
+                                                                                                                             i
+                                                                                                                             y57)))
+                                                                                                                        (let
+                                                                                                                          ((y59
+                                                                                                                             :
+                                                                                                                             (Type
+                                                                                                                               0)
+                                                                                                                             (K
+                                                                                                                               i
+                                                                                                                               y58)))
+                                                                                                                          (let
+                                                                                                                            ((y60
+                                                                                                                               :
+                                                                                                                               (Type
+                                                                                                                                 0)
+                                                                                                                               (K
+                                                                                                                                 i
+                                                                                                                                 y59)))
+                                                                                                                            ((eliminator
+                                                                                                                               N
+                                                                                                                               1)
+                                                                                                                             (lambda
+                                                                                                                               (_)
+                                                                                                                               (Type
+                                                                                                                                 0))
+                                                                                                                             (->
+                                                                                                                               ((_
+                                                                                                                                  :
+                                                                                                                                  (K
+                                                                                                                                    i
+                                                                                                                                    A)))
+                                                                                                                               B)
+                                                                                                                             (lambda
+                                                                                                                               (_
+                                                                                                                                 r)
+                                                                                                                               r)
+                                                                                                                             (dbl
+                                                                                                                               (dbl
+                                                                                                                                 (dbl
+                                                                                                                                   (dbl
+                                                                                                                                     n5)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+
+(define (U) (-> ((_ : N) (i : dim)) (Type 0)) (lambda (n (i : dim)) (T i)))
+
+(define (a0) A (lambda (c) (product (p true) (q true))))
+
+(define (ap)
+  (-> ((n : N) (i : dim) (_ : (U n i)) (_ : A)) B)
+  (lambda (n (i : dim) f a) (f a)))
+
+(define (lemma)
+  (-> ((f : (U n5 0)) (r : D))
+    (path
+      B
+      (ap n5 0 f (lambda (c) r))
+      (ap n5 0 f (lambda (c) (product (p (extract r p)) (q false))))))
+  (lambda (f r)
+    (let ((w : (path N (burn big) zero) (cube (_) zero)))
+      (let
+        ((k1
+           :
+           (-> ((i : dim) (_ : (U zero i))) B)
+           (lambda ((i : dim) z) (z a0))))
+        (let
+          ((k2
+             :
+             (-> ((i : dim) (_ : (U (suc zero) i))) B)
+             (lambda ((i : dim) z) (z a0))))
+          (let
+            ((k3
+               :
+               (-> ((j : dim) (i : dim) (_ : (U (suc (suc zero)) i))) B)
+               (lambda ((j : dim) (i : dim) z) (z a0))))
+            (let
+              ((k4
+                 :
+                 (-> ((i : dim) (_ : (U (suc (suc (suc zero))) i))) B)
+                 (lambda ((i : dim) z) (z a0))))
+              (let
+                ((h
+                   :
+                   (->
+                     ((i : dim)
+                      (x : (T i))
+                      (_ : (path B (x a0) (x a0)))
+                      (holds (= i 0)))
+                     (path B (x a0) (x a0)))
+                   (lambda ((i : dim) x e (holds (= i 0))) e)))
+                (cube (_) (ap n5 0 f (lambda (c) r)))))))))))

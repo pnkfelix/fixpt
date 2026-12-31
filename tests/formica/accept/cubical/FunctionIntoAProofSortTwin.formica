@@ -1,0 +1,17 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; [i = 0] and 𝔽 stand as binders' sorts (docs/kernel/theory.md, J5 and J4).
+;; Twin of reject/cubical/FunctionIntoAProofSort.core.antt and of
+;; reject/cubical/FunctionIntoTheSortOfCofibrations.core.antt.
+
+(define (good)
+  (-> ((_ : (-> ((A : (Type 0)) (i : dim) (holds (= i 0))) A)) (_ : (Type 0)))
+    (Type 0))
+  (lambda (_ X) X))
+
+(define (cofibration)
+  (-> ((_ : (-> ((A : (Type 0)) (φ : cof) (_ : A)) A)) (_ : (Type 0)))
+    (Type 0))
+  (lambda (_ X) X))

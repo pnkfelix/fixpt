@@ -1,0 +1,18 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; What a stuck form takes from its principal's type (docs/soundness-ledger.md, I6): no hypothesis makes k and l equal, so the principals differ and so do the ends.
+;; twin: accept/cubical/ExtBoundaryMentionsTheContextTwin.core.antt
+
+(define (claim)
+  (->
+    ((A : (Type 0))
+     (f : (-> ((_ : dim)) A))
+     (g : (-> ((_ : dim)) A))
+     (p : (-> ((k : dim)) (path A (f k) (g k))))
+     (i : dim)
+     (k : dim)
+     (l : dim))
+    (path A (at (p k) i) (at (p l) i)))
+  (lambda (A f g p (i : dim) (k : dim) (l : dim)) (cube (_) (at (p k) i))))

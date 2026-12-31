@@ -1,0 +1,41 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A box whose cap is the cap of `t` and whose two sides are `t` is `t` (docs/kernel/theory.md, P7, η).
+;; Twin of reject/universe/BoxEtaSecondSide.core.antt.
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (K) (-> ((_ : Bool)) Bool) (lambda (_) true))
+
+(define (IsEquivK)
+  (Type 0)
+  (-> ((b : Bool)) ((inst is-contr 0) ((inst fiber 0) Bool Bool K b))))
+
+(define (kEquiv)
+  (-> ((_ : IsEquivK)) ((inst equiv 0) Bool Bool))
+  (lambda (c) (product (0 K) (1 c))))
+
+(define (uaK)
+  (-> ((_ : IsEquivK)) (path (Type 0) Bool Bool))
+  (lambda (c) (cube (x) (V x Bool Bool (kEquiv c)))))
+
+(define (FK)
+  (-> ((_ : IsEquivK) (_ : dim)) (Type 0))
+  (lambda (c (j : dim))
+    (hcom 1 0 (Type 0) (((= j 1) (z) Bool) ((= j 0) (z) (at (uaK c) z))) Bool)))
+
+(define (mk)
+  (-> ((c : IsEquivK) (j : dim) (t : (FK c j))) (FK c j))
+  (lambda (c (j : dim) t)
+    (box
+      1
+      0
+      Bool
+      (((= j 1) (z) Bool t) ((= j 0) (z) (at (uaK c) z) t))
+      (cap 1 0 Bool (((= j 1) (z) Bool) ((= j 0) (z) (at (uaK c) z))) t))))
+
+(define (good)
+  (-> ((c : IsEquivK) (j : dim) (t : (FK c j))) (path (FK c j) (mk c j t) t))
+  (lambda (c (j : dim) t) (cube (_) t)))

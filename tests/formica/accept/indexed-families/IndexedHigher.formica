@@ -1,0 +1,29 @@
+;; expect: accept
+;; stage: K2b
+;; nf: coeLp
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Total-space coercion on a constructor WITH a boundary at an indexed sort (docs/kernel/
+;; kan-data.md "Coercion", rule 4; Cavallo–Harper Lemma 6.17): the constructor is rebuilt at the
+;; target parameters and wrapped in the fcom s⇝r along the line of its own index — an fhcom
+;; whose cap and tubes are each brought to the common index by an fcoe, the tubes being the
+;; constructor's faces at each stage coerced the rest of the way. The family is an indexed
+;; higher inductive type: a point and a loop at every index (a path constructor is written with
+;; its parameters, a point constructor without).
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Z) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (pt (n : ℕ) (_ : A) (target n))
+  (lp
+    (n : ℕ)
+    (x : A)
+    (i : dim)
+    (target n)
+    ((= i 0) (pt n x))
+    ((= i 1) (pt n x))))
+
+(define (coeLp)
+  (-> ((B : (-> ((_ : dim)) (Type 0))) (k : ℕ) (x : (B 0)) (j : dim))
+    (Z (B 1) k))
+  (lambda (B k x (j : dim)) (coe 0 1 (z) (Z (B z) k) (lp (B 0) k x j))))

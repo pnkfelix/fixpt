@@ -1,0 +1,31 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The same term where the last argument is asked for under i = 0 as well.
+;; Twin of reject/cubical/GluedValueUnfoldedUnderAFaceThenReadOutsideIt.core.antt.
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (not)
+  (-> ((_ : Bool)) Bool)
+  (lambda (b) ((eliminator Bool 0) (lambda (c) Bool) false true b)))
+
+(define (ok)
+  (->
+    ((x : Bool)
+     (q : (path Bool true x))
+     (Q : (-> ((_ : Bool)) (Type 0)))
+     (i : dim)
+     (r : (Q (not (at q i))))
+     (holds (= i 0)))
+    (Q false))
+  (lambda (x q Q (i : dim) r (holds (= i 0)))
+    ((the
+       (->
+         ((_ : (-> ((z : (sub (Q false) ((= i 0) r)))) (Q false)))
+          (_ : (Q false)))
+         (Q false))
+       (lambda (f y) y))
+     (lambda (z) (out-sub z))
+     r)))

@@ -1,0 +1,17 @@
+;; expect: accept
+;; stage: K1
+;; theory: Δ2.3, Δ2.4, D18, R7
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row Δ2: from t : J, the J t : J, and the J t = t, with J a form that is
+;; no type.
+
+(define (row)
+  (->
+    ((φ : cof)
+     (A : (Type 0))
+     (B : (Type 0))
+     (h : (-> ((_ : (-> ((holds φ)) A))) B))
+     (u : (-> ((holds φ)) A)))
+    (path B (h (the (-> ((holds φ)) A) u)) (h u)))
+  (lambda ((φ : cof) A B h u) (cube (_) (h u))))

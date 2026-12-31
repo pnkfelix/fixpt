@@ -1,0 +1,11 @@
+;; expect: accept
+;; stage: K2a
+;; theory: R8
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, R8: a former is written at as many levels as its declaration has
+;; parameters, here one. (k is not used: it is there for the refused fixture beside this one.)
+
+(data (L u) ((A : (Type u))) () (Type u) (nil) (cons (_ : A) (_ : L)))
+
+(define (row u k) (-> ((A : (Type u))) (Type u)) (lambda (A) ((inst L u) A)))

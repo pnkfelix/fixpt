@@ -1,0 +1,209 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A line inside a line: the outer one at the sixteenth dimension is not captured by the inner one's variable.
+
+(data (B) () () (Type 0) (tt) (ff))
+
+(axiom (A) (Type 0))
+
+(axiom (Q) (-> ((T : (Type 0)) (_ : T)) (Type 0)))
+
+(data (Sp) ((X : (Type 0))) () (Type 0)
+  (no)
+  (so)
+  (me (x : X) (i : dim) ((= i 0) no) ((= i 1) so)))
+
+(data (T1) () () (Type 0)
+  (base)
+  (one (_ : B))
+  (loop (i : dim) ((= i 0) base) ((= i 1) base)))
+
+(data (W) () () (Type 0) (w (_ : T1)))
+
+(axiom (H)
+  (->
+    ((d0 : dim)
+     (d1 : dim)
+     (d2 : dim)
+     (d3 : dim)
+     (d4 : dim)
+     (d5 : dim)
+     (d6 : dim)
+     (d7 : dim)
+     (d8 : dim)
+     (d9 : dim)
+     (d10 : dim)
+     (d11 : dim)
+     (d12 : dim)
+     (d13 : dim)
+     (y : dim)
+     (z : dim))
+    (Type 0)))
+
+(define (t)
+  (->
+    ((d0 : dim)
+     (d1 : dim)
+     (d2 : dim)
+     (d3 : dim)
+     (d4 : dim)
+     (d5 : dim)
+     (d6 : dim)
+     (d7 : dim)
+     (d8 : dim)
+     (d9 : dim)
+     (d10 : dim)
+     (d11 : dim)
+     (d12 : dim)
+     (d13 : dim)
+     (y0 : dim)
+     (y1 : dim)
+     (y2 : dim)
+     (R
+       :
+       (->
+         ((z : dim)
+          (_
+            :
+            (-> ((_ : (H d0 d1 d2 d3 d4 d5 d6 d7 d8 d9 d10 d11 d12 d13 z 0)))
+              A)))
+         (Type 0)))
+     (k
+       :
+       (->
+         ((z : dim)
+          (_ : (H d0 d1 d2 d3 d4 d5 d6 d7 d8 d9 d10 d11 d12 d13 z 1)))
+         A))
+     (_
+       :
+       (Q
+         ((coe
+            0
+            1
+            (w)
+            (->
+              ((_
+                 :
+                 (->
+                   ((_
+                      :
+                      (H d0 d1 d2 d3 d4 d5 d6 d7 d8 d9 d10 d11 d12 d13 y1 w)))
+                   A)))
+              (Type 0))
+            (lambda (u) (Sp (R y1 u))))
+          (k y1))
+         (coe
+           0
+           y1
+           (z)
+           ((coe
+              0
+              1
+              (w)
+              (->
+                ((_
+                   :
+                   (->
+                     ((_
+                        :
+                        (H d0 d1 d2 d3 d4 d5 d6 d7 d8 d9 d10 d11 d12 d13 z w)))
+                     A)))
+                (Type 0))
+              (lambda (u) (Sp (R z u))))
+            (k z))
+           (hcom
+             0
+             1
+             ((coe
+                0
+                1
+                (w)
+                (->
+                  ((_
+                     :
+                     (->
+                       ((_
+                          :
+                          (H
+                            d0
+                            d1
+                            d2
+                            d3
+                            d4
+                            d5
+                            d6
+                            d7
+                            d8
+                            d9
+                            d10
+                            d11
+                            d12
+                            d13
+                            0
+                            w)))
+                       A)))
+                  (Type 0))
+                (lambda (u) (Sp (R 0 u))))
+              (k 0))
+             ()
+             no)))))
+    (Q
+      ((coe
+         0
+         1
+         (w)
+         (->
+           ((_
+              :
+              (->
+                ((_ : (H d0 d1 d2 d3 d4 d5 d6 d7 d8 d9 d10 d11 d12 d13 y1 w)))
+                A)))
+           (Type 0))
+         (lambda (u) (Sp (R y1 u))))
+       (k y1))
+      (hcom
+        0
+        1
+        (Sp
+          (R
+            y1
+            (lambda (x)
+              (coe
+                1
+                0
+                (w)
+                A
+                (k
+                  y1
+                  (coe
+                    0
+                    1
+                    (w)
+                    (H d0 d1 d2 d3 d4 d5 d6 d7 d8 d9 d10 d11 d12 d13 y1 w)
+                    x))))))
+        ()
+        no)))
+  (lambda
+    ((d0 : dim)
+     (d1 : dim)
+     (d2 : dim)
+     (d3 : dim)
+     (d4 : dim)
+     (d5 : dim)
+     (d6 : dim)
+     (d7 : dim)
+     (d8 : dim)
+     (d9 : dim)
+     (d10 : dim)
+     (d11 : dim)
+     (d12 : dim)
+     (d13 : dim)
+     (y0 : dim)
+     (y1 : dim)
+     (y2 : dim)
+     R
+     k
+     x)
+    x))

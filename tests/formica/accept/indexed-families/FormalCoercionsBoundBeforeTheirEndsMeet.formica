@@ -1,0 +1,36 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; `fcoe 0 s …` is a value and `tcoe 0 s … v` on a variable is stuck while s is a variable; at s = 0 each is its argument (docs/kernel/kan-data.md,
+;; "Values of a sort", "Coercion"). Written directly under the face, a checker that evaluates the text again there never restricts the VALUE it made at
+;; the generic s. Here the value is made first (bound by a let; standing in the type of a variable) and restricted afterward.
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Vec) ((A : (Type 0))) ((n : ℕ)) (Type 0)
+  (vnil (target zero))
+  (vcons (m : ℕ) (_ : A) (_ : (Vec m)) (target (suc m))))
+
+(define (fcoeByLet)
+  (-> ((A : (Type 0)) (n : (-> ((i : dim)) ℕ)) (v : (Vec A (n 0))) (s : dim))
+    (sub (Vec A (n s)) ((= s 0) v)))
+  (lambda (A n v (s : dim))
+    (let ((y : (Vec A (n s)) (fcoe 0 s (z) (Vec A (n z)) v))) (in-sub y))))
+
+(define (tcoeByLet)
+  (-> ((A : (-> ((i : dim)) (Type 0))) (m : ℕ) (v : (Vec (A 0) m)) (s : dim))
+    (sub (Vec (A s) m) ((= s 0) v)))
+  (lambda (A m v (s : dim))
+    (let ((y : (Vec (A s) m) (tcoe 0 s (z) (Vec (A z)) (m) v))) (in-sub y))))
+
+(define (tcoeByType)
+  (->
+    ((A : (-> ((i : dim)) (Type 0)))
+     (m : ℕ)
+     (v : (Vec (A 0) m))
+     (s : dim)
+     (Q : (-> ((_ : (Vec (A s) m))) (Type 0)))
+     (_ : (Q (tcoe 0 s (z) (Vec (A z)) (m) v)))
+     (holds (= s 0)))
+    (Q v))
+  (lambda (A m v (s : dim) Q q (holds (= s 0))) q))

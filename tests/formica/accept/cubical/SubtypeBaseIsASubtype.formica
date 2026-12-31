@@ -1,0 +1,48 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/cubical.md, the cubical subtype: its base is a type or a pretype (theory.md, J6).
+;; Here the base is itself a subtype. `etaInner` and `etaOuter` compare two elements at it: under φ alone the outer face does not hold, the two
+;; `out_s` are compared at the inner subtype, and there the face holds; under ψ the outer face holds at once.
+;; Twin: reject/cubical/TwoElementsOfASubtypeOfASubtype.core.antt.
+(define (ok)
+  (-> ((A : (Type 0)) (φ : cof) (ψ : cof) (a : A))
+    (sub (sub A (φ a)) (ψ (in-sub a))))
+  (lambda (A (φ : cof) (ψ : cof) a) (in-sub (in-sub a))))
+
+(define (out)
+  (->
+    ((A : (Type 0))
+     (φ : cof)
+     (ψ : cof)
+     (a : A)
+     (x : (sub (sub A (φ a)) (ψ (in-sub a)))))
+    A)
+  (lambda (A (φ : cof) (ψ : cof) a x) (out-sub (out-sub x))))
+
+(define (etaInner)
+  (->
+    ((A : (Type 0))
+     (φ : cof)
+     (ψ : cof)
+     (a : A)
+     (g : (-> ((_ : (sub (sub A (φ a)) (ψ (in-sub a))))) A))
+     (x : (sub (sub A (φ a)) (ψ (in-sub a))))
+     (y : (sub (sub A (φ a)) (ψ (in-sub a))))
+     (holds φ))
+    (path A (g x) (g y)))
+  (lambda (A (φ : cof) (ψ : cof) a g x y (holds φ)) (cube (_) (g x))))
+
+(define (etaOuter)
+  (->
+    ((A : (Type 0))
+     (φ : cof)
+     (ψ : cof)
+     (a : A)
+     (g : (-> ((_ : (sub (sub A (φ a)) (ψ (in-sub a))))) A))
+     (x : (sub (sub A (φ a)) (ψ (in-sub a))))
+     (y : (sub (sub A (φ a)) (ψ (in-sub a))))
+     (holds ψ))
+    (path A (g x) (g y)))
+  (lambda (A (φ : cof) (ψ : cof) a g x y (holds ψ)) (cube (_) (g x))))

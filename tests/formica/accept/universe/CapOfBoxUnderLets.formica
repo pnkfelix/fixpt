@@ -1,0 +1,29 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; cap of a box that is bound by a let under a let is its cap.
+
+(axiom (A) (Type 0))
+
+(axiom (a) A)
+
+(axiom (b) A)
+
+(axiom (P) (-> ((_ : A)) (Type 0)))
+
+(axiom (e) ((inst equiv 0) A A))
+
+(define (ida) (-> ((_ : A)) A) (lambda (x) x))
+
+(define (t)
+  (->
+    ((_
+       :
+       (let
+         ((u : (hcom 0 1 (Type 0) () A) (let ((x : A a)) (box 0 1 A () x))))
+         (P (cap 0 1 A () u)))))
+    (let
+      ((v : (hcom 0 1 (Type 0) () A) (let ((x : A (ida a))) (box 0 1 A () x))))
+      (P (cap 0 1 A () v))))
+  (lambda (x) x))

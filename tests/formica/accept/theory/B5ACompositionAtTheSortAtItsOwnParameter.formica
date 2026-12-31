@@ -1,0 +1,22 @@
+;; expect: accept
+;; stage: K2b
+;; theory: B5
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row B5: the type of a composition in a face is a sort of the
+;; declaration at its own parameters p̄, and at external indices.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (D) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (c (target zero))
+  (p
+    (x : (D zero))
+    (i : dim)
+    (target zero)
+    ((= i 0) (hcom 0 1 (D zero) () x))))
+
+(define (row)
+  (-> ((A : (Type 0)) (x : (D A zero)))
+    (path (D A zero) (p A x 0) (hcom 0 1 (D A zero) () x)))
+  (lambda (A x) (cube (_) (p A x 0))))

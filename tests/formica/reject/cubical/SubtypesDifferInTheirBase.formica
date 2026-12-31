@@ -1,0 +1,11 @@
+;; expect: reject TypeMismatch bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; "Two TYPES are compared former by former": two subtypes need equal bases. The
+;; face is empty, so the partial elements say nothing and only the bases differ.
+
+(define (bad)
+  (-> ((A : (Type 0)) (B : (Type 0)) (_ : (sub A (#f (system)))))
+    (sub B (#f (system))))
+  (lambda (A B t) t))

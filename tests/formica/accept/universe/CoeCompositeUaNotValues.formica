@@ -1,0 +1,183 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; VALUE pins, not only canonicity: coe along lines of formal composite types over Bool whose tube
+;; is N, the univalence line of `not`, with every composite running 1 ⇝ 0 so that a box's
+;; side-to-cap coercion coe 0 1 (z. N z) is FORWARD transport along ua not — which computes to
+;; `not` under an abstract contractibility proof c (docs/kernel/universe.md "Coercion at V":
+;; coe 0 1 (x. V x A B e) a ≡ coe 0 1 (_.B) (e.fun a), and coe at the closed sort Bool is the
+;; identity, docs/kernel/kan-data.md "Coercion"; backward it would go through the center of
+;; contraction, a neutral here). So a box over b has cap `not b` (capBx) and is b under its face
+;; (bxFace). Four orientations of the line through such composites (universe.md "Formal composite
+;; types", coercion: App. B p.164, universe.rs coe_fcom): the tube on the line variable itself
+;; (K1), s' the line variable (K2), s the line variable with cap N x (K3), and a CONSTANT line
+;; (kconst — no regularity, so the rule runs in full with every ∀x.ξ true). In each the boolean read
+;; off the result is `not` applied exactly once to true, i.e. false: t1, the generic-j t2–t4, and
+;; their j = 0 instances t2at0–t4at0, where K c 0 ≡ N c 0 ≡ Bool and the coercion must agree with
+;; the type line's face. Asserted in-file by reflexivity paths; independent of the contractibility
+;; proof, which the forward rule never inspects (accept/universe/UaNot.core.antt pins the bare
+;; transport). The backward directions (k1bwd, k1bwdOnBox, k2bwd/k2bwdCap, k3bwd) are kept as
+;; typing-only: under the abstract c they go through the center of contraction and stay neutral.
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (not)
+  (-> ((_ : Bool)) Bool)
+  (lambda (b) ((eliminator Bool 0) (lambda (_) Bool) false true b)))
+
+(define (IsEquivNot)
+  (Type 0)
+  (-> ((b : Bool)) ((inst is-contr 0) ((inst fiber 0) Bool Bool not b))))
+
+(define (notEquiv)
+  (-> ((_ : IsEquivNot)) ((inst equiv 0) Bool Bool))
+  (lambda (c) (product (0 not) (1 c))))
+
+(define (uaNot)
+  (-> ((_ : IsEquivNot)) (path (Type 0) Bool Bool))
+  (lambda (c) (cube (x) (V x Bool Bool (notEquiv c)))))
+
+(define (N)
+  (-> ((_ : IsEquivNot) (_ : dim)) (Type 0))
+  (lambda (c (z : dim)) (at (uaNot c) z)))
+
+;; K c j: composite 1⇝0 with the ua tube on j = 0; K c 0 ≡ N c 0 ≡ Bool
+(define (K)
+  (-> ((_ : IsEquivNot) (_ : dim)) (Type 0))
+  (lambda (c (j : dim)) (hcom 1 0 (Type 0) (((= j 0) (z) (N c z))) Bool)))
+
+(define (bx)
+  (-> ((c : IsEquivNot) (j : dim) (b : Bool)) (K c j))
+  (lambda (c (j : dim) b) (box 1 0 Bool (((= j 0) (z) (N c z) b)) (not b))))
+
+(define (capBx)
+  (-> ((c : IsEquivNot) (j : dim) (b : Bool))
+    (path Bool (cap 1 0 Bool (((= j 0) (z) (N c z))) (bx c j b)) (not b)))
+  (lambda (c (j : dim) b) (cube (_) (not b))))
+
+;; under the face the box is its side
+(define (bxFace)
+  (-> ((c : IsEquivNot) (b : Bool)) (path Bool (bx c 0 b) b))
+  (lambda (c b) (cube (_) b)))
+
+;; K1 x: tube on the line variable itself. K1 0 = Bool, K1 1 = hcom 1 0 Type [] Bool (empty composite)
+(define (K1)
+  (-> ((_ : IsEquivNot) (_ : dim)) (Type 0))
+  (lambda (c (x : dim)) (hcom 1 0 (Type 0) (((= x 0) (z) (N c z))) Bool)))
+
+(define (k1fwd)
+  (-> ((_ : IsEquivNot) (_ : Bool)) (hcom 1 0 (Type 0) () Bool))
+  (lambda (c b) (coe 0 1 (x) (K1 c x) b)))
+
+(define (k1fwdCap)
+  (-> ((_ : IsEquivNot) (_ : Bool)) Bool)
+  (lambda (c b) (cap 1 0 Bool () (k1fwd c b))))
+
+(define (k1bwd)
+  (-> ((_ : IsEquivNot) (_ : (hcom 1 0 (Type 0) () Bool))) Bool)
+  (lambda (c t) (coe 1 0 (x) (K1 c x) t)))
+
+(define (k1bwdOnBox)
+  (-> ((_ : IsEquivNot) (_ : Bool)) Bool)
+  (lambda (c b) (k1bwd c (box 1 0 Bool () b))))
+
+;; K2 x: s' is the line variable. K2 1 = Bool; K2 0 = K c j
+(define (K2)
+  (-> ((_ : IsEquivNot) (_ : dim) (_ : dim)) (Type 0))
+  (lambda (c (j : dim) (x : dim))
+    (hcom 1 x (Type 0) (((= j 0) (z) (N c z))) Bool)))
+
+(define (k2bwd)
+  (-> ((c : IsEquivNot) (j : dim) (_ : Bool)) (K c j))
+  (lambda (c (j : dim) b) (coe 1 0 (x) (K2 c j x) b)))
+
+(define (k2bwdCap)
+  (-> ((c : IsEquivNot) (j : dim) (_ : Bool)) Bool)
+  (lambda (c (j : dim) b)
+    (cap 1 0 Bool (((= j 0) (z) (N c z))) (k2bwd c j b))))
+
+(define (k2fwd)
+  (-> ((c : IsEquivNot) (j : dim) (_ : Bool)) Bool)
+  (lambda (c (j : dim) b) (coe 0 1 (x) (K2 c j x) (bx c j b))))
+
+;; K3 x: s is the line variable, cap N x. K3 0 = Bool (s = s'); K3 1 = K c j
+(define (K3)
+  (-> ((_ : IsEquivNot) (_ : dim) (_ : dim)) (Type 0))
+  (lambda (c (j : dim) (x : dim))
+    (hcom x 0 (Type 0) (((= j 0) (z) (N c z))) (N c x))))
+
+(define (k3fwd)
+  (-> ((c : IsEquivNot) (j : dim) (_ : Bool)) (K c j))
+  (lambda (c (j : dim) b) (coe 0 1 (x) (K3 c j x) b)))
+
+(define (k3fwdCap)
+  (-> ((c : IsEquivNot) (j : dim) (_ : Bool)) Bool)
+  (lambda (c (j : dim) b)
+    (cap 1 0 Bool (((= j 0) (z) (N c z))) (k3fwd c j b))))
+
+(define (k3bwd)
+  (-> ((c : IsEquivNot) (j : dim) (_ : Bool)) Bool)
+  (lambda (c (j : dim) b) (coe 1 0 (x) (K3 c j x) (bx c j b))))
+
+;; K along a constant line (no regularity: computes through the rule with every ∀x.ξ true)
+(define (kconst)
+  (-> ((c : IsEquivNot) (j : dim) (_ : Bool)) (K c j))
+  (lambda (c (j : dim) b) (coe 0 1 (x) (K c j) (bx c j b))))
+
+(define (kconstCap)
+  (-> ((c : IsEquivNot) (j : dim) (_ : Bool)) Bool)
+  (lambda (c (j : dim) b)
+    (cap 1 0 Bool (((= j 0) (z) (N c z))) (kconst c j b))))
+
+(define (t1) (-> ((_ : IsEquivNot)) Bool) (lambda (c) (k1fwdCap c true)))
+
+(define (t2)
+  (-> ((c : IsEquivNot) (j : dim)) Bool)
+  (lambda (c (j : dim)) (k2fwd c j true)))
+
+(define (t3)
+  (-> ((c : IsEquivNot) (j : dim)) Bool)
+  (lambda (c (j : dim)) (k3fwdCap c j true)))
+
+(define (t4)
+  (-> ((c : IsEquivNot) (j : dim)) Bool)
+  (lambda (c (j : dim)) (kconstCap c j true)))
+
+;; faces at j = 0 of the three (there K ≡ Bool and the coercion must agree with the type's face)
+(define (t2at0) (-> ((c : IsEquivNot)) Bool) (lambda (c) (k2fwd c 0 true)))
+
+(define (t3at0) (-> ((c : IsEquivNot)) Bool) (lambda (c) (k3fwdCap c 0 true)))
+
+(define (t4at0)
+  (-> ((c : IsEquivNot)) Bool)
+  (lambda (c) (kconstCap c 0 true)))
+
+;; each reads off `not` applied exactly once to true
+(define (t1False)
+  (-> ((c : IsEquivNot)) (path Bool (t1 c) false))
+  (lambda (c) (cube (_) false)))
+
+(define (t2False)
+  (-> ((c : IsEquivNot) (j : dim)) (path Bool (t2 c j) false))
+  (lambda (c (j : dim)) (cube (_) false)))
+
+(define (t3False)
+  (-> ((c : IsEquivNot) (j : dim)) (path Bool (t3 c j) false))
+  (lambda (c (j : dim)) (cube (_) false)))
+
+(define (t4False)
+  (-> ((c : IsEquivNot) (j : dim)) (path Bool (t4 c j) false))
+  (lambda (c (j : dim)) (cube (_) false)))
+
+(define (t2at0False)
+  (-> ((c : IsEquivNot)) (path Bool (t2at0 c) false))
+  (lambda (c) (cube (_) false)))
+
+(define (t3at0False)
+  (-> ((c : IsEquivNot)) (path Bool (t3at0 c) false))
+  (lambda (c) (cube (_) false)))
+
+(define (t4at0False)
+  (-> ((c : IsEquivNot)) (path Bool (t4at0 c) false))
+  (lambda (c) (cube (_) false)))

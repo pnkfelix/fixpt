@@ -1,0 +1,20 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; What a stuck form takes from its principal's type (docs/soundness-ledger.md, I6): the type's ends mention an ambient dimension k; the second application is at another dimension that a hypothesis makes equal.
+;; Twin of reject/cubical/ExtBoundaryMentionsTheContext.core.antt.
+
+(define (row)
+  (->
+    ((A : (Type 0))
+     (f : (-> ((_ : dim)) A))
+     (g : (-> ((_ : dim)) A))
+     (p : (-> ((k : dim)) (path A (f k) (g k))))
+     (i : dim)
+     (k : dim)
+     (l : dim)
+     (holds (= k l)))
+    (path A (at (p k) i) (at (p l) i)))
+  (lambda (A f g p (i : dim) (k : dim) (l : dim) (holds (= k l)))
+    (cube (_) (at (p k) i))))

@@ -1,0 +1,20 @@
+;; expect: reject TypeMismatch bad
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A `vproj` carries its V type's data, which must form a V type: the equivalence is CHECKED at
+;; the type of an equivalence between the carried A and B (docs/kernel/universe.md). One that is
+;; not an equivalence at all is an ordinary type error of that component. Here it is a bare
+;; function.
+
+(define (idfun) (-> ((A : (Type 0)) (_ : A)) A) (lambda (A x) x))
+
+(define (bad)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (i : dim)
+     (_ : (V i A B e)))
+    B)
+  (lambda (A B e (i : dim) t) (vproj i A B (idfun A) t)))

@@ -1,0 +1,69 @@
+;; expect: reject TypeMismatch t
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A coercion that is stuck on a path and is freed by a face keeps its direction.
+
+(data (B) () () (Type 0) (tt) (ff))
+
+(axiom (A) (Type 0))
+
+(axiom (a) A)
+
+(define (U) (Type 0) (productof))
+
+(axiom (Q) (-> ((T : (Type 0)) (_ : T)) (Type 0)))
+
+(data (Bx) ((X : (Type 0))) () (Type 0) (bx (_ : X)))
+
+(axiom (L) (path (Type 0) A A))
+
+(axiom (pa) (ext (k) (Bx A) ((= k 0) (bx a))))
+
+(define (exA)
+  (-> ((_ : (Bx A))) (productof (q (productof (r A)))))
+  (lambda (v)
+    ((eliminator Bx 0)
+     A
+     (lambda (_) (productof (q (productof (r A)))))
+     (lambda (_) (product (q (product (r a)))))
+     v)))
+
+(define (t)
+  (->
+    ((i : dim)
+     (_
+       :
+       (let
+         ((v
+            :
+            (Bx A)
+            (let ((q : B tt)) (coe 0 1 (z) (Bx (at L z)) (at pa i)))))
+         (productof
+           (0 (Q (Bx A) v))
+           (1 (Q (productof (r A)) (extract (exA v) q)))))))
+    U)
+  (lambda ((i : dim) x)
+    (let
+      ((y
+         :
+         (Q
+           (productof (r A))
+           (product
+             (r
+               (extract
+                 (extract
+                   ((eliminator Bx 0)
+                    A
+                    (lambda (_) (productof (q (productof (r A)))))
+                    (lambda (_) (product (q (product (r a)))))
+                    (coe 0 1 (z) (Bx (at L z)) (at pa i)))
+                   q)
+                 r))))
+         (extract x 1)))
+      (let
+        ((z
+           :
+           (-> ((holds (= i 0))) (Q (Bx A) (bx (coe 1 0 (z) (at L z) a))))
+           (lambda ((holds (= i 0))) (extract x 0))))
+        (product)))))

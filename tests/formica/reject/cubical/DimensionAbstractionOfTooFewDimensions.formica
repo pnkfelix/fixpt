@@ -1,0 +1,10 @@
+;; expect: reject ExpectedPath bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; "the type it is checked against says how many make one cube" (docs/kernel/extension-types.md §2): here one layer for two.
+;; ExpectedPath: "`⟨i⟩ t` against, something that is not an extension type, or one of another arity" (docs/kernel/interface.md).
+
+(define (bad)
+  (-> ((A : (Type 0)) (a : A)) (ext (i j) A))
+  (lambda (A a) (cube (i) a)))

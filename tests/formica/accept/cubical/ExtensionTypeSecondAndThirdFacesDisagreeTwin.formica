@@ -1,0 +1,13 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The first and second faces agree at the corner (p @ y is a at y = 0), the second and third where x = 0 and y = 1
+;; (p @ y is b). The first and third, a and b, never hold together, so nothing is asked of them
+;; (docs/kernel/theory.md, P4).
+;; Twin of reject/cubical/ExtensionTypeSecondAndThirdFacesDisagree.core.antt.
+
+(define (good)
+  (-> ((A : (Type 0)) (a : A) (b : A) (p : (path A a b))) (Type 0))
+  (lambda (A a b p)
+    (ext (x y) A ((and (= x 0) (= y 0)) a) ((= x 0) (at p y)) ((= y 1) b))))

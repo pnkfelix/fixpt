@@ -1,0 +1,68 @@
+;; expect: accept
+;; stage: K1
+;; nf: composite
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; hcom at an extension type adds the boundary to the tubes (docs/kernel/extension-types.md §4):
+;;   hcom r s (Ext (ī. A) [φ ↦ u]) [ψ ↦ z. t] e ≡ ⟨ī⟩ hcom r s A [φ ↦ _. u | ψ ↦ z. t @ ī] (e @ ī)
+;; The ψ-tube is applied WITH the type's boundary (§4 item 4): here the tube t is a variable, and
+;; restricting the composite afterward to the face i = 0 must give u — which needs the neutral
+;; `t z @ i` inside the inner tube to be u there too.
+
+(define (E)
+  (-> ((A : (Type 0)) (u : A)) (Type 0))
+  (lambda (A u) (ext (i) A ((= i 0) u))))
+
+(define (composite)
+  (->
+    ((A : (Type 0))
+     (u : A)
+     (k : dim)
+     (t : (-> ((_ : dim)) (E A u)))
+     (i : dim))
+    A)
+  (lambda (A u (k : dim) t (i : dim))
+    (at (hcom 0 1 (E A u) (((= k 1) (z) (t z))) (t 0)) i)))
+
+(define (expected)
+  (->
+    ((A : (Type 0))
+     (u : A)
+     (k : dim)
+     (t : (-> ((_ : dim)) (E A u)))
+     (i : dim))
+    A)
+  (lambda (A u (k : dim) t (i : dim))
+    (hcom 0 1 A (((= i 0) (z) u) ((= k 1) (z) (at (t z) i))) (at (t 0) i))))
+
+(define (agree)
+  (->
+    ((A : (Type 0))
+     (u : A)
+     (k : dim)
+     (t : (-> ((_ : dim)) (E A u)))
+     (i : dim))
+    (path A (composite A u k t i) (expected A u k t i)))
+  (lambda (A u (k : dim) t (i : dim)) (cube (_) (composite A u k t i))))
+
+(define (onTheFace)
+  (->
+    ((A : (Type 0))
+     (u : A)
+     (k : dim)
+     (t : (-> ((_ : dim)) (E A u)))
+     (i : dim)
+     (holds (= i 0)))
+    (path A (composite A u k t i) u))
+  (lambda (A u (k : dim) t (i : dim) (holds (= i 0))) (cube (_) u)))
+
+(define (underTheTube)
+  (->
+    ((A : (Type 0))
+     (u : A)
+     (k : dim)
+     (t : (-> ((_ : dim)) (E A u)))
+     (i : dim)
+     (holds (= k 1)))
+    (path A (composite A u k t i) (at (t 1) i)))
+  (lambda (A u (k : dim) t (i : dim) (holds (= k 1))) (cube (_) (at (t 1) i))))

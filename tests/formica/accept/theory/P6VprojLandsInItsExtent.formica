@@ -1,0 +1,19 @@
+;; expect: accept
+;; stage: K3
+;; theory: P6.e, P6.5, P6.6
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row P6: vproj(t) : {tm B ∣ r = 0 ↪ e.0(t), r = 1 ↪ t}.
+
+(define (row α)
+  (->
+    ((r : dim)
+     (A : (-> ((holds (= r 0))) (Type α)))
+     (B : (Type α))
+     (e : (-> ((holds (= r 0))) ((inst equiv α) (A holds) B)))
+     (t : (V r (A holds) B (e holds))))
+    (sub
+      B
+      ((or (= r 0) (= r 1))
+       (system ((= r 0) ((extract (e holds) 0) t)) ((= r 1) t)))))
+  (lambda ((r : dim) A B e t) (in-sub (vproj r (A holds) B (e holds) t))))

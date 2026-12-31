@@ -1,0 +1,13 @@
+;; expect: reject TypeMismatch claim
+;; stage: K1
+;; theory: EQ3
+;; twin: accept/theory/EQ3Equivalences.core.antt; broken: A and B are at two levels, and Equiv is taken at their ⊔
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-universe.md, row EQ3: Equiv has ONE level parameter, and A and B are both AT
+;; it. There is no cumulativity (theory.md, D5), where Angiuli's App. B is cumulative: A : Type α is
+;; no element of Type (α ⊔ β).
+
+(define (claim α β)
+  (-> ((A : (Type α)) (B : (Type β))) (Type (max α β)))
+  (lambda (A B) ((inst equiv (max α β)) A B)))

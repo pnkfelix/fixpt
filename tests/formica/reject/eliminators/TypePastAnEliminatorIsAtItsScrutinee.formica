@@ -1,0 +1,39 @@
+;; expect: reject TypeMismatch claim
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The type past a stuck eliminator is its motive at the SCRUTINEE, here the predecessor of n, and not at the variable n that heads it.
+;; That type is kept only where the eliminator waits on the variable itself. So w is a path at the predecessor of n, and w @ 0 is that predecessor, not n.
+;; Twin: accept/eliminators/TypePastAnEliminatorIsAtItsScrutineeTwin.core.antt.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (claim)
+  (->
+    ((z : (-> ((_ : (-> ((_ : (path ℕ zero zero))) ℕ))) ℕ))
+     (s
+       :
+       (->
+         ((k : ℕ)
+          (_ : (-> ((_ : (-> ((_ : (path ℕ k k))) ℕ))) ℕ))
+          (_ : (-> ((_ : (path ℕ (suc k) (suc k)))) ℕ)))
+         ℕ))
+     (n : ℕ)
+     (Q : (-> ((_ : ℕ)) (Type 0)))
+     (_
+       :
+       (Q
+         ((eliminator ℕ 0)
+          (lambda (b) (-> ((_ : (-> ((_ : (path ℕ b b))) ℕ))) ℕ))
+          z
+          s
+          ((eliminator ℕ 0) (lambda (_) ℕ) zero (lambda (j _) j) n)
+          (lambda (w) (at w 0))))))
+    (Q
+      ((eliminator ℕ 0)
+       (lambda (b) (-> ((_ : (-> ((_ : (path ℕ b b))) ℕ))) ℕ))
+       z
+       s
+       ((eliminator ℕ 0) (lambda (_) ℕ) zero (lambda (j _) j) n)
+       (lambda (w) n))))
+  (lambda (z s n Q h) h))

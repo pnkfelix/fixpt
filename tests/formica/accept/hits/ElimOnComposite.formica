@@ -1,0 +1,223 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The eliminator on the value fhcom computes by com in the motive along the composite's OWN
+;; filler (docs/kernel/hits.md "This stage"; docs/kernel/eliminators.md "Computation";
+;; Cavallo–Harper, CHTT Part IV Fig. 9):
+;;   elim P̄ m̄ (fhcom r s (b; ψ ↦ j.t)) ≡ com r s (j. P (fhcom r j (b; ψ ↦ j.t))) [ψ ↦ j. elim … t] (elim … b).
+;; Here the motive is a genuine family (code x = Path S¹ x x) so the com does real work, and the
+;; right-hand side is WRITTEN OUT BY HAND (`expected`, `expectedD`, `expectedG`) and compared
+;; with the kernel's elimination by refl at generic dimensions — for a composite to a variable
+;; target k, for the diagonal composite 0 ⇝ i with a tube on i, and for three tubes over two
+;; dimensions; then its faces are read by restricting AFTER building under later hypotheses
+;; (i = 0 and i = 1: the tube's end eliminated; k = 0: the cap eliminated). The scrutinee is the
+;; composite itself at variable dimensions, so nothing reduces before the rule fires.
+
+(data (S¹) () () (Type 0)
+  (base)
+  (loop (i : dim) ((= i 0) base) ((= i 1) base)))
+
+(define (F)
+  (-> ((_ : dim) (_ : dim)) S¹)
+  (lambda ((i : dim) (j : dim))
+    (hcom 0 j S¹ (((= i 0) (j) base) ((= i 1) (j) (loop j))) (loop i))))
+
+(define (code) (-> ((_ : S¹)) (Type 0)) (lambda (x) (path S¹ x x)))
+
+(define (dep)
+  (-> ((x : S¹)) (code x))
+  (lambda (x)
+    ((eliminator S¹ 0) code (cube (_) base) (cube (i) (cube (_) (loop i))) x)))
+
+;; CH Fig. 9 written out by hand: com 0 k (j. code (F i j)) [i=0 ↦ j. dep base | i=1 ↦ j. dep (loop j)] (dep (loop i))
+(define (expected)
+  (-> ((i : dim) (k : dim)) (code (F i k)))
+  (lambda ((i : dim) (k : dim))
+    (hcom
+      0
+      k
+      (code (F i k))
+      (((= i 0) (j) (coe j k (j) (code (F i j)) (cube (_) base)))
+       ((= i 1) (j) (coe j k (j) (code (F i j)) (cube (_) (loop j)))))
+      (coe 0 k (j) (code (F i j)) (cube (_) (loop i))))))
+
+(define (agree)
+  (-> ((i : dim) (k : dim))
+    (path (code (F i k)) (dep (F i k)) (expected i k)))
+  (lambda ((i : dim) (k : dim)) (cube (_) (dep (F i k)))))
+
+;; faces by restricting after building
+(define (at-i0)
+  (->
+    ((i : dim)
+     (k : dim)
+     (y : (code (F i k)))
+     (_ : (path (code (F i k)) (dep (F i k)) y))
+     (holds (= i 0)))
+    (path (code base) (cube (_) base) y))
+  (lambda ((i : dim) (k : dim) y α (holds (= i 0))) α))
+
+(define (at-i1)
+  (->
+    ((i : dim)
+     (k : dim)
+     (y : (code (F i k)))
+     (_ : (path (code (F i k)) (dep (F i k)) y))
+     (holds (= i 1)))
+    (path (code (loop k)) (cube (_) (loop k)) y))
+  (lambda ((i : dim) (k : dim) y α (holds (= i 1))) α))
+
+(define (at-k0)
+  (->
+    ((i : dim)
+     (k : dim)
+     (y : (code (F i k)))
+     (_ : (path (code (F i k)) (dep (F i k)) y))
+     (holds (= k 0)))
+    (path (code (loop i)) (cube (_) (loop i)) y))
+  (lambda ((i : dim) (k : dim) y α (holds (= k 0))) α))
+
+;; the diagonal: hcom 0 i with a tube on i
+(define (D)
+  (-> ((_ : dim)) S¹)
+  (lambda ((i : dim))
+    (hcom 0 i S¹ (((= i 0) (j) base) ((= i 1) (j) (loop j))) (loop i))))
+
+(define (expectedD)
+  (-> ((i : dim)) (code (D i)))
+  (lambda ((i : dim))
+    (hcom
+      0
+      i
+      (code (D i))
+      (((= i 0)
+        (j)
+        (coe
+          j
+          i
+          (j)
+          (code
+            (hcom 0 j S¹ (((= i 0) (j) base) ((= i 1) (j) (system))) (loop i)))
+          (cube (_) base)))
+       ((= i 1)
+        (j)
+        (coe
+          j
+          i
+          (j)
+          (code
+            (hcom
+              0
+              j
+              S¹
+              (((= i 0) (j) (system)) ((= i 1) (j) (loop j)))
+              (loop i)))
+          (cube (_) (loop j)))))
+      (coe
+        0
+        i
+        (j)
+        (code
+          (hcom 0 j S¹ (((= i 0) (j) base) ((= i 1) (j) (loop j))) (loop i)))
+        (cube (_) (loop i))))))
+
+(define (agreeD)
+  (-> ((i : dim)) (path (code (D i)) (dep (D i)) (expectedD i)))
+  (lambda ((i : dim)) (cube (_) (dep (D i)))))
+
+;; a composite with three tubes on two dimensions, target 1
+(define (G)
+  (-> ((_ : dim) (_ : dim)) S¹)
+  (lambda ((i : dim) (k : dim))
+    (hcom
+      0
+      1
+      S¹
+      (((= i 0) (j) (loop j)) ((= i 1) (j) (loop j)) ((= k 0) (j) (loop j)))
+      base)))
+
+(define (expectedG)
+  (-> ((i : dim) (k : dim)) (code (G i k)))
+  (lambda ((i : dim) (k : dim))
+    (hcom
+      0
+      1
+      (code (G i k))
+      (((= i 0)
+        (j)
+        (coe
+          j
+          1
+          (j)
+          (code
+            (hcom
+              0
+              j
+              S¹
+              (((= i 0) (j) (loop j))
+               ((= i 1) (j) (system))
+               ((= k 0) (j) (loop j)))
+              base))
+          (cube (_) (loop j))))
+       ((= i 1)
+        (j)
+        (coe
+          j
+          1
+          (j)
+          (code
+            (hcom
+              0
+              j
+              S¹
+              (((= i 0) (j) (system))
+               ((= i 1) (j) (loop j))
+               ((= k 0) (j) (loop j)))
+              base))
+          (cube (_) (loop j))))
+       ((= k 0)
+        (j)
+        (coe
+          j
+          1
+          (j)
+          (code
+            (hcom
+              0
+              j
+              S¹
+              (((= i 0) (j) (loop j))
+               ((= i 1) (j) (loop j))
+               ((= k 0) (j) (loop j)))
+              base))
+          (cube (_) (loop j)))))
+      (coe
+        0
+        1
+        (j)
+        (code
+          (hcom
+            0
+            j
+            S¹
+            (((= i 0) (j) (loop j))
+             ((= i 1) (j) (loop j))
+             ((= k 0) (j) (loop j)))
+            base))
+        (cube (_) base)))))
+
+(define (agreeG)
+  (-> ((i : dim) (k : dim))
+    (path (code (G i k)) (dep (G i k)) (expectedG i k)))
+  (lambda ((i : dim) (k : dim)) (cube (_) (dep (G i k)))))
+
+(define (at-Gk0)
+  (->
+    ((i : dim)
+     (k : dim)
+     (y : (code (G i k)))
+     (_ : (path (code (G i k)) (dep (G i k)) y))
+     (holds (= k 0)))
+    (path (code base) (cube (_) base) y))
+  (lambda ((i : dim) (k : dim) y α (holds (= k 0))) α))

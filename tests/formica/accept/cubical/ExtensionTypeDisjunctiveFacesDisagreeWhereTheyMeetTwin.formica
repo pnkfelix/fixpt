@@ -1,0 +1,10 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; One value on all three sides.
+;; Twin of reject/cubical/ExtensionTypeDisjunctiveFacesDisagreeWhereTheyMeet.core.antt.
+
+(define (Ok)
+  (-> ((A : (Type 0)) (a : A)) (Type 0))
+  (lambda (A a) (ext (x y) A ((or (= x 0) (= x 1)) a) ((= y 0) a))))

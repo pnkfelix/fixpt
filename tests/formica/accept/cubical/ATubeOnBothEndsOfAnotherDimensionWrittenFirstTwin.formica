@@ -1,0 +1,33 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The nearby text that is well typed.
+
+(axiom (A) (Type 0))
+
+(axiom (Q) (-> ((T : (Type 0)) (_ : T)) (Type 0)))
+
+(data (Bx) ((X : (Type 0))) () (Type 0) (bx (_ : X)))
+
+(define (t)
+  (->
+    ((l : (-> ((_ : dim)) A))
+     (i : dim)
+     (j : dim)
+     (_
+       :
+       (Q
+         (Bx A)
+         (hcom
+           0
+           1
+           (Bx A)
+           (((and (= i 0) (or (and (= i 0) (= j 0)) (and (= i 0) (= j 1))))
+             (k)
+             (bx (l k))))
+           (bx (l 0))))))
+    (Q
+      (Bx A)
+      (bx (hcom 0 1 A (((and (= i 0) (or (= j 0) (= j 1))) (k) (l k))) (l 0)))))
+  (lambda (l (i : dim) (j : dim) x) x))

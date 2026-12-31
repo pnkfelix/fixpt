@@ -1,0 +1,59 @@
+;; expect: accept
+;; stage: K3
+;; theory: HV1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-universe.md, row HV1, with "Several faces": φ is k = 0 ∨ k = 1 and t is t0 on the one face and
+;; t1 on the other, two different bodies on faces that never meet. The right side is written out from the row.
+
+(define (row)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (x : dim)
+     (r : dim)
+     (s : dim)
+     (k : dim)
+     (t0 : (-> ((_ : dim)) (V x A B e)))
+     (t1 : (-> ((_ : dim)) (V x A B e)))
+     (c
+       :
+       (sub
+         (V x A B e)
+         ((or (= k 0) (= k 1)) (system ((= k 0) (t0 r)) ((= k 1) (t1 r)))))))
+    (sub
+      (V x A B e)
+      (#t
+        (hcom
+          r
+          s
+          (V x A B e)
+          (((= k 0) (y) (t0 y)) ((= k 1) (y) (t1 y)))
+          (out-sub c)))))
+  (lambda (A B e (x : dim) (r : dim) (s : dim) (k : dim) t0 t1 c)
+    (let ((c0 : (V x A B e) (out-sub c)))
+      (let
+        ((O
+           :
+           (-> ((w : dim) (holds (= x 0))) A)
+           (lambda ((w : dim) (holds (= x 0)))
+             (hcom r w A (((= k 0) (y) (t0 y)) ((= k 1) (y) (t1 y))) c0))))
+        (in-sub
+          (vin
+            x
+            A
+            B
+            e
+            (O s holds)
+            (hcom
+              r
+              s
+              B
+              (((= k 0) (y) (vproj x A B e (t0 y)))
+               ((= k 1) (y) (vproj x A B e (t1 y)))
+               ((= x 0) (w) ((extract e 0) (O w holds)))
+               ((= x 1)
+                (w)
+                (hcom r w B (((= k 0) (y) (t0 y)) ((= k 1) (y) (t1 y))) c0)))
+              (vproj x A B e c0))))))))

@@ -1,0 +1,68 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A DECLARED record `{s : S¹; p : Path S¹ s base}` (the structural single-field twin is
+;; fixtures/accept/hits/HcomAtHITBeneathRecord.core.antt), a point of the circle and a path from it,
+;; is composed: hcom at `Ptd` composes `s` by hcom at S¹ and `p` by com along `z. Path S¹ (fill_s z) base` (docs/kernel/cubical.md record rule, then the path rule). The composite's `p` has the endpoints its type promises: `p @ 0` is the composite's
+;; `s`, `p @ 1` is `base`. The composite's `s` IS the composite at S¹ of the projected problem,
+;; under the tube's face the whole record is the tube, and `hcom r r` is the cap.
+
+(data (S¹) () () (Type 0)
+  (base)
+  (loop (i : dim) ((= i 0) base) ((= i 1) base)))
+
+(record (Ptd) () (Type 0) (s S¹) (p (path S¹ s base)))
+
+(define (hcomPtd)
+  (-> ((u : (-> ((_ : dim)) Ptd)) (i : dim)) Ptd)
+  (lambda (u (i : dim))
+    (hcom 0 1 Ptd (((= i 0) (j) (u 0)) ((= i 1) (j) (u j))) (u 0))))
+
+(define (end0)
+  (-> ((u : (-> ((_ : dim)) Ptd)) (i : dim))
+    (path S¹ (at (extract (hcomPtd u i) p) 0) (extract (hcomPtd u i) s)))
+  (lambda (u (i : dim)) (cube (_) (extract (hcomPtd u i) s))))
+
+(define (end1)
+  (-> ((u : (-> ((_ : dim)) Ptd)) (i : dim))
+    (path S¹ (at (extract (hcomPtd u i) p) 1) base))
+  (lambda (u (i : dim)) (cube (_) base)))
+
+;; the first field IS the composite at S¹ — stated through a type variable, since hcom at S¹
+;; written directly is refused at this stage — and not (u 0).s: nothing computes at S¹ yet, and
+;; once it does an hcom at S¹ is the value fhcom, not its cap
+(define (hc)
+  (-> ((T : (Type 0)) (t : (-> ((_ : dim)) T)) (i : dim)) T)
+  (lambda (T t (i : dim))
+    (hcom 0 1 T (((= i 0) (j) (t 0)) ((= i 1) (j) (t j))) (t 0))))
+
+(define (fstIs)
+  (-> ((u : (-> ((_ : dim)) Ptd)) (i : dim))
+    (path
+      S¹
+      (extract (hcomPtd u i) s)
+      (hc S¹ (lambda ((j : dim)) (extract (u j) s)) i)))
+  (lambda (u (i : dim)) (cube (_) (extract (hcomPtd u i) s))))
+
+(define (face1)
+  (-> ((u : (-> ((_ : dim)) Ptd)) (i : dim) (holds (= i 1)))
+    (path Ptd (hcomPtd u i) (u 1)))
+  (lambda (u (i : dim) (holds (= i 1))) (cube (_) (u 1))))
+
+(define (hRR)
+  (-> ((u : (-> ((_ : dim)) Ptd)) (i : dim) (r : dim))
+    (path
+      Ptd
+      (hcom r r Ptd (((= i 0) (j) (u r)) ((= i 1) (j) (u j))) (u r))
+      (u r)))
+  (lambda (u (i : dim) (r : dim)) (cube (_) (u r))))
+
+;; eliminating the stuck first field gives a neutral of the motive's type
+(define (f)
+  (-> ((_ : S¹)) S¹)
+  (lambda (x) ((eliminator S¹ 0) (lambda (_) S¹) base (cube (i) (loop i)) x)))
+
+(define (fOn)
+  (-> ((u : (-> ((_ : dim)) Ptd)) (i : dim)) S¹)
+  (lambda (u (i : dim)) (f (extract (hcomPtd u i) s))))

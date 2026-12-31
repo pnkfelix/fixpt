@@ -1,0 +1,10 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The face y = 0 prescribes p @ x, which the body is; at the corner that is a, as the face x = 0 asks.
+
+(define (ok)
+  (-> ((A : (Type 0)) (a : A) (b : A) (p : (path A a b)))
+    (ext (x y) A ((= x 0) a) ((= y 0) (at p x))))
+  (lambda (A a b p) (cube (x y) (at p x))))

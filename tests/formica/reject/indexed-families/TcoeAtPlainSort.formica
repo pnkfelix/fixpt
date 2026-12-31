@@ -1,0 +1,13 @@
+;; expect: reject ExpectedDataType bad
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; fcoe and tcoe are "refused *as input* where they cannot be values", which is "at a sort with empty index telescope"
+;; (docs/kernel/kan-data.md, "Coercion"). List has no index. For fcoe: reject/indexed-families/FcoeAtPlainSort.
+;; Twin: accept/indexed-families/TcoeAtPlainSortTwin.
+
+(data (List) ((A : (Type 0))) () (Type 0) (nil) (cons (_ : A) (_ : List)))
+
+(define (bad)
+  (-> ((A : (-> ((_ : dim)) (Type 0))) (xs : (List (A 0)))) (List (A 1)))
+  (lambda (A xs) (tcoe 0 1 (z) (List (A z)) () xs)))

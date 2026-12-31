@@ -1,0 +1,24 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The cap q @ j is made before the tube's face is assumed. Under the face it is p @ 1 (docs/kernel/theory.md, K11).
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Empty) () () (Type 0))
+
+(data (Bool) () () (Type 0) (tt) (ff))
+
+(define (row)
+  (->
+    ((a : ℕ)
+     (b : ℕ)
+     (c : ℕ)
+     (p : (path ℕ a b))
+     (i : dim)
+     (j : dim)
+     (q : (path ℕ (at p i) c)))
+    ℕ)
+  (lambda (a b c p (i : dim) (j : dim) q)
+    (hcom 0 1 ℕ (((and (= i 1) (= j 0)) (k) b)) (at q j))))

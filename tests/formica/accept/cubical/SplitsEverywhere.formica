@@ -1,0 +1,102 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Splits placed where only an ENCLOSING hypothesis makes them cover: in a Π domain, a let type,
+;; a coe line, an hcom type argument, a PathP line, a record field type (docs/kernel/cubical.md: a
+;; split is checked under a hypothesis entailing its disjunction, and every consumer re-enters that
+;; hypothesis clause by clause before forcing it). Each definition must be accepted.
+;; (A system of types can also stand as a type unascribed: cubical.md "a system of
+;; types", accept/cubical/SystemOfTypes. The `the (Type 0)` ascriptions here are on purpose.)
+
+(define (T)
+  (-> ((A : (Type 0)) (B : (Type 0)) (i : dim) (holds (or (= i 0) (= i 1))))
+    (Type 0))
+  (lambda (A B (i : dim) (holds (or (= i 0) (= i 1))))
+    (system ((= i 0) A) ((= i 1) B))))
+
+(define (inDom)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (i : dim)
+     (holds (or (= i 0) (= i 1)))
+     (x : (the (Type 0) (system ((= i 0) A) ((= i 1) B)))))
+    (the (Type 0) (system ((= i 0) A) ((= i 1) B))))
+  (lambda (A B (i : dim) (holds (or (= i 0) (= i 1))) x) x))
+
+(define (inLet)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (a : A)
+     (b : B)
+     (i : dim)
+     (holds (or (= i 0) (= i 1))))
+    (T A B i holds))
+  (lambda (A B a b (i : dim) (holds (or (= i 0) (= i 1))))
+    (let ((X : (Type 0) (system ((= i 0) A) ((= i 1) B))))
+      (let ((x : X (system ((= i 0) a) ((= i 1) b)))) x))))
+
+(define (inCoe)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (B : (-> ((_ : dim)) (Type 0)))
+     (a : (A 0))
+     (b : (B 0))
+     (i : dim)
+     (holds (or (= i 0) (= i 1))))
+    (the (Type 0) (system ((= i 0) (A 1)) ((= i 1) (B 1)))))
+  (lambda (A B a b (i : dim) (holds (or (= i 0) (= i 1))))
+    (coe
+      0
+      1
+      (z)
+      (the (Type 0) (system ((= i 0) (A z)) ((= i 1) (B z))))
+      (system ((= i 0) a) ((= i 1) b)))))
+
+(define (inHcomTy)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (a : A)
+     (b : B)
+     (i : dim)
+     (holds (or (= i 0) (= i 1))))
+    (T A B i holds))
+  (lambda (A B a b (i : dim) (holds (or (= i 0) (= i 1))))
+    (hcom
+      0
+      1
+      (the (Type 0) (system ((= i 0) A) ((= i 1) B)))
+      (((= i 0) (z) a) ((= i 1) (z) b))
+      (system ((= i 0) a) ((= i 1) b)))))
+
+(define (inPath)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (a : A)
+     (b : B)
+     (i : dim)
+     (holds (or (= i 0) (= i 1))))
+    (Type 0))
+  (lambda (A B a b (i : dim) (holds (or (= i 0) (= i 1))))
+    (path-over
+      (j)
+      (the (Type 0) (system ((= i 0) A) ((= i 1) B)))
+      (system ((= i 0) a) ((= i 1) b))
+      (system ((= i 0) a) ((= i 1) b)))))
+
+(define (inRecTy)
+  (-> ((A : (Type 0)) (B : (Type 0)) (i : dim) (holds (or (= i 0) (= i 1))))
+    (Type 0))
+  (lambda (A B (i : dim) (holds (or (= i 0) (= i 1))))
+    (productof
+      (f (the (Type 0) (system ((= i 0) A) ((= i 1) B))))
+      (g (path (the (Type 0) (system ((= i 0) A) ((= i 1) B))) f f)))))
+
+;; a definition whose declared TYPE holds such a Π; applying it re-enters the hypothesis
+(define (useInDom)
+  (-> ((A : (Type 0)) (B : (Type 0)) (a : A)) A)
+  (lambda (A B a) (inDom A B 0 holds a)))

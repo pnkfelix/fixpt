@@ -1,0 +1,13 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The faces of an extension type agree PAIRWISE (docs/kernel/theory.md, P4). The first face is a conjunction. The
+;; third never holds with the first (y = 0 and y = 1), and differs from the second where x = 0 and y = 1 (b, a).
+;; Accepted with p @ y, a path from a to b, for the second:
+;; accept/cubical/ExtensionTypeSecondAndThirdFacesDisagreeTwin.core.antt.
+
+(define (bad)
+  (-> ((A : (Type 0)) (a : A) (b : A)) (Type 0))
+  (lambda (A a b)
+    (ext (x y) A ((and (= x 0) (= y 0)) a) ((= x 0) a) ((= y 1) b))))

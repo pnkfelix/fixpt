@@ -1,0 +1,83 @@
+;; expect: accept
+;; stage: K2a
+;; theory: G1, M5, S10, R13
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row G1 with M5 and the marks (S10, R13): at a plain declaration hcom
+;; of one constructor goes under it. Five fields: external (hcom), recursive (hcom), dependent on
+;; the first (com along its filler), independent of the others (hcom), infinitary (hcom). Two tubes.
+
+(data (D) ((A : (Type 0)) (P : (-> ((_ : A)) (Type 0))) (B : (Type 0))) ()
+  (Type 0)
+  (nil)
+  (mk (a : A) (d : D) (p : (P a)) (b : B) (f : (-> ((_ : B)) D))))
+
+(define (row)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : A)) (Type 0)))
+     (B : (Type 0))
+     (r : dim)
+     (s : dim)
+     (φ : cof)
+     (ψ : cof)
+     (a : (-> ((_ : dim)) A))
+     (d : (-> ((_ : dim)) (D A P B)))
+     (p : (-> ((k : dim)) (P (a k))))
+     (b : (-> ((_ : dim)) B))
+     (f : (-> ((_ : dim) (_ : B)) (D A P B))))
+    (path
+      (D A P B)
+      (hcom
+        r
+        s
+        (D A P B)
+        ((φ (y) (mk (a y) (d y) (p y) (b y) (f y)))
+         (ψ (y) (mk (a y) (d y) (p y) (b y) (f y))))
+        (mk (a r) (d r) (p r) (b r) (f r)))
+      (mk
+        (hcom r s A ((φ (y) (a y)) (ψ (y) (a y))) (a r))
+        (hcom r s (D A P B) ((φ (y) (d y)) (ψ (y) (d y))) (d r))
+        (hcom
+          r
+          s
+          (P (hcom r s A ((φ (y) (a y)) (ψ (y) (a y))) (a r)))
+          ((φ
+             (y)
+             (coe
+               y
+               s
+               (w)
+               (P (hcom r w A ((φ (y) (a y)) (ψ (y) (a y))) (a r)))
+               (p y)))
+           (ψ
+             (y)
+             (coe
+               y
+               s
+               (w)
+               (P (hcom r w A ((φ (y) (a y)) (ψ (y) (a y))) (a r)))
+               (p y))))
+          (coe
+            r
+            s
+            (w)
+            (P (hcom r w A ((φ (y) (a y)) (ψ (y) (a y))) (a r)))
+            (p r)))
+        (hcom r s B ((φ (y) (b y)) (ψ (y) (b y))) (b r))
+        (hcom
+          r
+          s
+          (-> ((_ : B)) (D A P B))
+          ((φ (y) (f y)) (ψ (y) (f y)))
+          (f r)))))
+  (lambda (A P B (r : dim) (s : dim) (φ : cof) (ψ : cof) a d p b f)
+    (cube
+      (_)
+      (hcom
+        r
+        s
+        (D A P B)
+        ((φ (y) (mk (a y) (d y) (p y) (b y) (f y)))
+         (ψ (y) (mk (a y) (d y) (p y) (b y) (f y))))
+        (mk (a r) (d r) (p r) (b r) (f r))))))

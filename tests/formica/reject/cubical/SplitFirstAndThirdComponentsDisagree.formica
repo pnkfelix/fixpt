@@ -1,0 +1,33 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The components of a split agree PAIRWISE: Γ, φₖ ∧ φₗ ⊢ tₖ ≡ tₗ for all k, l
+;; (docs/kernel/cubical.md "The judgmental layer"). Agreement is not transitive through a middle
+;; component, because each pair is compared on its own overlap. Here the first and second agree (p
+;; @ j is a at j = 0), the second and third agree (both a), and the first and third differ on i =
+;; 0 ∧ k = 0 (p @ j against a, j generic). A checker that compared each component with its
+;; predecessor only would accept.
+;; Twin: accept/cubical/SplitFirstAndThirdComponentsDisagreeTwin.core.antt.
+
+(define (bad)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (b : A)
+     (p : (path A a b))
+     (i : dim)
+     (j : dim)
+     (k : dim)
+     (holds (or (= i 0) (= j 0) (= k 0))))
+    A)
+  (lambda
+    (A
+      a
+      b
+      p
+      (i : dim)
+      (j : dim)
+      (k : dim)
+      (holds (or (= i 0) (= j 0) (= k 0))))
+    (system ((= i 0) (at p j)) ((= j 0) a) ((= k 0) a))))

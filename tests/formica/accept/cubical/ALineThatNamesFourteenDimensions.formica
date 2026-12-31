@@ -1,0 +1,103 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Coercion of a function along a line that names fourteen dimensions and its own.
+
+(axiom (A) (Type 0))
+
+(axiom (Q) (-> ((T : (Type 0)) (_ : T)) (Type 0)))
+
+(axiom (H)
+  (->
+    ((d0 : dim)
+     (d1 : dim)
+     (d2 : dim)
+     (d3 : dim)
+     (d4 : dim)
+     (d5 : dim)
+     (d6 : dim)
+     (d7 : dim)
+     (d8 : dim)
+     (d9 : dim)
+     (d10 : dim)
+     (d11 : dim)
+     (d12 : dim)
+     (d13 : dim)
+     (y : dim)
+     (z : dim))
+    (Type 0)))
+
+(define (t)
+  (->
+    ((d0 : dim)
+     (d1 : dim)
+     (d2 : dim)
+     (d3 : dim)
+     (d4 : dim)
+     (d5 : dim)
+     (d6 : dim)
+     (d7 : dim)
+     (d8 : dim)
+     (d9 : dim)
+     (d10 : dim)
+     (d11 : dim)
+     (d12 : dim)
+     (d13 : dim)
+     (y0 : dim)
+     (y1 : dim)
+     (y2 : dim)
+     (h
+       :
+       (-> ((_ : (H d0 d1 d2 d3 d4 d5 d6 d7 d8 d9 d10 d11 d12 d13 0 0))) A))
+     (h2
+       :
+       (-> ((_ : (H d0 d1 d2 d3 d4 d5 d6 d7 d8 d9 d10 d11 d12 d13 0 0))) A))
+     (_
+       :
+       (Q
+         (-> ((_ : (H d0 d1 d2 d3 d4 d5 d6 d7 d8 d9 d10 d11 d12 d13 1 1))) A)
+         (coe
+           0
+           1
+           (z)
+           (-> ((_ : (H d0 d1 d2 d3 d4 d5 d6 d7 d8 d9 d10 d11 d12 d13 z z)))
+             A)
+           h))))
+    (Q
+      (-> ((_ : (H d0 d1 d2 d3 d4 d5 d6 d7 d8 d9 d10 d11 d12 d13 1 1))) A)
+      (lambda (x)
+        (coe
+          0
+          1
+          (z)
+          A
+          (h
+            (coe
+              1
+              0
+              (z)
+              (H d0 d1 d2 d3 d4 d5 d6 d7 d8 d9 d10 d11 d12 d13 z z)
+              x))))))
+  (lambda
+    ((d0 : dim)
+     (d1 : dim)
+     (d2 : dim)
+     (d3 : dim)
+     (d4 : dim)
+     (d5 : dim)
+     (d6 : dim)
+     (d7 : dim)
+     (d8 : dim)
+     (d9 : dim)
+     (d10 : dim)
+     (d11 : dim)
+     (d12 : dim)
+     (d13 : dim)
+     (y0 : dim)
+     (y1 : dim)
+     (y2 : dim)
+     h
+     h2
+     x)
+    x))

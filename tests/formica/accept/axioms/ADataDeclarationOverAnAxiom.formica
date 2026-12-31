@@ -1,0 +1,25 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, Δ5: a constant with no equation may stand wherever a closed term may: in a constructor's field, and under an
+;; eliminator, where it is stuck.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(axiom (T) (Type 0))
+
+(axiom (t) T)
+
+(data (Box) () () (Type 0) (box* (_ : T)))
+
+(define (held) Box (box* t))
+
+(axiom (n) ℕ)
+
+(define (stuck)
+  (path
+    ℕ
+    ((eliminator ℕ 0) (lambda (_) ℕ) zero (lambda (_ ih) ih) n)
+    ((eliminator ℕ 0) (lambda (_) ℕ) zero (lambda (_ ih) ih) n))
+  (cube (_) ((eliminator ℕ 0) (lambda (_) ℕ) zero (lambda (_ ih) ih) n)))

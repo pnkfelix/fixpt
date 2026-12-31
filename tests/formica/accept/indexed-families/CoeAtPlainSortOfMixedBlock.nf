@@ -1,0 +1,21 @@
+(lambda (L a b)
+  (node
+    (coe 0 1 (i) (at L i) a)
+    (suc zero)
+    (fcoe
+      0
+      1
+      (i)
+      (Forest ℕ (suc zero))
+      (fcoe
+        1
+        0
+        (i)
+        (Forest ℕ (suc zero))
+        (fcons
+          zero
+          (node
+            (coe 0 1 (i) (at L i) b)
+            zero
+            (fcoe 0 1 (i) (Forest ℕ zero) (fcoe 1 0 (i) (Forest ℕ zero) fnil)))
+          (fcoe 0 1 (i) (Forest ℕ zero) (fcoe 1 0 (i) (Forest ℕ zero) fnil)))))))

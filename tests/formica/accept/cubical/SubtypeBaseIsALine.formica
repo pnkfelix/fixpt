@@ -1,0 +1,19 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/cubical.md, the cubical subtype: its base is a type or a pretype (theory.md, J6).
+;; Here the base is the line `𝕀 → A`, a pretype. `back` takes the element out again, and applies it.
+(define (ok)
+  (-> ((A : (Type 0)) (f : (-> ((_ : dim)) A)))
+    (sub (-> ((_ : dim)) A) (#t f)))
+  (lambda (A f) (in-sub f)))
+
+(define (back)
+  (->
+    ((A : (Type 0))
+     (φ : cof)
+     (f : (-> ((_ : dim)) A))
+     (x : (sub (-> ((_ : dim)) A) (φ f))))
+    A)
+  (lambda (A (φ : cof) f x) ((out-sub x) 0)))

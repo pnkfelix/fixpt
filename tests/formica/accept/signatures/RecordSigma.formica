@@ -1,0 +1,50 @@
+;; expect: accept
+;; stage: K2a
+;; nf: two*
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A declared record (docs/kernel/signatures.md, "record declarations as negative
+;; signatures"): nominal — `Sigma A B` is equal only to itself at convertible parameters —,
+;; non-recursive, with a parameter telescope and named fields whose later types may mention the
+;; earlier fields. Literals are the core's `record {…}`, projections the core's `.f`; β and η are
+;; the structural record former's (docs/kernel/core.md), stated below in-language.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(record (Sigma α β) ((A : (Type α)) (B : (-> ((_ : A)) (Type β))))
+  (Type (max α β))
+  (fst A)
+  (snd (B fst)))
+
+;; a dependent pair of a number and a proof-shaped thing about it
+(define (Vec0)
+  (-> ((_ : ℕ)) (Type 0))
+  (lambda (n)
+    ((eliminator ℕ 1)
+     (lambda (_) (Type 0))
+     ℕ
+     (lambda (k T) (-> ((_ : ℕ)) T))
+     n)))
+
+(define (p)
+  ((inst Sigma 0 0) ℕ Vec0)
+  (product (fst (suc zero)) (snd (lambda (x) x))))
+
+(define (two*) ℕ ((extract p snd) (suc (suc zero))))
+
+;; β: projections of a literal compute; η: a pair is the pair of its projections
+(define (EqS)
+  (-> ((_ : ((inst Sigma 0 0) ℕ Vec0)) (_ : ((inst Sigma 0 0) ℕ Vec0)))
+    (Type 1))
+  (lambda (x y)
+    (-> ((P : (-> ((_ : ((inst Sigma 0 0) ℕ Vec0))) (Type 0))) (_ : (P x)))
+      (P y))))
+
+(define (eta)
+  (-> ((q : ((inst Sigma 0 0) ℕ Vec0)))
+    (EqS q (product (fst (extract q fst)) (snd (extract q snd)))))
+  (lambda (q P x) x))
+
+(define (beta)
+  (EqS (product (fst (extract p fst)) (snd (extract p snd))) p)
+  (lambda (P x) x))

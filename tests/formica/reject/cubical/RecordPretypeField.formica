@@ -1,0 +1,11 @@
+;; expect: reject IllSorted R
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A partial-element type [φ] → A is a pretype (cubical.md), not in any universe; a record type is
+;; a Kan type in Type ℓ, so a field may not be a pretype.
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (R)
+  (-> ((i : dim)) (Type 0))
+  (lambda ((i : dim)) (productof (p (-> ((holds (= i 0))) ℕ)))))

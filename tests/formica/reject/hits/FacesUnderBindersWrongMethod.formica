@@ -1,0 +1,40 @@
+;; expect: reject TypeMismatch bad
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Reject twin of `sLam` in fixtures/accept/hits/FacesUnderBinders.core.antt: its face at i = 1 is
+;; `pt (λ n. g (suc n) @ i)`, so the method's endpoint there is `mpt (λ n. g (suc n) @ 1)` — the
+;; dimension substituted UNDER the λ, the `suc n` kept (docs/kernel/eliminators.md, dependent
+;; boundary interpretation: "λ and application homomorphically"). A method hypothesis typed with
+;; `mpt (λ n. g n @ 1)` instead must be refused. The motive is CONSTANT, so the wrong method type is
+;; itself well formed and the refusal happens where the eliminator receives the method — by
+;; conversion against the derived type (contrast fixtures/reject/hits/FaceMentionsDimensionWrongMethod.core.antt,
+;; refused already in the hypothesis' type, and fixtures/reject/hits/WrongFace.core.antt, a literal
+;; path with the wrong endpoints).
+;; The field `g` takes its values in the extension type with no faces, Ext (j. A) [].
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (L) ((A : (Type 0))) () (Type 0)
+  (pt (_ : (-> ((_ : ℕ)) A)))
+  (sLam
+    (g : (-> ((_ : ℕ)) (ext (j) A)))
+    (i : dim)
+    ((= i 0) (pt (lambda (n) (at (g n) i))))
+    ((= i 1) (pt (lambda (n) (at (g (suc n)) i))))))
+
+(define (bad)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (mpt : (-> ((f : (-> ((_ : ℕ)) A))) B))
+     (mLam
+       :
+       (-> ((g : (-> ((_ : ℕ)) (ext (j) A))))
+         (path
+           B
+           (mpt (lambda (n) (at (g n) 0)))
+           (mpt (lambda (n) (at (g n) 1))))))
+     (x : (L A)))
+    B)
+  (lambda (A B mpt mLam x) ((eliminator L 0) A (lambda (_) B) mpt mLam x)))

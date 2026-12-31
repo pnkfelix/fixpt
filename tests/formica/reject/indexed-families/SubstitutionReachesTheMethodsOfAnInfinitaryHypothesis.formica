@@ -1,0 +1,53 @@
+;; expect: reject TypeMismatch claim
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row E1; docs/kernel/theory.md, row H5.3.
+;; The composite stands in a hypothesis's type, read while k = 0 is open; its tube is the eliminator on lim, which by
+;; E1 is the method, a variable, on the hypothesis of the infinitary field. Then k = 0 is assumed, and by H5.3 the
+;; composite is its tube at i := 1. The method depends on i. The claim has it, in the hypothesis,
+;; at j: a dimension that was bound later and has nothing to do with the composite.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (X) () ((_ : ℕ)) (Type 0)
+  (lim
+    (f : (-> ((_ : ℕ)) ℕ))
+    (_ : (-> ((k : ℕ)) (X (f k))))
+    (target (f zero))))
+
+(define (claim)
+  (->
+    ((C : (Type 0))
+     (m
+       :
+       (->
+         ((i : dim)
+          (f : (-> ((_ : ℕ)) ℕ))
+          (g : (-> ((k : ℕ)) (X (f k))))
+          (_ : (-> ((k : ℕ)) C)))
+         C))
+     (f : (-> ((_ : ℕ)) ℕ))
+     (g : (-> ((k : ℕ)) (X (f k))))
+     (P : (-> ((_ : C)) (Type 0)))
+     (k : dim)
+     (_
+       :
+       (P
+         (hcom
+           0
+           1
+           C
+           (((= k 0)
+             (i)
+             ((eliminator X 0) (lambda (_ _) C) (m i) (f zero) (lim f g))))
+           ((eliminator X 0) (lambda (_ _) C) (m 0) (f zero) (lim f g)))))
+     (j : dim)
+     (holds (= k 0)))
+    (P
+      (m
+        1
+        f
+        g
+        (lambda (n) ((eliminator X 0) (lambda (_ _) C) (m j) (f n) (g n))))))
+  (lambda (C m f g P (k : dim) x (j : dim) (holds (= k 0))) x))

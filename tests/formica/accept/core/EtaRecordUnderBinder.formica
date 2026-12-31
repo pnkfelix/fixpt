@@ -1,0 +1,17 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; η for records interacts with η for Π: λ x. record {fst = (f x).fst; snd = (f x).snd} ≡ f
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (P) (Type 0) (productof (fst ℕ) (snd ℕ)))
+
+(define (e)
+  (-> ((f : (-> ((_ : ℕ)) P)))
+    (path
+      (-> ((_ : ℕ)) P)
+      (lambda (n)
+        (product (fst (extract (f n) fst)) (snd (extract (f n) snd))))
+      f))
+  (lambda (f) (cube (k) f)))

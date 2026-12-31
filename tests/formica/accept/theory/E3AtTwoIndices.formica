@@ -1,0 +1,61 @@
+;; expect: accept
+;; stage: K2b
+;; theory: E3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row E3, at a sort with two indices, the second's type over the first: the eliminator
+;; on hcom is com in the motive at both indices, each in its place, along the composite's own filler.
+
+(data (Two) () () (Type 0) (one) (two))
+
+(data (Ix) ((F : (-> ((_ : Two)) (Type 0)))) ((x : Two) (_ : (F x))) (Type 0)
+  (mk (x : Two) (f : (F x)) (target x f)))
+
+(define (row)
+  (->
+    ((F : (-> ((_ : Two)) (Type 0)))
+     (P : (-> ((x : Two) (f : (F x)) (_ : (Ix F x f))) (Type 0)))
+     (m : (-> ((x : Two) (f : (F x))) (P x f (mk x f))))
+     (x : Two)
+     (f : (F x))
+     (r : dim)
+     (s : dim)
+     (φ : cof)
+     (t : (-> ((_ : dim)) (Ix F x f))))
+    (path
+      (P x f (hcom r s (Ix F x f) ((φ (y) (t y))) (t r)))
+      ((eliminator Ix 0)
+       F
+       P
+       m
+       x
+       f
+       (hcom r s (Ix F x f) ((φ (y) (t y))) (t r)))
+      (hcom
+        r
+        s
+        (P x f (hcom r s (Ix F x f) ((φ (y) (t y))) (t r)))
+        ((φ
+           (y)
+           (coe
+             y
+             s
+             (w)
+             (P x f (hcom r w (Ix F x f) ((φ (y) (t y))) (t r)))
+             ((eliminator Ix 0) F P m x f (t y)))))
+        (coe
+          r
+          s
+          (w)
+          (P x f (hcom r w (Ix F x f) ((φ (y) (t y))) (t r)))
+          ((eliminator Ix 0) F P m x f (t r))))))
+  (lambda (F P m x f (r : dim) (s : dim) (φ : cof) t)
+    (cube
+      (_)
+      ((eliminator Ix 0)
+       F
+       P
+       m
+       x
+       f
+       (hcom r s (Ix F x f) ((φ (y) (t y))) (t r))))))

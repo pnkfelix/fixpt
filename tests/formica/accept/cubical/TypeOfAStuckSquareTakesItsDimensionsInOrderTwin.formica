@@ -1,0 +1,20 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The type of e @ 0 1 is the family at 0 and 1 (docs/kernel/extension-types.md, section 12).
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Empty) () () (Type 0))
+
+(data (Bool) () () (Type 0) (tt) (ff))
+
+(define (row)
+  (->
+    ((a : ℕ)
+     (b : ℕ)
+     (p : (path ℕ a b))
+     (e : (ext (i j) (path ℕ (at p i) (at p j)))))
+    (path ℕ (at (at e 0 1) 0) a))
+  (lambda (a b p e) (cube (_) a)))

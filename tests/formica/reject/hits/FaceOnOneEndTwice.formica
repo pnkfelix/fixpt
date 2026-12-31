@@ -1,0 +1,8 @@
+;; expect: reject InvalidSignature J
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A face on 0 = 0 always holds, so the constructor would be its face everywhere (docs/kernel/hits.md, "Constructors").
+;; twin: accept/hits/OneSidedLine.core.antt; its `J`; broken: the face is on 0 = 0
+
+(data (J) () () (Type 0) (pt) (half (i : dim) ((= 0 0) pt)))

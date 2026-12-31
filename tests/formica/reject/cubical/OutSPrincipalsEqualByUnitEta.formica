@@ -1,0 +1,18 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; What a stuck form takes from its principal's type (docs/soundness-ledger.md, I6): the arguments are of a type without η, so the principals differ.
+;; twin: accept/cubical/OutSPrincipalsEqualByUnitEtaTwin.core.antt
+
+(define (claim)
+  (->
+    ((φ : cof)
+     (U : (Type 0))
+     (A : (Type 0))
+     (g : (-> ((_ : U)) A))
+     (f : (-> ((u : U)) (sub A (φ (g u)))))
+     (x : U)
+     (y : U))
+    (path A (out-sub (f x)) (out-sub (f y))))
+  (lambda ((φ : cof) U A g f x y) (cube (_) (out-sub (f x)))))

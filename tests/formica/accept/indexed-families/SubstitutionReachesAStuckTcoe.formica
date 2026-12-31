@@ -1,0 +1,35 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; On a variable, coe at an indexed sort holds a stuck tcoe with the same ends (docs/kernel/kan-data.md "Coercion"). A
+;; dimension substitution acts on those ends, each in its place (docs/soundness-ledger.md, stability under substitution):
+;; under j = 0 the composite is its tube at k := 1, where coe 0 k has become coe 0 1.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Vec) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (vnil (target zero))
+  (vcons (m : ℕ) (_ : A) (_ : (Vec m)) (target (suc m))))
+
+(define (ok)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (C : (Type 0))
+     (n : ℕ)
+     (v : (Vec (A 0) n))
+     (f : (-> ((k : dim) (_ : (Vec (A k) n))) C))
+     (j : dim))
+    (sub C ((= j 0) (f 1 (coe 0 1 (z) (Vec (A z) n) v)))))
+  (lambda (A C n v f (j : dim))
+    (let
+      ((v
+         :
+         C
+         (hcom
+           0
+           1
+           C
+           (((= j 0) (k) (f k (coe 0 k (z) (Vec (A z) n) v))))
+           (f 0 v))))
+      (in-sub v))))

@@ -1,0 +1,88 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The honest twin of reject/universe/ACapMadeStuckMeetsItsBoxUnderALaterFace.core.antt. The principal of the cap is
+;; a path in a composite type applied at j, and the path's end at j = 0 is a box over c. The cap stands above the
+;; face, at a variable j, where its principal is no box yet. Read under j = 0, with r, s and φ still variables, it
+;; is c (docs/kernel/theory.md, rows P4, an application at its face, and P7, cap(box(u, u₀)) = u₀). In byLet a let
+;; binds the cap above the face. In byHypothesis it stands in the type of a hypothesis bound above the face. In
+;; ofAnOutS the principal is the out_s of an element of an extent that is the box under j = 0 (row J6).
+
+(define (byLet)
+  (->
+    ((r : dim)
+     (s : dim)
+     (j : dim)
+     (φ : cof)
+     (b : (-> ((z : dim) (holds (or (= z r) φ))) (Type 0)))
+     (u : (-> ((holds φ)) (b s holds)))
+     (c : (sub (b r holds) (φ (coe s r (z) (b z holds) (u holds)))))
+     (w : (hcom r s (Type 0) ((φ (z) (b z holds))) (b r holds)))
+     (p
+       :
+       (path
+         (hcom r s (Type 0) ((φ (z) (b z holds))) (b r holds))
+         (box r s (b r holds) ((φ (z) (b z holds) (u holds))) (out-sub c))
+         w))
+     (holds (= j 0)))
+    (path
+      (b r holds)
+      (cap r s (b r holds) ((φ (z) (b z holds))) (at p j))
+      (out-sub c)))
+  (lambda ((r : dim) (s : dim) (j : dim) (φ : cof) b u c w p)
+    (let
+      ((v : (b r holds) (cap r s (b r holds) ((φ (z) (b z holds))) (at p j))))
+      (lambda ((holds (= j 0))) (cube (_) v)))))
+
+(define (byHypothesis)
+  (->
+    ((r : dim)
+     (s : dim)
+     (j : dim)
+     (φ : cof)
+     (b : (-> ((z : dim) (holds (or (= z r) φ))) (Type 0)))
+     (P : (-> ((_ : (b r holds))) (Type 0)))
+     (u : (-> ((holds φ)) (b s holds)))
+     (c : (sub (b r holds) (φ (coe s r (z) (b z holds) (u holds)))))
+     (w : (hcom r s (Type 0) ((φ (z) (b z holds))) (b r holds)))
+     (p
+       :
+       (path
+         (hcom r s (Type 0) ((φ (z) (b z holds))) (b r holds))
+         (box r s (b r holds) ((φ (z) (b z holds) (u holds))) (out-sub c))
+         w))
+     (_ : (P (cap r s (b r holds) ((φ (z) (b z holds))) (at p j))))
+     (holds (= j 0)))
+    (P (out-sub c)))
+  (lambda
+    ((r : dim) (s : dim) (j : dim) (φ : cof) b P u c w p y (holds (= j 0)))
+    y))
+
+(define (ofAnOutS)
+  (->
+    ((r : dim)
+     (s : dim)
+     (j : dim)
+     (φ : cof)
+     (b : (-> ((z : dim) (holds (or (= z r) φ))) (Type 0)))
+     (u : (-> ((holds φ)) (b s holds)))
+     (c : (sub (b r holds) (φ (coe s r (z) (b z holds) (u holds)))))
+     (y
+       :
+       (sub
+         (hcom r s (Type 0) ((φ (z) (b z holds))) (b r holds))
+         ((= j 0)
+          (box r s (b r holds) ((φ (z) (b z holds) (u holds))) (out-sub c)))))
+     (holds (= j 0)))
+    (path
+      (b r holds)
+      (cap r s (b r holds) ((φ (z) (b z holds))) (out-sub y))
+      (out-sub c)))
+  (lambda ((r : dim) (s : dim) (j : dim) (φ : cof) b u c y)
+    (let
+      ((v
+         :
+         (b r holds)
+         (cap r s (b r holds) ((φ (z) (b z holds))) (out-sub y))))
+      (lambda ((holds (= j 0))) (cube (_) v)))))

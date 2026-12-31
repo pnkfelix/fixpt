@@ -1,0 +1,9 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The ends of a coercion are dimensions: here the two constants of the interval, 0 and 1.
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (t) Bool (coe 0 1 (_) Bool true))

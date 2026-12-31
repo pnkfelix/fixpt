@@ -1,0 +1,12 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The twin of reject/cubical/AProofBinderHidesADefinitionNamedStar: outside a `λ [φ].` the name "*" means the definition,
+;; also after `[⊤] →`, which binds nothing.
+
+(define (*) (Type 1) (Type 0))
+
+(define (t) (Type 1) *)
+
+(define (u) (-> ((holds #t)) *) (lambda ((holds #t)) (productof)))

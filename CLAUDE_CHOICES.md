@@ -2854,3 +2854,38 @@ Decided without asking:
 
 358. **A datatype with an invariant has no `#:seal`** (2026-12-30), rather
     than one that requires each variant's: a proposition has no `tagcase`.
+
+359. **`holds` is the proof of a cofibration that holds** (2026-12-31), as an
+    argument: `(u holds)`. The design note had no way to write one. AnTT's `*`
+    is multiplication in FX. A proof has no variable: the 11 fixtures that
+    misuse one are left out.
+
+360. **Formica has declared records, `fcoe` and `tcoe`** (2026-12-31), which the
+    design note left out. The first lift a type to a higher level; the others
+    are met in printed normal forms, and `fcoe` in faces.
+
+361. **`(eliminator X level …)` is a constant, and `elim` an abbreviation**
+    (2026-12-31), as in AnTT, whose fixtures apply it to a part of its
+    arguments.
+
+362. **A field may have a local name, `(f x T)`** (2026-12-31), and may be
+    numbered. With one name, a pair inside a pair could not mean the outer
+    pair's first field, which the prelude's `equiv` needs.
+
+363. **Constructors' names are unique in a Formica program** (2026-12-31).
+    AnTT's `X.c` settles by name what our elaborator can. The importer writes
+    `X.c`, as one name, where two types share one.
+
+364. **Inside its declaration a data type is written bare** (2026-12-31),
+    without its parameters, which cannot differ there. AnTT writes them and
+    checks. Eight fixtures about that check are left out.
+
+365. **The rules fix the order of premises, and so the refusal and its place**
+    (2026-12-31), since the twins are compared on them. AnTT leaves both to its
+    fixtures; where one shows another refusal, our rule changes.
+
+366. **The importer is a Python script, and leaves out what it cannot say**
+    (2026-12-31). It is run by hand, rarely, and is not trusted: a kernel's
+    verdict on each fixture is what tests it. Two fixtures that AnTT keeps in
+    `third_party/`, under other notices, are left out too: the user's yes was to
+    AnTT's own.

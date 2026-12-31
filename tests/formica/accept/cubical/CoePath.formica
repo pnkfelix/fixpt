@@ -1,0 +1,52 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; coe at PathP computes to ⟨j⟩ com r s (z. A z j) [j=0 ↦ z.a z | j=1 ↦ z.b z] (p @ j)
+;; (cubical.md Ext rule, PathP instance; cctt Core.hs coe at path). com expands to
+;; hcom r s (A s j) [..coe z s..] (coe r s (z.A z j) (p@j)).
+
+(define (T)
+  (->
+    ((A : (-> ((_ : dim) (_ : dim)) (Type 0)))
+     (a : (-> ((i : dim)) (A i 0)))
+     (b : (-> ((i : dim)) (A i 1)))
+     (_ : dim))
+    (Type 0))
+  (lambda (A a b (z : dim)) (path-over (j) (A z j) (a z) (b z))))
+
+(define (lhs)
+  (->
+    ((A : (-> ((_ : dim) (_ : dim)) (Type 0)))
+     (a : (-> ((i : dim)) (A i 0)))
+     (b : (-> ((i : dim)) (A i 1)))
+     (_ : (T A a b 0)))
+    (T A a b 1))
+  (lambda (A a b p) (coe 0 1 (z) (T A a b z) p)))
+
+(define (rhs)
+  (->
+    ((A : (-> ((_ : dim) (_ : dim)) (Type 0)))
+     (a : (-> ((i : dim)) (A i 0)))
+     (b : (-> ((i : dim)) (A i 1)))
+     (_ : (T A a b 0)))
+    (T A a b 1))
+  (lambda (A a b p)
+    (cube
+      (j)
+      (hcom
+        0
+        1
+        (A 1 j)
+        (((= j 0) (z) (coe z 1 (z) (A z j) (a z)))
+         ((= j 1) (z) (coe z 1 (z) (A z j) (b z))))
+        (coe 0 1 (z) (A z j) (at p j))))))
+
+(define (same)
+  (->
+    ((A : (-> ((_ : dim) (_ : dim)) (Type 0)))
+     (a : (-> ((i : dim)) (A i 0)))
+     (b : (-> ((i : dim)) (A i 1)))
+     (p : (T A a b 0)))
+    (path (T A a b 1) (lhs A a b p) (rhs A a b p)))
+  (lambda (A a b p) (cube (_) (lhs A a b p))))

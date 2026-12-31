@@ -1,0 +1,121 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Remembered calls whose keys are reached only through other remembered calls' answers, each asked for again.
+(data (N) () () (Type 0) (z) (s (_ : N)))
+
+(data (Bool) () () (Type 0) (tt) (ff))
+
+(data (Box) () () (Type 0) (bx (_ : N)))
+
+(data (Res) () () (Type 0)
+  (stop)
+  (res
+    (_ : Box)
+    (_ : Box)
+    (_ : Res)
+    (_ : (-> ((_ : Bool) (_ : Box) (_ : Box)) Res))))
+
+(data (Id) ((A : (Type 0)) (x : A)) ((y : A)) (Type 0) (refl (target x)))
+
+(define (unb)
+  (-> ((_ : Box)) N)
+  ((eliminator Box 0) (lambda (_) N) (lambda (k) k)))
+
+(define (add)
+  (-> ((_ : N) (_ : N)) N)
+  (lambda (m k) ((eliminator N 0) (lambda (_) N) k (lambda (_ q) (s q)) m)))
+
+(define (h)
+  (->
+    ((_ : (-> ((_ : Box)) Box))
+     (_ : (-> ((_ : Box) (_ : Bool)) Box))
+     (_ : N)
+     (_ : Bool)
+     (_ : Box)
+     (_ : Box))
+    Res)
+  (lambda (g g2 n)
+    ((eliminator N 0)
+     (lambda (_) (-> ((_ : Bool) (_ : Box) (_ : Box)) Res))
+     (lambda (fl b c) stop)
+     (lambda (m ih fl b c)
+       ((eliminator Bool 0)
+        (lambda (_) Res)
+        (let ((a : Box (bx m)))
+          (let ((d0 : Box (g a)))
+            (let
+              ((d
+                 :
+                 Box
+                 ((eliminator Box 0) (lambda (_) Box) (lambda (_) (g a)) d0)))
+              (let ((r2 : Res (ih tt a d)))
+                (let ((k3 : Res (res a (bx z) stop ih)))
+                  (let
+                    ((k2
+                       :
+                       Res
+                       ((eliminator Res 0)
+                        (lambda (_) Res)
+                        k3
+                        (lambda (_ _ _ _ _ _) k3)
+                        r2)))
+                    (let
+                      ((k1
+                         :
+                         Res
+                         ((eliminator Res 0)
+                          (lambda (_) Res)
+                          k2
+                          (lambda (_ _ _ _ _ _) k2)
+                          (ih ff a d))))
+                      (let
+                        ((k1
+                           :
+                           Res
+                           ((eliminator Box 0)
+                            (lambda (_) Res)
+                            (lambda (_) k1)
+                            d)))
+                        ((eliminator Box 0)
+                         (lambda (_) Res)
+                         (lambda (_) k1)
+                         a)))))))))
+        stop
+        fl))
+     n)))
+
+(define (count)
+  (->
+    ((_ : (-> ((_ : Box)) Box))
+     (_ : (-> ((_ : Box) (_ : Bool)) Box))
+     (_ : N)
+     (_ : Res))
+    N)
+  (lambda (g g2 n)
+    ((eliminator N 0)
+     (lambda (_) (-> ((_ : Res)) N))
+     (lambda (r) z)
+     (lambda (m rec r)
+       ((eliminator Res 0)
+        (lambda (_) N)
+        z
+        (lambda (a d _ _ f _) (s (rec (f tt a (g a)))))
+        r))
+     n)))
+
+(define (thm)
+  (Id
+    N
+    (let ((g : (-> ((_ : Box)) Box) (lambda (x) (bx (s (unb x))))))
+      (let
+        ((g2
+           :
+           (-> ((_ : Box) (_ : Bool)) Box)
+           (lambda (x b) (bx (s (unb x))))))
+        (let
+          ((top : Res (h g g2 (s (s (s (s (s (s (s z))))))) tt (bx z) (bx z))))
+          (count g g2 (s (s (s (s (s (s (s (s z)))))))) top))))
+    (s (s (s (s (s (s (s z))))))))
+  refl)

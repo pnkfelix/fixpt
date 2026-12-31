@@ -1,0 +1,657 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The nine texts that the reference checker holds fixed: eight computation rules, and its unfolding of
+;; Equiv. Each is a definition whose parameters are the text's and whose body is the text, at a type that states a boundary.
+;; `x-owes`: the equations the rule owes, at equal ends and on each face. `x`: that it is its left-hand side, which is
+;; computed by whoever checks this file. So for the kernel `x` says that its own rule and the reference's text are one, up
+;; to definitional equality. For the reference it says that the code which applies the text passes it the arguments that
+;; the text's names mean.
+;; A test of the reference checker holds this file, byte for byte, to its table of rules.
+
+(data (Two) () () (Type 0) (a) (b))
+
+(data (Ix) () ((x : Two)) (Type 0)
+  (mk (target a))
+  (ln (i : dim) (target a) ((= i 0) mk) ((= i 1) mk)))
+
+(define (coe-pi-owes α β)
+  (->
+    ((r : dim)
+     (s : dim)
+     (A : (-> ((_ : dim)) (Type α)))
+     (B : (-> ((z : dim) (_ : (A z))) (Type β)))
+     (f : (-> ((x : (A r))) (B r x))))
+    (sub (-> ((x : (A s))) (B s x)) ((= r s) (system ((= r s) f)))))
+  (lambda ((r : dim) (s : dim) A B f)
+    (in-sub
+      (lambda (x)
+        (coe r s (z) (B z (coe s z (w) (A w) x)) (f (coe s r (w) (A w) x)))))))
+
+(define (coe-pi α β)
+  (->
+    ((r : dim)
+     (s : dim)
+     (A : (-> ((_ : dim)) (Type α)))
+     (B : (-> ((z : dim) (_ : (A z))) (Type β)))
+     (f : (-> ((x : (A r))) (B r x))))
+    (sub
+      (-> ((x : (A s))) (B s x))
+      (#t (coe r s (z) (-> ((x : (A z))) (B z x)) f))))
+  (lambda ((r : dim) (s : dim) A B f)
+    (in-sub
+      (lambda (x)
+        (coe r s (z) (B z (coe s z (w) (A w) x)) (f (coe s r (w) (A w) x)))))))
+
+(define (coe-v-along-owes α)
+  (->
+    ((r : dim)
+     (s : dim)
+     (A : (-> ((z : dim) (holds (= z 0))) (Type α)))
+     (B : (-> ((_ : dim)) (Type α)))
+     (e : (-> ((z : dim) (holds (= z 0))) ((inst equiv α) (A z holds) (B z))))
+     (u : (V r (A r holds) (B r) (e r holds))))
+    (sub
+      (V s (A s holds) (B s) (e s holds))
+      ((or (= r s) (= s 1) (and (= r 0) (= s 1)) (and (= r 1) (= s 0)))
+       (system
+         ((= r s) u)
+         ((= s 1)
+          (coe r 1 (x) (B x) (vproj r (A r holds) (B r) (e r holds) u)))
+         ((and (= r 0) (= s 1))
+          (coe 0 1 (x) (B x) ((extract (e 0 holds) 0) u)))
+         ((and (= r 1) (= s 0))
+          (extract
+            (extract ((extract (e 0 holds) 1) (coe 1 0 (x) (B x) u)) 0)
+            0))))))
+  (lambda ((r : dim) (s : dim) A B e u)
+    (in-sub
+      (let
+        ((N
+           :
+           (B s)
+           (coe r s (x) (B x) (vproj r (A r holds) (B r) (e r holds) u))))
+        (let
+          ((O
+             :
+             (-> ((holds (= s 0)))
+               (productof
+                 (0 a (A s holds))
+                 (1 (path (B s) ((extract (e s holds) 0) a) N))))
+             (lambda ((holds (= s 0)))
+               (hcom
+                 1
+                 0
+                 (productof
+                   (0 a (A s holds))
+                   (1 (path (B s) ((extract (e s holds) 0) a) N)))
+                 (((= r 0)
+                   (y)
+                   (at
+                     ((extract ((extract (e s holds) 1) N) 1)
+                      (product (0 u) (1 (cube (_) N))))
+                     y))
+                  ((= r 1) (_) (extract ((extract (e s holds) 1) N) 0)))
+                 (extract ((extract (e s holds) 1) N) 0)))))
+          (vin
+            s
+            (A s holds)
+            (B s)
+            (e s holds)
+            (extract (O holds) 0)
+            (hcom
+              1
+              s
+              (B s)
+              (((= r 0) (_) N)
+               ((= r s) (_) N)
+               ((= s 0) (y) (at (extract (O holds) 1) y)))
+              N)))))))
+
+(define (coe-v-along α)
+  (->
+    ((r : dim)
+     (s : dim)
+     (A : (-> ((z : dim) (holds (= z 0))) (Type α)))
+     (B : (-> ((_ : dim)) (Type α)))
+     (e : (-> ((z : dim) (holds (= z 0))) ((inst equiv α) (A z holds) (B z))))
+     (u : (V r (A r holds) (B r) (e r holds))))
+    (sub
+      (V s (A s holds) (B s) (e s holds))
+      (#t (coe r s (z) (V z (A z holds) (B z) (e z holds)) u))))
+  (lambda ((r : dim) (s : dim) A B e u)
+    (in-sub
+      (let
+        ((N
+           :
+           (B s)
+           (coe r s (x) (B x) (vproj r (A r holds) (B r) (e r holds) u))))
+        (let
+          ((O
+             :
+             (-> ((holds (= s 0)))
+               (productof
+                 (0 a (A s holds))
+                 (1 (path (B s) ((extract (e s holds) 0) a) N))))
+             (lambda ((holds (= s 0)))
+               (hcom
+                 1
+                 0
+                 (productof
+                   (0 a (A s holds))
+                   (1 (path (B s) ((extract (e s holds) 0) a) N)))
+                 (((= r 0)
+                   (y)
+                   (at
+                     ((extract ((extract (e s holds) 1) N) 1)
+                      (product (0 u) (1 (cube (_) N))))
+                     y))
+                  ((= r 1) (_) (extract ((extract (e s holds) 1) N) 0)))
+                 (extract ((extract (e s holds) 1) N) 0)))))
+          (vin
+            s
+            (A s holds)
+            (B s)
+            (e s holds)
+            (extract (O holds) 0)
+            (hcom
+              1
+              s
+              (B s)
+              (((= r 0) (_) N)
+               ((= r s) (_) N)
+               ((= s 0) (y) (at (extract (O holds) 1) y)))
+              N)))))))
+
+(define (coe-v-across-owes α)
+  (->
+    ((r : dim)
+     (s : dim)
+     (j : dim)
+     (A : (-> ((_ : dim) (holds (= j 0))) (Type α)))
+     (B : (-> ((_ : dim)) (Type α)))
+     (e : (-> ((z : dim) (holds (= j 0))) ((inst equiv α) (A z holds) (B z))))
+     (u : (V j (A r holds) (B r) (e r holds))))
+    (sub
+      (V j (A s holds) (B s) (e s holds))
+      ((or (= r s) (= j 0) (= j 1))
+       (system
+         ((= r s) u)
+         ((= j 0) (coe r s (z) (A z holds) u))
+         ((= j 1) (coe r s (z) (B z) u))))))
+  (lambda ((r : dim) (s : dim) (j : dim) A B e u)
+    (in-sub
+      (vin
+        j
+        (A s holds)
+        (B s)
+        (e s holds)
+        (coe r s (z) (A z holds) u)
+        (hcom
+          r
+          s
+          (B s)
+          (((= j 0)
+            (z)
+            (coe
+              z
+              s
+              (w)
+              (B w)
+              ((extract (e z holds) 0) (coe r z (w) (A w holds) u))))
+           ((= j 1) (z) (coe z s (w) (B w) (coe r z (w) (B w) u))))
+          (coe r s (w) (B w) (vproj j (A r holds) (B r) (e r holds) u)))))))
+
+(define (coe-v-across α)
+  (->
+    ((r : dim)
+     (s : dim)
+     (j : dim)
+     (A : (-> ((_ : dim) (holds (= j 0))) (Type α)))
+     (B : (-> ((_ : dim)) (Type α)))
+     (e : (-> ((z : dim) (holds (= j 0))) ((inst equiv α) (A z holds) (B z))))
+     (u : (V j (A r holds) (B r) (e r holds))))
+    (sub
+      (V j (A s holds) (B s) (e s holds))
+      (#t (coe r s (z) (V j (A z holds) (B z) (e z holds)) u))))
+  (lambda ((r : dim) (s : dim) (j : dim) A B e u)
+    (in-sub
+      (vin
+        j
+        (A s holds)
+        (B s)
+        (e s holds)
+        (coe r s (z) (A z holds) u)
+        (hcom
+          r
+          s
+          (B s)
+          (((= j 0)
+            (z)
+            (coe
+              z
+              s
+              (w)
+              (B w)
+              ((extract (e z holds) 0) (coe r z (w) (A w holds) u))))
+           ((= j 1) (z) (coe z s (w) (B w) (coe r z (w) (B w) u))))
+          (coe r s (w) (B w) (vproj j (A r holds) (B r) (e r holds) u)))))))
+
+(define (hcom-pi-owes α β)
+  (->
+    ((r : dim)
+     (s : dim)
+     (A : (Type α))
+     (B : (-> ((_ : A)) (Type β)))
+     (φ : cof)
+     (M : (-> ((j : dim) (holds (or φ (= j r))) (x : A)) (B x))))
+    (sub
+      (-> ((x : A)) (B x))
+      ((or (= r s) φ) (system ((= r s) (M r holds)) (φ (M s holds))))))
+  (lambda ((r : dim) (s : dim) A B (φ : cof) M)
+    (let
+      ((N
+         :
+         (-> ((j : dim) (holds φ) (x : A)) (B x))
+         (lambda ((j : dim) (holds φ)) (M j holds))))
+      (let ((f : (-> ((x : A)) (B x)) (M r holds)))
+        (in-sub (lambda (x) (hcom r s (B x) ((φ (j) (N j holds x))) (f x))))))))
+
+(define (hcom-pi α β)
+  (->
+    ((r : dim)
+     (s : dim)
+     (A : (Type α))
+     (B : (-> ((_ : A)) (Type β)))
+     (φ : cof)
+     (M : (-> ((j : dim) (holds (or φ (= j r))) (x : A)) (B x))))
+    (sub
+      (-> ((x : A)) (B x))
+      (#t (hcom r s (-> ((x : A)) (B x)) ((φ (j) (M j holds))) (M r holds)))))
+  (lambda ((r : dim) (s : dim) A B (φ : cof) M)
+    (let
+      ((N
+         :
+         (-> ((j : dim) (holds φ) (x : A)) (B x))
+         (lambda ((j : dim) (holds φ)) (M j holds))))
+      (let ((f : (-> ((x : A)) (B x)) (M r holds)))
+        (in-sub (lambda (x) (hcom r s (B x) ((φ (j) (N j holds x))) (f x))))))))
+
+(define (hcom-v-owes α)
+  (->
+    ((r : dim)
+     (s : dim)
+     (i : dim)
+     (A : (-> ((holds (= i 0))) (Type α)))
+     (B : (Type α))
+     (e : (-> ((holds (= i 0))) ((inst equiv α) (A holds) B)))
+     (φ : cof)
+     (M : (-> ((j : dim) (holds (or φ (= j r)))) (V i (A holds) B (e holds)))))
+    (sub
+      (V i (A holds) B (e holds))
+      ((or (= r s) φ (= i 0) (= i 1))
+       (system
+         ((= r s) (M r holds))
+         (φ (M s holds))
+         ((= i 0) (hcom r s (A holds) ((φ (j) (M j holds))) (M r holds)))
+         ((= i 1) (hcom r s B ((φ (j) (M j holds))) (M r holds)))))))
+  (lambda ((r : dim) (s : dim) (i : dim) A B e (φ : cof) M)
+    (let
+      ((N
+         :
+         (-> ((j : dim) (holds φ)) (V i (A holds) B (e holds)))
+         (lambda ((j : dim) (holds φ)) (M j holds))))
+      (let ((b : (V i (A holds) B (e holds)) (M r holds)))
+        (in-sub
+          (vin
+            i
+            (A holds)
+            B
+            (e holds)
+            (hcom r s (A holds) ((φ (j) (N j holds))) b)
+            (hcom
+              r
+              s
+              B
+              ((φ (j) (vproj i (A holds) B (e holds) (N j holds)))
+               ((= i 0)
+                (j)
+                ((extract (e holds) 0)
+                 (hcom r j (A holds) ((φ (k) (N k holds))) b)))
+               ((= i 1) (j) (hcom r j B ((φ (k) (N k holds))) b)))
+              (vproj i (A holds) B (e holds) b))))))))
+
+(define (hcom-v α)
+  (->
+    ((r : dim)
+     (s : dim)
+     (i : dim)
+     (A : (-> ((holds (= i 0))) (Type α)))
+     (B : (Type α))
+     (e : (-> ((holds (= i 0))) ((inst equiv α) (A holds) B)))
+     (φ : cof)
+     (M : (-> ((j : dim) (holds (or φ (= j r)))) (V i (A holds) B (e holds)))))
+    (sub
+      (V i (A holds) B (e holds))
+      (#t
+        (hcom
+          r
+          s
+          (V i (A holds) B (e holds))
+          ((φ (j) (M j holds)))
+          (M r holds)))))
+  (lambda ((r : dim) (s : dim) (i : dim) A B e (φ : cof) M)
+    (let
+      ((N
+         :
+         (-> ((j : dim) (holds φ)) (V i (A holds) B (e holds)))
+         (lambda ((j : dim) (holds φ)) (M j holds))))
+      (let ((b : (V i (A holds) B (e holds)) (M r holds)))
+        (in-sub
+          (vin
+            i
+            (A holds)
+            B
+            (e holds)
+            (hcom r s (A holds) ((φ (j) (N j holds))) b)
+            (hcom
+              r
+              s
+              B
+              ((φ (j) (vproj i (A holds) B (e holds) (N j holds)))
+               ((= i 0)
+                (j)
+                ((extract (e holds) 0)
+                 (hcom r j (A holds) ((φ (k) (N k holds))) b)))
+               ((= i 1) (j) (hcom r j B ((φ (k) (N k holds))) b)))
+              (vproj i (A holds) B (e holds) b))))))))
+
+(define (hcom-composite-owes α)
+  (->
+    ((r : dim)
+     (r* : dim)
+     (s : dim)
+     (s* : dim)
+     (φ : cof)
+     (BB : (-> ((z : dim) (holds (or φ (= z s)))) (Type α)))
+     (ψ : cof)
+     (M
+       :
+       (-> ((y : dim) (holds (or ψ (= y r))))
+         (hcom s s* (Type α) ((φ (z) (BB z holds))) (BB s holds)))))
+    (sub
+      (hcom s s* (Type α) ((φ (z) (BB z holds))) (BB s holds))
+      ((or (= r r*) ψ φ (= s s*))
+       (system
+         ((= r r*) (M r holds))
+         (ψ (M r* holds))
+         (φ (hcom r r* (BB s* holds) ((ψ (y) (M y holds))) (M r holds)))
+         ((= s s*) (hcom r r* (BB s holds) ((ψ (y) (M y holds))) (M r holds)))))))
+  (lambda ((r : dim) (r* : dim) (s : dim) (s* : dim) (φ : cof) BB (ψ : cof) M)
+    (let ((A : (Type α) (BB s holds)))
+      (let
+        ((B
+           :
+           (-> ((z : dim) (holds φ)) (Type α))
+           (lambda ((z : dim) (holds φ)) (BB z holds))))
+        (let
+          ((N
+             :
+             (-> ((y : dim) (holds ψ))
+               (hcom s s* (Type α) ((φ (z) (BB z holds))) (BB s holds)))
+             (lambda ((y : dim) (holds ψ)) (M y holds))))
+          (let
+            ((b
+               :
+               (hcom s s* (Type α) ((φ (z) (BB z holds))) (BB s holds))
+               (M r holds)))
+            (in-sub
+              (box
+                s
+                s*
+                A
+                ((φ
+                   (z)
+                   (B z holds)
+                   (hcom r r* (B s* holds) ((ψ (y) (N y holds))) b)))
+                (hcom
+                  r
+                  r*
+                  A
+                  ((ψ (y) (cap s s* A ((φ (z) (B z holds))) (N y holds)))
+                   (φ
+                     (w)
+                     (coe
+                       s*
+                       s
+                       (z)
+                       (B z holds)
+                       (hcom r w (B s* holds) ((ψ (y) (N y holds))) b)))
+                   ((= s s*) (w) (hcom r w A ((ψ (y) (N y holds))) b)))
+                  (cap s s* A ((φ (z) (B z holds))) b))))))))))
+
+(define (hcom-composite α)
+  (->
+    ((r : dim)
+     (r* : dim)
+     (s : dim)
+     (s* : dim)
+     (φ : cof)
+     (BB : (-> ((z : dim) (holds (or φ (= z s)))) (Type α)))
+     (ψ : cof)
+     (M
+       :
+       (-> ((y : dim) (holds (or ψ (= y r))))
+         (hcom s s* (Type α) ((φ (z) (BB z holds))) (BB s holds)))))
+    (sub
+      (hcom s s* (Type α) ((φ (z) (BB z holds))) (BB s holds))
+      (#t
+        (hcom
+          r
+          r*
+          (hcom s s* (Type α) ((φ (z) (BB z holds))) (BB s holds))
+          ((ψ (y) (M y holds)))
+          (M r holds)))))
+  (lambda ((r : dim) (r* : dim) (s : dim) (s* : dim) (φ : cof) BB (ψ : cof) M)
+    (let ((A : (Type α) (BB s holds)))
+      (let
+        ((B
+           :
+           (-> ((z : dim) (holds φ)) (Type α))
+           (lambda ((z : dim) (holds φ)) (BB z holds))))
+        (let
+          ((N
+             :
+             (-> ((y : dim) (holds ψ))
+               (hcom s s* (Type α) ((φ (z) (BB z holds))) (BB s holds)))
+             (lambda ((y : dim) (holds ψ)) (M y holds))))
+          (let
+            ((b
+               :
+               (hcom s s* (Type α) ((φ (z) (BB z holds))) (BB s holds))
+               (M r holds)))
+            (in-sub
+              (box
+                s
+                s*
+                A
+                ((φ
+                   (z)
+                   (B z holds)
+                   (hcom r r* (B s* holds) ((ψ (y) (N y holds))) b)))
+                (hcom
+                  r
+                  r*
+                  A
+                  ((ψ (y) (cap s s* A ((φ (z) (B z holds))) (N y holds)))
+                   (φ
+                     (w)
+                     (coe
+                       s*
+                       s
+                       (z)
+                       (B z holds)
+                       (hcom r w (B s* holds) ((ψ (y) (N y holds))) b)))
+                   ((= s s*) (w) (hcom r w A ((ψ (y) (N y holds))) b)))
+                  (cap s s* A ((φ (z) (B z holds))) b))))))))))
+
+(define (elim-fhcom-owes β)
+  (->
+    ((r : dim)
+     (s : dim)
+     (Q : (-> ((x : Two) (_ : (Ix x))) (Type β)))
+     (m : (Q a mk))
+     (l : (path-over (i) (Q a (ln i)) m m))
+     (t : Two)
+     (φ : cof)
+     (M : (-> ((j : dim) (holds (or φ (= j r)))) (Ix t))))
+    (sub
+      (Q t (hcom r s (Ix t) ((φ (k) (M k holds))) (M r holds)))
+      ((or (= r s) φ)
+       (system
+         ((= r s) ((eliminator Ix β) Q m l t (M r holds)))
+         (φ ((eliminator Ix β) Q m l t (M s holds)))))))
+  (lambda ((r : dim) (s : dim) Q m l t (φ : cof) M)
+    (let ((T : (Type 0) (Ix t)))
+      (let ((P : (-> ((_ : T)) (Type β)) (lambda (x) (Q t x))))
+        (let
+          ((E
+             :
+             (-> ((x : T)) (P x))
+             (lambda (x) ((eliminator Ix β) Q m l t x))))
+          (let
+            ((N
+               :
+               (-> ((j : dim) (holds φ)) T)
+               (lambda ((j : dim) (holds φ)) (M j holds))))
+            (let ((b : T (M r holds)))
+              (in-sub
+                (hcom
+                  r
+                  s
+                  (P (hcom r s T ((φ (k) (N k holds))) b))
+                  ((φ
+                     (j)
+                     (coe
+                       j
+                       s
+                       (l)
+                       (P (hcom r l T ((φ (k) (N k holds))) b))
+                       (E (N j holds)))))
+                  (coe r s (l) (P (hcom r l T ((φ (k) (N k holds))) b)) (E b)))))))))))
+
+(define (elim-fhcom β)
+  (->
+    ((r : dim)
+     (s : dim)
+     (Q : (-> ((x : Two) (_ : (Ix x))) (Type β)))
+     (m : (Q a mk))
+     (l : (path-over (i) (Q a (ln i)) m m))
+     (t : Two)
+     (φ : cof)
+     (M : (-> ((j : dim) (holds (or φ (= j r)))) (Ix t))))
+    (sub
+      (Q t (hcom r s (Ix t) ((φ (k) (M k holds))) (M r holds)))
+      (#t
+        ((eliminator Ix β)
+         Q
+         m
+         l
+         t
+         (hcom r s (Ix t) ((φ (k) (M k holds))) (M r holds))))))
+  (lambda ((r : dim) (s : dim) Q m l t (φ : cof) M)
+    (let ((T : (Type 0) (Ix t)))
+      (let ((P : (-> ((_ : T)) (Type β)) (lambda (x) (Q t x))))
+        (let
+          ((E
+             :
+             (-> ((x : T)) (P x))
+             (lambda (x) ((eliminator Ix β) Q m l t x))))
+          (let
+            ((N
+               :
+               (-> ((j : dim) (holds φ)) T)
+               (lambda ((j : dim) (holds φ)) (M j holds))))
+            (let ((b : T (M r holds)))
+              (in-sub
+                (hcom
+                  r
+                  s
+                  (P (hcom r s T ((φ (k) (N k holds))) b))
+                  ((φ
+                     (j)
+                     (coe
+                       j
+                       s
+                       (l)
+                       (P (hcom r l T ((φ (k) (N k holds))) b))
+                       (E (N j holds)))))
+                  (coe r s (l) (P (hcom r l T ((φ (k) (N k holds))) b)) (E b)))))))))))
+
+(define (elim-fcoe-owes β)
+  (->
+    ((r : dim)
+     (s : dim)
+     (Q : (-> ((x : Two) (_ : (Ix x))) (Type β)))
+     (m : (Q a mk))
+     (l : (path-over (i) (Q a (ln i)) m m))
+     (I : (-> ((_ : dim)) Two))
+     (v : (Ix (I r))))
+    (sub
+      (Q (I s) (fcoe r s (w) (Ix (I w)) v))
+      ((= r s) (system ((= r s) ((eliminator Ix β) Q m l (I r) v))))))
+  (lambda ((r : dim) (s : dim) Q m l I v)
+    (let
+      ((P
+         :
+         (-> ((z : dim) (_ : (Ix (I z)))) (Type β))
+         (lambda ((z : dim) x) (Q (I z) x))))
+      (let ((L : (-> ((_ : dim)) (Type 0)) (lambda ((w : dim)) (Ix (I w)))))
+        (let
+          ((E
+             :
+             (-> ((x : (Ix (I r)))) (P r x))
+             (lambda (x) ((eliminator Ix β) Q m l (I r) x))))
+          (in-sub (coe r s (z) (P z (fcoe r z (w) (L w) v)) (E v))))))))
+
+(define (elim-fcoe β)
+  (->
+    ((r : dim)
+     (s : dim)
+     (Q : (-> ((x : Two) (_ : (Ix x))) (Type β)))
+     (m : (Q a mk))
+     (l : (path-over (i) (Q a (ln i)) m m))
+     (I : (-> ((_ : dim)) Two))
+     (v : (Ix (I r))))
+    (sub
+      (Q (I s) (fcoe r s (w) (Ix (I w)) v))
+      (#t ((eliminator Ix β) Q m l (I s) (fcoe r s (w) (Ix (I w)) v)))))
+  (lambda ((r : dim) (s : dim) Q m l I v)
+    (let
+      ((P
+         :
+         (-> ((z : dim) (_ : (Ix (I z)))) (Type β))
+         (lambda ((z : dim) x) (Q (I z) x))))
+      (let ((L : (-> ((_ : dim)) (Type 0)) (lambda ((w : dim)) (Ix (I w)))))
+        (let
+          ((E
+             :
+             (-> ((x : (Ix (I r)))) (P r x))
+             (lambda (x) ((eliminator Ix β) Q m l (I r) x))))
+          (in-sub (coe r s (z) (P z (fcoe r z (w) (L w) v)) (E v))))))))
+
+(define (equiv_ α)
+  (-> ((A : (Type α)) (B : (Type α)))
+    (sub (Type α) (#t ((inst equiv α) A B))))
+  (lambda (A B)
+    (in-sub
+      (productof
+        (0 f (-> ((_ : A)) B))
+        (1
+          (-> ((b : B))
+            (productof
+              (0 c (productof (0 a A) (1 (path B (f a) b))))
+              (1
+                (-> ((c* : (productof (0 a A) (1 (path B (f a) b)))))
+                  (path (productof (0 a A) (1 (path B (f a) b))) c* c))))))))))

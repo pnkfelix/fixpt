@@ -1,0 +1,19 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Two applications e @ r̄ of one neutral cube are equal when ALL their dimensions agree
+;; (docs/kernel/extension-types.md §3 "Conversion"). s @ i j and s @ i k agree in the first
+;; dimension only, and no face of s's type holds.
+;; Twin: accept/cubical/SquareAppliedAtTwoSecondDimensionsTwin.core.antt.
+
+(define (bad)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (s : (ext (i j) A ((= i 0) a)))
+     (i : dim)
+     (j : dim)
+     (k : dim))
+    (path A (at s i j) (at s i k)))
+  (lambda (A a s (i : dim) (j : dim) (k : dim)) (cube (_) (at s i j))))

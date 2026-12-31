@@ -1,0 +1,13 @@
+;; expect: reject NotKan t
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The line of a coercion is a type at the generic dimension, not only at its ends.
+
+(define (t)
+  (->
+    ((p : (path (Type 1) (Type 0) (Type 0)))
+     (f : (-> ((i : dim)) (at p i)))
+     (_ : (f 0)))
+    (f 1))
+  (lambda (p f x) (coe 0 1 (i) (f i) x)))

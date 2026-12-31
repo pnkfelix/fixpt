@@ -1,0 +1,11 @@
+;; expect: reject BoundaryMismatch badTube
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; hcom's cap must agree with every tube at r (docs/kernel/cubical.md, hcom's premise
+;; Γ ⊢ b : A [φ ↦ t[r/z]]): here the tube is constantly y but the cap is x.
+;; Twin: sym in accept/cubical/Prelude.core.antt.
+
+(define (badTube)
+  (-> ((A : (Type 0)) (x : A) (y : A) (i : dim)) A)
+  (lambda (A x y (i : dim)) (hcom 0 1 A (((= i 0) (j) y)) x)))

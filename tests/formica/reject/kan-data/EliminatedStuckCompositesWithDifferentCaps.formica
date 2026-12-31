@@ -1,0 +1,20 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; At a plain sort hcom on a neutral cap is stuck, and an eliminator applied to it is a neutral
+;; whose head is that composite (docs/kernel/kan-data.md "Composition"). Two such neutrals are
+;; equal when the composites are: r, s, type, tubes AND caps. x and y are distinct variables.
+;; There is no regularity, so neither composite is its cap.
+;; Twin: accept/kan-data/EliminatedStuckCompositesWithDifferentCapsTwin.core.antt.
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (not)
+  (-> ((_ : Bool)) Bool)
+  (lambda (b) ((eliminator Bool 0) (lambda (c) Bool) false true b)))
+
+(define (bad)
+  (-> ((x : Bool) (y : Bool))
+    (path Bool (not (hcom 0 1 Bool () x)) (not (hcom 0 1 Bool () y))))
+  (lambda (x y) (cube (_) (not (hcom 0 1 Bool () x)))))

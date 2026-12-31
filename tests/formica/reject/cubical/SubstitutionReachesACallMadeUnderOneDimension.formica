@@ -1,0 +1,24 @@
+;; expect: reject TypeMismatch claim
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A substitution passes a call by only if it was made where NO dimension was in scope. This one is made under the tube's k.
+;; Under φ the composite is its tube at k := 1 (docs/kernel/theory.md, row H5). The claim reads f m, at a dimension m that is bound later.
+;; Twin: accept/cubical/SubstitutionReachesACallMadeUnderOneDimensionTwin.core.antt.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (same) (-> ((_ : ℕ)) ℕ) (lambda (x) x))
+
+(define (claim)
+  (->
+    ((C : (Type 0))
+     (f : (-> ((_ : dim)) ℕ))
+     (h : (-> ((_ : ℕ)) C))
+     (Q : (-> ((_ : C)) (Type 0)))
+     (φ : cof)
+     (_ : (Q (hcom 0 1 C ((φ (k) (h (same (f k))))) (h (same (f 0))))))
+     (m : dim)
+     (holds φ))
+    (Q (h (same (f m)))))
+  (lambda (C f h Q (φ : cof) y (m : dim) (holds φ)) y))

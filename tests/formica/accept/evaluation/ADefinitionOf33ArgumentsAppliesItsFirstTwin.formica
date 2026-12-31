@@ -1,0 +1,121 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The nearby text that is well typed.
+
+(data (B) () () (Type 0) (tt) (ff))
+
+(define (f)
+  (->
+    ((_ : (-> ((_ : B)) B))
+     (x0 : B)
+     (x1 : B)
+     (x2 : B)
+     (x3 : B)
+     (x4 : B)
+     (x5 : B)
+     (x6 : B)
+     (x7 : B)
+     (x8 : B)
+     (x9 : B)
+     (x10 : B)
+     (x11 : B)
+     (x12 : B)
+     (x13 : B)
+     (x14 : B)
+     (x15 : B)
+     (x16 : B)
+     (x17 : B)
+     (x18 : B)
+     (x19 : B)
+     (x20 : B)
+     (x21 : B)
+     (x22 : B)
+     (x23 : B)
+     (x24 : B)
+     (x25 : B)
+     (x26 : B)
+     (x27 : B)
+     (x28 : B)
+     (x29 : B)
+     (x30 : B)
+     (x31 : B))
+    B)
+  (lambda
+    (g
+      x0
+      x1
+      x2
+      x3
+      x4
+      x5
+      x6
+      x7
+      x8
+      x9
+      x10
+      x11
+      x12
+      x13
+      x14
+      x15
+      x16
+      x17
+      x18
+      x19
+      x20
+      x21
+      x22
+      x23
+      x24
+      x25
+      x26
+      x27
+      x28
+      x29
+      x30
+      x31)
+    (g x0)))
+
+(define (w)
+  (-> ((_ : B)) B)
+  (lambda (b)
+    (f
+      (lambda (y) y)
+      b
+      ff
+      ff
+      ff
+      ff
+      ff
+      ff
+      ff
+      ff
+      ff
+      ff
+      ff
+      ff
+      ff
+      ff
+      ff
+      ff
+      ff
+      ff
+      ff
+      ff
+      ff
+      ff
+      ff
+      ff
+      ff
+      ff
+      ff
+      ff
+      ff
+      ff
+      ff)))
+
+(define (t)
+  (-> ((P : (-> ((_ : B)) (Type 0))) (_ : (P (w tt)))) (P tt))
+  (lambda (P p) p))

@@ -1,0 +1,42 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; J on refl computes for motives landing in LARGER universes than the family's (large
+;; elimination: "Motives land in any level", docs/kernel/core.md "Levels of data types"; the
+;; motive's universe κ is the eliminator's last level argument, independent of the declaration's,
+;; docs/kernel/eliminators.md). With Id at Type 1 over Type 0: transport of a TYPE along refl is
+;; that type definitionally (atCastType is checked at the transported type; atLargeMotive takes
+;; κ = 2, a motive λ B _. Type 1 landing in Type 2, where J on refl returns its method, Type 0, so
+;; ℕ checks against it), and transport of a value along an
+;; identification of types computes on refl (coerced-β by a reflexivity path).
+(data (Id) ((A : (Type 1)) (a : A)) ((_ : A)) (Type 1) (refl (target a)))
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (castTy)
+  (-> ((A : (Type 0)) (B : (Type 0)) (_ : (Id (Type 0) A B))) (Type 0))
+  (lambda (A B p)
+    ((eliminator Id 1) (Type 0) A (lambda (B _) (Type 0)) A B p)))
+
+;; large: κ = 2, the motive λ B _. Type 1 lands in Type 2; J on refl returns its method, Type 0
+(define (atLargeMotive)
+  ((eliminator Id 2) (Type 0) ℕ (lambda (B _) (Type 1)) (Type 0) ℕ refl)
+  ℕ)
+
+(define (atCastType) (castTy ℕ ℕ refl) (suc zero))
+
+(define (coerce)
+  (-> ((A : (Type 0)) (B : (Type 0)) (_ : (Id (Type 0) A B)) (_ : A)) B)
+  (lambda (A B p)
+    ((eliminator Id 0)
+     (Type 0)
+     A
+     (lambda (B _) (-> ((_ : A)) B))
+     (lambda (x) x)
+     B
+     p)))
+
+(define (coerced) ℕ (coerce ℕ ℕ refl zero))
+
+(define (coerced-β) (path ℕ coerced zero) (cube (_) zero))

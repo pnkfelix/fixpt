@@ -1,0 +1,31 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The twin: both are applied to the same argument.
+
+(data (Nat) () () (Type 0) (zero) (suc (_ : Nat)))
+
+(define (ok)
+  (-> ((w : Nat) (a : Nat) (b : Nat) (P : (-> ((_ : Nat)) (Type 0))))
+    (let
+      ((F
+         :
+         (-> ((_ : Nat) (_ : Nat) (_ : Nat)) Nat)
+         ((eliminator Nat 0)
+          (lambda (_) (-> ((_ : Nat) (_ : Nat)) Nat))
+          (lambda (y z) z)
+          (lambda (k ih y)
+            ((eliminator Nat 0)
+             (lambda (_) (-> ((_ : Nat)) Nat))
+             (ih w)
+             (lambda (m i z) y)
+             y)))))
+      (->
+        ((_
+           :
+           (P
+             (let ((r : (-> ((_ : Nat)) Nat) (F (suc (suc zero)) zero)))
+               (r a)))))
+        (P (let ((r : (-> ((_ : Nat)) Nat) (F (suc (suc zero)) zero))) (r a))))))
+  (lambda (w a b P h) h))

@@ -1,0 +1,61 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A scoping stress test for the derivation (docs/kernel/eliminators.md "The four derivations";
+;; docs/kernel/signatures.md R1: index terms see the parameters and the constructor's earlier
+;; EXTERNAL fields, never its recursive fields). `two` has external fields a, b, c of the same type
+;; on both sides of two recursive fields, its target index `code a b = a + 2·b` is ASYMMETRIC, and
+;; the declaration has a PARAMETER p : ℕ as well — so an index term attached to the wrong variable
+;; when the recursive binders are dropped from its scope would either change the value or silently
+;; hit the parameter. t's stated type pins code 1 0 = 1 (not code 0 1 = 2, nothing mentioning
+;; p = 5); idx reads the index back through the eliminator, and idx-t, idx-u, idx-β hold by refl
+;; only if ι delivers the hypotheses at the indices a and b and the result at code a b.
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (add)
+  (-> ((_ : ℕ) (_ : ℕ)) ℕ)
+  (lambda (m n)
+    ((eliminator ℕ 0) (lambda (_) ℕ) n (lambda (_ ih) (suc ih)) m)))
+
+(define (code) (-> ((_ : ℕ) (_ : ℕ)) ℕ) (lambda (a b) (add a (add b b))))
+
+(data (X) ((p : ℕ)) ((_ : ℕ)) (Type 0)
+  (leaf (n : ℕ) (target n))
+  (two (a : ℕ) (_ : (X a)) (b : ℕ) (_ : (X b)) (c : ℕ) (target (code a b)))
+  (prm (a : ℕ) (_ : (X a)) (target p)))
+
+(define (idx)
+  (-> ((p : ℕ) (n : ℕ) (_ : (X p n))) ℕ)
+  (lambda (p n x)
+    ((eliminator X 0)
+     p
+     (lambda (k _) ℕ)
+     (lambda (n) n)
+     (lambda (a xa iha b xb ihb c) (code iha ihb))
+     (lambda (a xa iha) p)
+     n
+     x)))
+
+(data (Id) ((A : (Type 0)) (a : A)) ((_ : A)) (Type 0) (refl (target a)))
+
+(define (five) ℕ (suc (suc (suc (suc (suc zero))))))
+
+(define (t)
+  (X five (suc zero))
+  (two (suc zero) (leaf (suc zero)) zero (leaf zero) (suc (suc (suc zero)))))
+
+(define (u) (X five five) (prm zero (leaf zero)))
+
+;; idx computes the index back: on t it must be 1, on u 5
+(define (idx-t) (Id ℕ (idx five (suc zero) t) (suc zero)) refl)
+
+(define (idx-u) (Id ℕ (idx five five u) five) refl)
+
+(define (idx-β)
+  (-> ((p : ℕ) (a : ℕ) (b : ℕ) (c : ℕ) (xa : (X p a)) (xb : (X p b)))
+    (Id
+      ℕ
+      (idx p (code a b) (two a xa b xb c))
+      (code (idx p a xa) (idx p b xb))))
+  (lambda (p a b c xa xb) refl))

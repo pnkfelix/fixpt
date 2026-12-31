@@ -1,0 +1,36 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A definition used at level arguments is its body with those levels put for its parameters
+;; (docs/kernel/theory.md, row Δ1). Asked where the level stands in a `let`, under an ascription, in a
+;; record literal that is projected from, and in the later arguments of an application.
+
+(define (viaLet u)
+  (Type (+ u 1))
+  (let ((X : (Type (+ u 1)) (Type u))) (-> ((_ : X)) (Type u))))
+
+(define (atLet)
+  (path (Type 6) (inst viaLet 5) (-> ((_ : (Type 5))) (Type 5)))
+  (cube (_) (-> ((_ : (Type 5))) (Type 5))))
+
+(define (viaThe u) (Type (+ u 1)) (the (Type (+ u 1)) (Type u)))
+
+(define (atThe) (path (Type 6) (inst viaThe 5) (Type 5)) (cube (_) (Type 5)))
+
+(define (viaField u)
+  (Type (+ u 1))
+  (extract (the (productof (A (Type (+ u 1)))) (product (A (Type u)))) A))
+
+(define (atField)
+  (path (Type 6) (inst viaField 5) (Type 5))
+  (cube (_) (Type 5)))
+
+(define (ap2 u)
+  (-> ((_ : (-> ((_ : (Type (+ u 1))) (_ : (Type (+ u 1)))) (Type (+ u 1)))))
+    (Type (+ u 1)))
+  (lambda (h) (h (Type u) (Type u))))
+
+(define (atALambda)
+  (path (Type 6) ((inst ap2 5) (lambda (a b) b)) (Type 5))
+  (cube (_) (Type 5)))

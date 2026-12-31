@@ -1,0 +1,9 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The λ that carries the cofibration.
+
+(data (Two) () () (Type 0) (a) (b))
+
+(define (ok) (-> ((holds (= 0 0))) Two) (lambda ((holds (= 0 0))) a))

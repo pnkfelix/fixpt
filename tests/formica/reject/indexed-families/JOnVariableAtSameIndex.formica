@@ -1,0 +1,22 @@
+;; expect: reject IndexMismatch computes
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; "J computes whenever the indices convert" would be K. The eliminator's ι-rule fires on a
+;; constructor VALUE only (docs/kernel/eliminators.md "Computation": `elim … ē (c x̄ r̄) ≡ m_c x̄⁺`,
+;; and "elim on a neutral … is stuck"); a variable p : Id ℕ zero zero is neutral whatever its
+;; type's indices are, so J P d zero p is not convertible with d although the indices zero, zero
+;; convert. Unlike reject/indexed-families/K.core.antt, whose motive is refused, the motive here is the
+;; constant family ℕ and types fine: what is refused is the computation, seen through the index
+;; check of the final refl.
+(data (Id) ((A : (Type 0)) (a : A)) ((_ : A)) (Type 0) (refl (target a)))
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (computes)
+  (-> ((p : (Id ℕ zero zero)))
+    (Id
+      ℕ
+      ((eliminator Id 0) ℕ zero (lambda (_ _) ℕ) (suc zero) zero p)
+      (suc zero)))
+  (lambda (p) refl))

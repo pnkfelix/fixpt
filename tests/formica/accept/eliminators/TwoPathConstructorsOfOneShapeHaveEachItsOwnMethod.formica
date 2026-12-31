@@ -1,0 +1,37 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Two path constructors with the same faces: the eliminator at each computes to its own method.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Empty) () () (Type 0))
+
+(data (Unit) () () (Type 0) (tt))
+
+(data (Id) ((A : (Type 0)) (a : A)) ((_ : A)) (Type 0) (refl (target a)))
+
+(define (IsZero)
+  (-> ((_ : ℕ)) (Type 0))
+  (lambda (k)
+    ((eliminator ℕ 1) (lambda (_) (Type 0)) Unit (lambda (_ _) Empty) k)))
+
+(data (M4) () () (Type 0)
+  (a4)
+  (p4 (i : dim) ((= i 0) a4) ((= i 1) a4))
+  (q4 (i : dim) ((= i 0) a4) ((= i 1) a4)))
+
+(define (idm)
+  (-> ((_ : M4)) M4)
+  (lambda (x)
+    ((eliminator M4 0)
+     (lambda (_) M4)
+     a4
+     (cube (i) (p4 i))
+     (cube (i) (q4 i))
+     x)))
+
+(define (same)
+  (-> ((i : dim)) (path M4 (idm (q4 i)) (q4 i)))
+  (lambda ((i : dim)) (cube (_) (q4 i))))

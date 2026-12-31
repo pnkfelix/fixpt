@@ -1,0 +1,13 @@
+;; expect: reject UnboundName t
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The kernel's three built-in definitions are shown unqualified, as the outermost scope, and
+;; `Prim.x` is read as one of them (docs/kernel/universe.md, "The equivalence structure"). A name
+;; that a text itself declares as `"Prim.foo"` is not one of the three: it is reached by that
+;; spelling alone. So bare `foo` is not in scope.
+;; Twin: accept/core/UsersNameUnderPrimTwin.core.antt
+
+(define (Prim.foo) (Type 1) (Type 0))
+
+(define (t) (Type 1) foo)

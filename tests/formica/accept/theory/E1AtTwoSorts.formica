@@ -1,0 +1,61 @@
+;; expect: accept
+;; stage: K2b
+;; theory: E1, N7
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, rows E1 and N7: one eliminator for each sort. A recursive field of
+;; the other sort gets the other's eliminator.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data-group () ((A : (Type 0))) (Type 0) ((Tree) (Forest (_ : ℕ)))
+  (node (_ : A) (n : ℕ) (_ : (Forest n)) (target Tree))
+  (fnil (target Forest zero))
+  (fcons (n : ℕ) (_ : Tree) (_ : (Forest n)) (target Forest (suc n))))
+
+(define (row)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (Tree A))) (Type 0)))
+     (Q : (-> ((n : ℕ) (_ : (Forest A n))) (Type 0)))
+     (mn
+       :
+       (-> ((a : A) (n : ℕ) (f : (Forest A n)) (hf : (Q n f)))
+         (P (node a n f))))
+     (m0 : (Q zero fnil))
+     (mc
+       :
+       (->
+         ((n : ℕ)
+          (t : (Tree A))
+          (ht : (P t))
+          (f : (Forest A n))
+          (hf : (Q n f)))
+         (Q (suc n) (fcons n t f))))
+     (a : A)
+     (n : ℕ)
+     (t : (Tree A))
+     (f : (Forest A n)))
+    (productof
+      (x
+        (path
+          (P (node a n f))
+          ((eliminator Tree 0) A P Q mn m0 mc (node a n f))
+          (mn a n f ((eliminator Forest 0) A P Q mn m0 mc n f))))
+      (y
+        (path
+          (Q (suc n) (fcons n t f))
+          ((eliminator Forest 0) A P Q mn m0 mc (suc n) (fcons n t f))
+          (mc
+            n
+            t
+            ((eliminator Tree 0) A P Q mn m0 mc t)
+            f
+            ((eliminator Forest 0) A P Q mn m0 mc n f))))))
+  (lambda (A P Q mn m0 mc a n t f)
+    (product
+      (x (cube (_) ((eliminator Tree 0) A P Q mn m0 mc (node a n f))))
+      (y
+        (cube
+          (_)
+          ((eliminator Forest 0) A P Q mn m0 mc (suc n) (fcons n t f)))))))

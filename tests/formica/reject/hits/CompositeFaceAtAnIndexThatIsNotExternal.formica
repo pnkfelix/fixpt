@@ -1,0 +1,25 @@
+;; expect: reject InvalidSignature T
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The grammar of faces "keeps the sorts and the recursive fields out of every external subterm" (docs/kernel/signatures.md,
+;; "What the kernel accepts"). The index in the composition's type is such a subterm: zero by β, but it holds T and w.
+;; Twin: accept/hits/CompositeFaceAtAnIndexThatIsNotExternalTwin.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (T) () ((_ : ℕ)) (Type 0)
+  (pt (target zero))
+  (sub_ (_ : (T zero)) (target zero))
+  (cell
+    (w : (T zero))
+    (i : dim)
+    (target zero)
+    ((= i 0)
+     (hcom
+       0
+       1
+       (T ((the (-> ((_ : (T zero))) ℕ) (lambda (_) zero)) w))
+       ()
+       (sub_ w)))
+    ((= i 1) pt)))

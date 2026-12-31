@@ -1,0 +1,11 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The subtype's base is a type.
+
+(data (Two) () () (Type 0) (a) (b))
+
+(define (ok)
+  (-> ((y : Two) (x : (sub Two ((= 0 1) (system))))) Two)
+  (lambda (y x) y))

@@ -1,0 +1,19 @@
+;; expect: reject TypeMismatch bad
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The two equivalences, at level 1, have one and the same function and differ in the proof that its fibers
+;; are contractible. There is no proof irrelevance, so the two V types differ.
+;; twin: accept/universe/VTypesAtLevelOneDifferOnlyInTheirEquivalencesTwin.core.antt; its `good`; broken: the second field
+
+(define (bad)
+  (->
+    ((A : (Type 1))
+     (B : (Type 1))
+     (f : (-> ((_ : A)) B))
+     (c : (-> ((b : B)) ((inst is-contr 1) ((inst fiber 1) A B f b))))
+     (c* : (-> ((b : B)) ((inst is-contr 1) ((inst fiber 1) A B f b))))
+     (i : dim)
+     (_ : (V i A B (product (0 f) (1 c)))))
+    (V i A B (product (0 f) (1 c*))))
+  (lambda (A B f c c* (i : dim) t) t))

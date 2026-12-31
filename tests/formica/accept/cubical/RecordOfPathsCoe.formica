@@ -1,0 +1,24 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; coe at a record whose field is a PATH type depending on the line: the field goes by coe at
+;; PathP (cubical.md), componentwise; checks that the telescope rule composes with the path rule.
+(define (sq)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (a : (-> ((i : dim)) (A i)))
+     (t : (productof (p (path (A 0) (a 0) (a 0))))))
+    (productof (p (path (A 1) (a 1) (a 1)))))
+  (lambda (A a t) (coe 0 1 (i) (productof (p (path (A i) (a i) (a i)))) t)))
+
+(define (agree)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (a : (-> ((i : dim)) (A i)))
+     (t : (productof (p (path (A 0) (a 0) (a 0))))))
+    (path
+      (path (A 1) (a 1) (a 1))
+      (extract (sq A a t) p)
+      (coe 0 1 (i) (path (A i) (a i) (a i)) (extract t p))))
+  (lambda (A a t) (cube (k) (extract (sq A a t) p))))

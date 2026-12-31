@@ -1,0 +1,39 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Both calls are at mk (suc zero) zero.
+;; Twin of reject/evaluation/RecursiveCallWhoseArgumentAnEarlierClosureTook.core.antt.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (L) () () (Type 0) (nil) (cons (_ : ℕ) (_ : L)))
+
+(data (T) () () (Type 0) (mk (_ : ℕ) (_ : ℕ)))
+
+(define (staged)
+  (-> ((_ : ℕ) (_ : T) (_ : L)) L)
+  (lambda (n)
+    ((eliminator ℕ 0)
+     (lambda (_) (-> ((_ : T) (_ : L)) L))
+     (lambda (a b) b)
+     (lambda (k ih a)
+       ((eliminator T 0)
+        (lambda (_) (-> ((_ : L)) L))
+        (lambda (d e b)
+          ((eliminator L 0)
+           (lambda (_) L)
+           (cons d nil)
+           (lambda (c r _) (ih a r))
+           b))
+        a))
+     n)))
+
+(define (claim)
+  (->
+    ((P : (-> ((_ : L)) (Type 0)))
+     (x : ℕ)
+     (y : L)
+     (_ : (P (staged (suc (suc (suc zero))) (mk (suc zero) zero) (cons x y)))))
+    (P (staged (suc (suc (suc zero))) (mk (suc zero) zero) (cons x y))))
+  (lambda (P x y h) h))

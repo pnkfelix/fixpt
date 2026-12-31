@@ -1,0 +1,15 @@
+;; expect: reject IllSorted t
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A term variable cannot stand for a dimension in a record field that follows an extension type, though the same text stood rightly under a dimension before.
+
+(data (N) () () (Type 0) (z) (s (_ : N)))
+
+(axiom (P) (-> ((_ : N)) (Type 0)))
+
+(axiom (p) (path N z z))
+
+(axiom (t)
+  (-> ((_ : (-> ((i : dim) (x : N)) (P (at p i)))) (n : N))
+    (productof (a (ext (k) N)) (b (P (at p n))))))

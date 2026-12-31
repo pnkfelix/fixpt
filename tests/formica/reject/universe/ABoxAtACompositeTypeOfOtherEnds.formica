@@ -1,0 +1,13 @@
+;; expect: reject ExpectedComposite bad
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The type expected is a composite type, but not at the ends of the `box`, and the type that the `box` carries does not compute.
+;; (`docs/kernel/interface.md`, the bullet on errors, says which of four kinds a `vin` or a `box` gets.)
+;; twin: accept/universe/ABoxAtTheTypeThatItCarries.core.antt; its `unmet`; broken: the far end of the `box`
+
+(data (Two) () () (Type 0) (a) (b))
+
+(define (bad)
+  (-> ((j : dim) (k : dim)) (hcom 0 j (Type 0) () Two))
+  (lambda ((j : dim) (k : dim)) (box 0 k Two () a)))

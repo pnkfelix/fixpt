@@ -1,0 +1,12 @@
+;; expect: reject IllSorted t
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; `𝕀` as the body of a tube, which is a place for a term. The walk refuses that before anything is typed, and does
+;; not ask whether a face can hold (docs/kernel/raw-terms.md). The tube is dead: its face i = j ∧ j = 1
+;; is on a dimension bound after the hypothesis i = 0 was entered, and contradicts it. Each conjunct alone is live:
+;; accept/cubical/DeadPositionsHoldNothing, `laterDimension`.
+(define (t)
+  (-> ((A : (Type 0)) (a : A) (i : dim) (holds (= i 0)) (j : dim)) A)
+  (lambda (A a (i : dim) (holds (= i 0)) (j : dim))
+    (hcom 0 1 A (((and (= i j) (= j 1)) (z) dim)) a)))

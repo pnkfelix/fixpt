@@ -1,0 +1,19 @@
+;; expect: reject BoundaryMismatch f
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A path constructor's method is a dependent path whose endpoints are the constructor's faces
+;; read dependently (docs/kernel/eliminators.md): for `loop` over the constant motive ℕ it is a
+;; `PathP (i. ℕ) m_base m_base`. Here m_base is zero and the loop method is the constant path
+;; at `suc zero`: its endpoints are not the base method, and the kernel says so where the
+;; eliminator is applied — the face condition is checked, not assumed.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (S¹) () () (Type 0)
+  (base)
+  (loop (i : dim) ((= i 0) base) ((= i 1) base)))
+
+(define (f)
+  (-> ((_ : S¹)) ℕ)
+  (lambda (x) ((eliminator S¹ 0) (lambda (_) ℕ) zero (cube (_) (suc zero)) x)))

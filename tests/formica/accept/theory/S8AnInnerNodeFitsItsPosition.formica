@@ -1,0 +1,24 @@
+;; expect: accept
+;; stage: K2b
+;; theory: S8, BT2, N4
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row S8 with 17.4: a face's term is typed node by node. In the face
+;; i = 0 the outer constructor up n lands at the index asked, suc n, and its recursive field asks an
+;; element at n, which is where base n lands (BT2's last premise, at both nodes).
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (F) () ((_ : ℕ)) (Type 0)
+  (base (n : ℕ) (target n))
+  (up (n : ℕ) (_ : (F n)) (target (suc n)))
+  (ln
+    (n : ℕ)
+    (i : dim)
+    (target (suc n))
+    ((= i 0) (up n (base n)))
+    ((= i 1) (base (suc n)))))
+
+(define (row)
+  (-> ((n : ℕ)) (path (F (suc n)) (ln n 0) (up n (base n))))
+  (lambda (n) (cube (_) (ln n 0))))

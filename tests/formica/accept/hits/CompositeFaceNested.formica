@@ -1,0 +1,58 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A composition nested at a RECURSIVE position of an earlier constructor inside a face lives at
+;; that position's sort instance, not the face's: here `cons n (hcom 0 1 (Vc n) [] v)` in a face of
+;; type `Vc (suc n)` (an indexed family), `inb (hcom 0 1 A [] x)` across the sorts of a mutual
+;; declaration, and `sup (λ m. hcom 0 1 (Z m) [] (f m))` under an infinitary λ whose index is the
+;; bound variable. The dependent reading composes in the motive at the composition's OWN type —
+;; `P n (fhcom …)`, `P_A (fhcom …)`, `P m (fhcom …)` — read off the term (Cavallo–Harper, CHTT Part
+;; IV Def. 6.24: com in D[I/δ] at the fhcom's index I; docs/kernel/hits.md "This stage"), and the
+;; declarations install (a derivation at the face's instance would not type).
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Vc) () ((_ : ℕ)) (Type 0)
+  (nil (target zero))
+  (cons (n : ℕ) (_ : (Vc n)) (target (suc n)))
+  (lp
+    (n : ℕ)
+    (v : (Vc n))
+    (i : dim)
+    (target (suc n))
+    ((= i 0) (cons n v))
+    ((= i 1) (cons n (hcom 0 1 (Vc n) () v)))))
+
+(data-group () () (Type 0) ((A) (B))
+  (a0 (target A))
+  (b0 (target B))
+  (inb (_ : A) (target B))
+  (ina (_ : B) (target A))
+  (lq
+    (x : A)
+    (i : dim)
+    (target B)
+    ((= i 0) (inb x))
+    ((= i 1) (inb (hcom 0 1 A () x)))))
+
+(data (Z) () ((_ : ℕ)) (Type 0)
+  (pos (n : ℕ) (target n))
+  (sup (_ : (-> ((m : ℕ)) (Z m))) (target zero))
+  (lr
+    (f : (-> ((m : ℕ)) (Z m)))
+    (x : dim)
+    (target zero)
+    ((= x 0) (sup f))
+    ((= x 1) (sup (lambda (m) (hcom 0 1 (Z m) () (f m)))))))
+
+;; the faces by computation
+(define (lp1)
+  (-> ((n : ℕ) (v : (Vc n)))
+    (path (Vc (suc n)) (lp n v 1) (cons n (hcom 0 1 (Vc n) () v))))
+  (lambda (n v) (cube (_) (cons n (hcom 0 1 (Vc n) () v)))))
+
+(define (lr1)
+  (-> ((f : (-> ((m : ℕ)) (Z m))))
+    (path (Z zero) (lr f 1) (sup (lambda (m) (hcom 0 1 (Z m) () (f m))))))
+  (lambda (f) (cube (_) (sup (lambda (m) (hcom 0 1 (Z m) () (f m)))))))

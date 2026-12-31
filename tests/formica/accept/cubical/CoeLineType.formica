@@ -1,0 +1,112 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; coe and hcom at the type of lines Ext (i. A) [] (the extension type with no faces), where the
+;; codomain uses the dimension in a path application, a cofibration and a composite. coe at this
+;; type computes to ⟨i⟩ coe r s (z. A z i) (f @ i).
+
+(define (lhs)
+  (-> ((A : (-> ((_ : dim) (_ : dim)) (Type 0))) (f : (ext (i) (A 0 i))))
+    (ext (i) (A 1 i)))
+  (lambda (A f) (coe 0 1 (z) (ext (i) (A z i)) f)))
+
+(define (rhs)
+  (-> ((A : (-> ((_ : dim) (_ : dim)) (Type 0))) (f : (ext (i) (A 0 i))))
+    (ext (i) (A 1 i)))
+  (lambda (A f) (cube (i) (coe 0 1 (z) (A z i) (at f i)))))
+
+(define (same)
+  (-> ((A : (-> ((_ : dim) (_ : dim)) (Type 0))) (f : (ext (i) (A 0 i))))
+    (path (ext (i) (A 1 i)) (lhs A f) (rhs A f)))
+  (lambda (A f) (cube (_) (lhs A f))))
+
+;; the transported dimension used inside a cofibration of the codomain: an extension type with no
+;; faces over partial-free but cofibration-mentioning types  Ext (i. Path (A z) (p z @ i) (p z @ i)) []
+(define (lhs2)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (a : (-> ((z : dim)) (A z)))
+     (b : (-> ((z : dim)) (A z)))
+     (p : (-> ((z : dim)) (path (A z) (a z) (b z))))
+     (f : (ext (i) (path (A 0) (at (p 0) i) (at (p 0) i)))))
+    (ext (i) (path (A 1) (at (p 1) i) (at (p 1) i))))
+  (lambda (A a b p f)
+    (coe 0 1 (z) (ext (i) (path (A z) (at (p z) i) (at (p z) i))) f)))
+
+;; apply at an endpoint and in the middle; at i = 0 the inner path's endpoints are a 1
+(define (lhs2at0)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (a : (-> ((z : dim)) (A z)))
+     (b : (-> ((z : dim)) (A z)))
+     (p : (-> ((z : dim)) (path (A z) (a z) (b z))))
+     (f : (ext (i) (path (A 0) (at (p 0) i) (at (p 0) i)))))
+    (path (A 1) (a 1) (a 1)))
+  (lambda (A a b p f) (at (lhs2 A a b p f) 0)))
+
+(define (rhs2at0)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (a : (-> ((z : dim)) (A z)))
+     (b : (-> ((z : dim)) (A z)))
+     (p : (-> ((z : dim)) (path (A z) (a z) (b z))))
+     (f : (ext (i) (path (A 0) (at (p 0) i) (at (p 0) i)))))
+    (path (A 1) (a 1) (a 1)))
+  (lambda (A a b p f) (coe 0 1 (z) (path (A z) (a z) (a z)) (at f 0))))
+
+(define (same2)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (a : (-> ((z : dim)) (A z)))
+     (b : (-> ((z : dim)) (A z)))
+     (p : (-> ((z : dim)) (path (A z) (a z) (b z))))
+     (f : (ext (i) (path (A 0) (at (p 0) i) (at (p 0) i)))))
+    (path (path (A 1) (a 1) (a 1)) (lhs2at0 A a b p f) (rhs2at0 A a b p f)))
+  (lambda (A a b p f) (cube (_) (lhs2at0 A a b p f))))
+
+;; hcom at the extension type with no faces, whose tube uses the type's own dimension in its
+;; cofibration-free body
+(define (lhs3)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (k : dim)
+     (t : (-> ((_ : dim)) (ext (i) (A i))))
+     (f : (sub (ext (i) (A i)) ((= k 0) (t 0)))))
+    (ext (i) (A i)))
+  (lambda (A (k : dim) t f)
+    (hcom 0 1 (ext (i) (A i)) (((= k 0) (z) (t z))) (out-sub f))))
+
+(define (rhs3)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (k : dim)
+     (t : (-> ((_ : dim)) (ext (i) (A i))))
+     (f : (sub (ext (i) (A i)) ((= k 0) (t 0)))))
+    (ext (i) (A i)))
+  (lambda (A (k : dim) t f)
+    (cube
+      (i)
+      (hcom 0 1 (A i) (((= k 0) (z) (at (t z) i))) (at (out-sub f) i)))))
+
+(define (same3)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (k : dim)
+     (t : (-> ((_ : dim)) (ext (i) (A i))))
+     (f : (sub (ext (i) (A i)) ((= k 0) (t 0)))))
+    (path (ext (i) (A i)) (lhs3 A k t f) (rhs3 A k t f)))
+  (lambda (A (k : dim) t f) (cube (_) (lhs3 A k t f))))
+
+;; applying the composite AT the tube's own dimension k (capture check)
+(define (same3k)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (k : dim)
+     (t : (-> ((_ : dim)) (ext (i) (A i))))
+     (f : (sub (ext (i) (A i)) ((= k 0) (t 0)))))
+    (path
+      (A k)
+      (at (lhs3 A k t f) k)
+      (hcom 0 1 (A k) (((= k 0) (z) (at (t z) k))) (at (out-sub f) k))))
+  (lambda (A (k : dim) t f) (cube (_) (at (lhs3 A k t f) k))))

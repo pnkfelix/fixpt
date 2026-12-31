@@ -1,0 +1,17 @@
+;; expect: reject TypeMismatch x
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Two function types are equal only if their codomains are (docs/kernel/core.md, "Π and records": the standard rules), and
+;; [φ] → K is one (docs/kernel/cubical.md, "The judgmental layer"): also where the context has φ already, as here.
+(define (x)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (X : (Type 0))
+     (φ : cof)
+     (f : (-> ((holds φ)) A))
+     (h : (-> ((_ : (-> ((holds φ)) B))) X))
+     (holds φ))
+    X)
+  (lambda (A B X (φ : cof) f h (holds φ)) (h f)))

@@ -1,0 +1,174 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Type equality at extension types is EXTENSIONAL (docs/kernel/extension-types.md §3): two
+;; spellings of one boundary — faces reordered, a face given twice, a disjunctive face versus its
+;; two halves, an equation written the other way round — are one type, and every operation that
+;; inspects the type (coe, hcom, application, the checker) must respect that: equal types coerce
+;; to equal values and a term of one type is a term of the other. §4 item 8 is the instance of this
+;; that the first implementation got wrong; these pin the principle for the other spellings.
+
+(define (T1)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (a : (-> ((z : dim)) (A z)))
+     (b : (-> ((z : dim)) (A z)))
+     (_ : dim))
+    (Type 0))
+  (lambda (A a b (z : dim)) (ext (i) (A z) ((= i 0) (a z)) ((= i 1) (b z)))))
+
+;; reordered, and 1 = i for i = 1
+(define (T2)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (a : (-> ((z : dim)) (A z)))
+     (b : (-> ((z : dim)) (A z)))
+     (_ : dim))
+    (Type 0))
+  (lambda (A a b (z : dim)) (ext (i) (A z) ((= 1 i) (b z)) ((= i 0) (a z)))))
+
+;; a face given twice
+(define (T3)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (a : (-> ((z : dim)) (A z)))
+     (b : (-> ((z : dim)) (A z)))
+     (_ : dim))
+    (Type 0))
+  (lambda (A a b (z : dim))
+    (ext (i) (A z) ((= i 0) (a z)) ((= i 1) (b z)) ((= i 0) (a z)))))
+
+;; one disjunctive face whose component is a split
+(define (T4)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (a : (-> ((z : dim)) (A z)))
+     (b : (-> ((z : dim)) (A z)))
+     (_ : dim))
+    (Type 0))
+  (lambda (A a b (z : dim))
+    (ext
+      (i)
+      (A z)
+      ((or (= i 0) (= i 1)) (system ((= i 0) (a z)) ((= i 1) (b z)))))))
+
+;; The spellings are compared in the extension type with no faces, Ext (z. Type 0) [].
+(define (same12)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (a : (-> ((z : dim)) (A z)))
+     (b : (-> ((z : dim)) (A z))))
+    (path (ext (z) (Type 0)) (cube (z) (T1 A a b z)) (cube (z) (T2 A a b z))))
+  (lambda (A a b) (cube (_) (cube (z) (T1 A a b z)))))
+
+(define (same13)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (a : (-> ((z : dim)) (A z)))
+     (b : (-> ((z : dim)) (A z))))
+    (path (ext (z) (Type 0)) (cube (z) (T1 A a b z)) (cube (z) (T3 A a b z))))
+  (lambda (A a b) (cube (_) (cube (z) (T1 A a b z)))))
+
+(define (same14)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (a : (-> ((z : dim)) (A z)))
+     (b : (-> ((z : dim)) (A z))))
+    (path (ext (z) (Type 0)) (cube (z) (T1 A a b z)) (cube (z) (T4 A a b z))))
+  (lambda (A a b) (cube (_) (cube (z) (T1 A a b z)))))
+
+;; a term of one is a term of the others
+(define (across)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (a : (-> ((z : dim)) (A z)))
+     (b : (-> ((z : dim)) (A z)))
+     (_ : (T1 A a b 0)))
+    (T4 A a b 0))
+  (lambda (A a b e) e))
+
+;; equal types coerce alike (congruence of ≡ under coe) …
+(define (coe12)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (a : (-> ((z : dim)) (A z)))
+     (b : (-> ((z : dim)) (A z)))
+     (e : (T1 A a b 0)))
+    (path
+      (T1 A a b 1)
+      (coe 0 1 (z) (T1 A a b z) e)
+      (coe 0 1 (z) (T2 A a b z) e)))
+  (lambda (A a b e) (cube (_) (coe 0 1 (z) (T1 A a b z) e))))
+
+(define (coe13)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (a : (-> ((z : dim)) (A z)))
+     (b : (-> ((z : dim)) (A z)))
+     (e : (T1 A a b 0)))
+    (path
+      (T1 A a b 1)
+      (coe 0 1 (z) (T1 A a b z) e)
+      (coe 0 1 (z) (T3 A a b z) e)))
+  (lambda (A a b e) (cube (_) (coe 0 1 (z) (T1 A a b z) e))))
+
+(define (coe14)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (a : (-> ((z : dim)) (A z)))
+     (b : (-> ((z : dim)) (A z)))
+     (e : (T1 A a b 0)))
+    (path
+      (T1 A a b 1)
+      (coe 0 1 (z) (T1 A a b z) e)
+      (coe 0 1 (z) (T4 A a b z) e)))
+  (lambda (A a b e) (cube (_) (coe 0 1 (z) (T1 A a b z) e))))
+
+;; … and compose alike
+(define (hcom14)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (a : (-> ((z : dim)) (A z)))
+     (b : (-> ((z : dim)) (A z)))
+     (k : dim)
+     (t : (-> ((_ : dim)) (T1 A a b 0))))
+    (path
+      (T1 A a b 0)
+      (hcom 0 1 (T1 A a b 0) (((= k 0) (w) (t w))) (t 0))
+      (hcom 0 1 (T4 A a b 0) (((= k 0) (w) (t w))) (t 0))))
+  (lambda (A a b (k : dim) t)
+    (cube (_) (hcom 0 1 (T1 A a b 0) (((= k 0) (w) (t w))) (t 0)))))
+
+;; a type LINE that is one spelling at an open dimension and another at its end (through the
+;; ends of an applied path's type) coerces coherently: evaluate-then-restrict agrees
+(define (L)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (a : (-> ((z : dim)) (A z)))
+     (b : (-> ((z : dim)) (A z)))
+     (w : dim)
+     (_ : dim))
+    (Type 0))
+  (lambda (A a b (w : dim) (y : dim)) (at (at (same14 A a b) w) y)))
+
+(define (open)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (a : (-> ((z : dim)) (A z)))
+     (b : (-> ((z : dim)) (A z)))
+     (w : dim)
+     (e : (T1 A a b 0))
+     (j : dim))
+    (A 1))
+  (lambda (A a b (w : dim) e (j : dim)) (at (coe 0 1 (z) (L A a b w z) e) j)))
+
+(define (atOne)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (a : (-> ((z : dim)) (A z)))
+     (b : (-> ((z : dim)) (A z)))
+     (e : (T1 A a b 0))
+     (j : dim))
+    (path (A 1) (open A a b 1 e j) (open A a b 0 e j)))
+  (lambda (A a b e (j : dim)) (cube (_) (open A a b 0 e j))))

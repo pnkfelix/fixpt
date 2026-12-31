@@ -1,0 +1,46 @@
+;; expect: reject BoundaryMismatch sidesDisagree
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; App. B's side–side premise for `box` (`Nᵢ : Bᵢ[r'] [ξⱼ ↪ Nⱼ]`: two sides agree where both
+;; faces hold) is NOT implied by each side coercing back to the cap — coe is not injective — and
+;; this program isolates it (docs/kernel/universe.md): the tube is ua of the CONSTANT function K
+;; (an equivalence under the hypothesis c), so both sides coerce back to `true` = the cap and the
+;; coe-back premise passes for each; only the pairwise premise (under j = 0 ∧ k = 0: true ≢ false)
+;; can reject. Were it accepted, restricting by k = 0 and then j = 0 would give false, restricting
+;; by both at once true.
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (K) (-> ((_ : Bool)) Bool) (lambda (_) true))
+
+(define (IsEquivK)
+  (Type 0)
+  (-> ((b : Bool)) ((inst is-contr 0) ((inst fiber 0) Bool Bool K b))))
+
+(define (kEquiv)
+  (-> ((_ : IsEquivK)) ((inst equiv 0) Bool Bool))
+  (lambda (c) (product (0 K) (1 c))))
+
+(define (uaK)
+  (-> ((_ : IsEquivK)) (path (Type 0) Bool Bool))
+  (lambda (c) (cube (x) (V x Bool Bool (kEquiv c)))))
+
+(define (FK2)
+  (-> ((_ : IsEquivK) (_ : dim) (_ : dim)) (Type 0))
+  (lambda (c (j : dim) (k : dim))
+    (hcom
+      1
+      0
+      (Type 0)
+      (((= j 0) (z) (at (uaK c) z)) ((= k 0) (z) (at (uaK c) z)))
+      Bool)))
+
+(define (sidesDisagree)
+  (-> ((c : IsEquivK) (j : dim) (k : dim)) (FK2 c j k))
+  (lambda (c (j : dim) (k : dim))
+    (box
+      1
+      0
+      Bool
+      (((= j 0) (z) (at (uaK c) z) true) ((= k 0) (z) (at (uaK c) z) false))
+      true)))

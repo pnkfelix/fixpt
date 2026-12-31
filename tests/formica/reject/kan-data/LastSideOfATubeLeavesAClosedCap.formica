@@ -1,0 +1,19 @@
+;; expect: reject TypeMismatch claim
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A composite is its closed cap only if EVERY side of the tube is that cap. The last side is q @ k, so the composite
+;; is stuck (docs/kernel/kan-data.md "Composition"), and under i = 1 it is x.
+;; Twin: accept/kan-data/LastSideOfATubeLeavesAClosedCapTwin.core.antt.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (claim)
+  (->
+    ((x : ℕ)
+     (q : (path ℕ zero x))
+     (Q : (-> ((_ : ℕ)) (Type 0)))
+     (i : dim)
+     (_ : (Q (hcom 0 1 ℕ (((= i 0) (k) zero) ((= i 1) (k) (at q k))) zero))))
+    (Q zero))
+  (lambda (x q Q (i : dim) h) h))

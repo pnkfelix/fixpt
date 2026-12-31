@@ -1,0 +1,18 @@
+;; expect: reject IllSorted claim
+;; stage: K1
+;; theory: L4, D3, J3.e
+;; twin: accept/theory/L4ASplitOfTermsInItsStead.core.antt; broken: the split stands at the dimension, not round the term
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row L4: antt has no split of dimensions, of cofibrations or of proofs
+;; (D3).
+
+(define (claim)
+  (->
+    ((A : (Type 0))
+     (a : (-> ((_ : dim)) A))
+     (i : dim)
+     (holds (or (= i 0) (= i 1))))
+    A)
+  (lambda (A a (i : dim) (holds (or (= i 0) (= i 1))))
+    (a (system ((= i 0) 0) ((= i 1) 1)))))

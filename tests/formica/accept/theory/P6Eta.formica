@@ -1,0 +1,19 @@
+;; expect: accept
+;; stage: K3
+;; theory: P6.η
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row P6: t = vin(t, vproj(t)), at a generic r.
+
+(define (row α)
+  (->
+    ((r : dim)
+     (A : (-> ((holds (= r 0))) (Type α)))
+     (B : (Type α))
+     (e : (-> ((holds (= r 0))) ((inst equiv α) (A holds) B)))
+     (t : (V r (A holds) B (e holds))))
+    (path
+      (V r (A holds) B (e holds))
+      t
+      (vin r (A holds) B (e holds) t (vproj r (A holds) B (e holds) t))))
+  (lambda ((r : dim) A B e t) (cube (_) t)))

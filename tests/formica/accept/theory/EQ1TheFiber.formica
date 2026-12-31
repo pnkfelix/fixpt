@@ -1,0 +1,15 @@
+;; expect: accept
+;; stage: K1
+;; theory: EQ1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-universe.md, row EQ1: Fiber, applied, is a type at its one level parameter and
+;; equals its body (δ, β).
+
+(define (row α)
+  (-> ((A : (Type α)) (B : (Type α)) (f : (-> ((_ : A)) B)) (b : B))
+    (path
+      (Type α)
+      ((inst fiber α) A B f b)
+      (productof (0 a A) (1 (path B (f a) b)))))
+  (lambda (A B f b) (cube (_) ((inst fiber α) A B f b))))

@@ -1,0 +1,49 @@
+;; expect: accept
+;; stage: K2b
+;; nf: tower4
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; One total-space coercion walk through every rule of CH Fig. 8 in turn: an fcoe (rule 2) over
+;; an fhcom (rule 1, whose cap continues the walk and whose tube starts its own) over an fcoe
+;; (rule 2) over a path constructor away from its faces (rule 4).
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (E) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (pt (n : ℕ) (_ : A) (target n))
+  (lp
+    (n : ℕ)
+    (a : A)
+    (i : dim)
+    (target n)
+    ((= i 0) (pt n a))
+    ((= i 1) (pt n a))))
+
+(define (tower4)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (a : (A 0))
+     (n : ℕ)
+     (m : ℕ)
+     (q : (path ℕ n m))
+     (r : (path ℕ n n))
+     (j : dim)
+     (k : dim))
+    (E (A 1) m))
+  (lambda (A a n m q r (j : dim) (k : dim))
+    (coe
+      0
+      1
+      (z)
+      (E (A z) m)
+      (fcoe
+        0
+        1
+        (y)
+        (E (A 0) (at q y))
+        (hcom
+          0
+          1
+          (E (A 0) n)
+          (((= j 0) (w) (fcoe 0 1 (y) (E (A 0) (at r y)) (lp (A 0) n a k))))
+          (fcoe 0 1 (y) (E (A 0) (at r y)) (lp (A 0) n a k)))))))

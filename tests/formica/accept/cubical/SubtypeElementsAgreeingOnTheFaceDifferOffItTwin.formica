@@ -1,0 +1,19 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Both sides are in_s (seg i), whose out_s is the same seg i ("Glued
+;; evaluation and type-directed conversion").
+;; Twin of reject/cubical/SubtypeElementsAgreeingOnTheFaceDifferOffIt.core.antt.
+(data (Seg) () () (Type 0)
+  (base0)
+  (base1)
+  (seg (i : dim) ((= i 0) base0) ((= i 1) base1)))
+
+(define (ok)
+  (->
+    ((i : dim)
+     (Q : (-> ((_ : (sub Seg ((= i 0) base0)))) (Type 0)))
+     (_ : (Q (in-sub (seg i)))))
+    (Q (in-sub (seg i))))
+  (lambda ((i : dim) Q q) q))

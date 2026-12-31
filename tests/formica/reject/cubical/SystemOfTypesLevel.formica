@@ -1,0 +1,14 @@
+;; expect: reject TypeMismatch bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The universe of a system of types is its components' common universe and nothing smaller: a
+;; system of Type 0s is in Type 1, so a Π over it cannot be checked into Type 0 (the kernel is
+;; non-cumulative; docs/kernel/core.md "Universes").
+;; Twin: levelUsed in accept/cubical/SystemOfTypes.core.antt, declared into Type 1.
+
+(define (bad)
+  (-> ((A : (Type 0)) (B : (Type 0)) (i : dim) (holds (or (= i 0) (= i 1))))
+    (Type 0))
+  (lambda (A B (i : dim) (holds (or (= i 0) (= i 1))))
+    (-> ((X : (system ((= i 0) (Type 0)) ((= i 1) (Type 0))))) X)))

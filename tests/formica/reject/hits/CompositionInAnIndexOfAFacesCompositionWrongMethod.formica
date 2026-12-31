@@ -1,0 +1,20 @@
+;; expect: reject BoundaryMismatch wrong
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The twin of accept/hits/CompositionInAnIndexOfAFacesComposition: at the constant motive `Two` the face asks that `m`'s
+;; method be `a` at `i = 0`, the composite of `p`'s method with itself, and `b` is given.
+(data (Two) () () (Type 0) (a) (b))
+
+(data (D) () ((x : Two)) (Type 0)
+  (p (target a))
+  (m
+    (k : dim)
+    (i : dim)
+    (target a)
+    ((= i 0)
+     (hcom 0 1 (D (hcom 0 1 Two (((= k 1) (_) a)) a)) (((= k 0) (_) p)) p))))
+
+(define (wrong)
+  (-> ((x : Two) (_ : (D x))) Two)
+  (lambda (x t) ((eliminator D 0) (lambda (_ _) Two) a (cube (k i) b) x t)))

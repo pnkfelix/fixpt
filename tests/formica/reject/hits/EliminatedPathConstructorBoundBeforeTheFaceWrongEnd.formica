@@ -1,0 +1,19 @@
+;; expect: reject BoundaryMismatch byLet
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The false twin of accept/hits/EliminatedPathConstructorBoundBeforeTheFace.
+;; The value restricted to i = 0 is `a`, not `c`.
+(data (I2) () () (Type 0) (l) (r) (seg (i : dim) ((= i 0) l) ((= i 1) r)))
+
+(define (byLet κ)
+  (->
+    ((P : (-> ((_ : I2)) (Type κ)))
+     (a : (P l))
+     (b : (P r))
+     (s : (ext (i) (P (seg i)) ((= i 0) a) ((= i 1) b)))
+     (c : (P l))
+     (i : dim))
+    (sub (P (seg i)) ((= i 0) c)))
+  (lambda (P a b s c (i : dim))
+    (let ((y : (P (seg i)) ((eliminator I2 κ) P a b s (seg i)))) (in-sub y))))

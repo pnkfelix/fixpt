@@ -1,0 +1,25 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; `Path A a b` and `PathP (i. A) a b` are read as `[i = 0 ↦ a | i = 1 ↦ b]`, the
+;; variable first. A boundary with the two end faces in that ORDER but an endpoint first in one
+;; equation or in both is another term, convertible with it. It is stored as written, and the printer
+;; writes it as it stands, so that the print reads back as the stored term (the test
+;; crates/antt-export/tests/reads_back.rs walks this file). The last definition holds that the two
+;; spellings are one type.
+(define (both)
+  (-> ((A : (Type 0)) (a : A) (b : A)) (Type 0))
+  (lambda (A a b) (ext (i) A ((= 0 i) a) ((= 1 i) b))))
+
+(define (second)
+  (-> ((A : (Type 0)) (a : A) (b : A)) (Type 0))
+  (lambda (A a b) (ext (i) A ((= i 0) a) ((= 1 i) b))))
+
+(define (overALine)
+  (-> ((A : (-> ((_ : dim)) (Type 0))) (a : (A 0)) (b : (A 1))) (Type 0))
+  (lambda (A a b) (ext (i) (A i) ((= 0 i) a) ((= 1 i) b))))
+
+(define (oneType)
+  (-> ((A : (Type 0)) (a : A) (b : A) (_ : (both A a b))) (path A a b))
+  (lambda (A a b p) p))

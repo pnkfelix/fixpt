@@ -1,0 +1,45 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A system of types may stand wherever a type is asked for (docs/kernel/cubical.md, "a system of
+;; types"), and the body of a `let` that stands as a type is asked for as a type: the sort judgment
+;; has its own `let` rule. Until that rule the body was inferred, which a system cannot be.
+(define (domain)
+  (-> ((X : (Type 0)) (_ : (let ((y : (Type 1) (Type 0))) (system (#t X)))))
+    X)
+  (lambda (X x) x))
+
+(define (codomain)
+  (-> ((X : (Type 0)) (_ : X))
+    (let ((y : (Type 1) (Type 0))) (system (#t X))))
+  (lambda (X x) x))
+
+;; the system mentions the bound variable
+(define (uses)
+  (-> ((X : (Type 0)) (_ : (let ((Y : (Type 0) X)) (system (#t Y))))) X)
+  (lambda (X x) x))
+
+(define (nested)
+  (->
+    ((X : (Type 0))
+     (_
+       :
+       (let ((y : (Type 1) (Type 0)))
+         (let ((z : (Type 1) y)) (system (#t X))))))
+    X)
+  (lambda (X x) x))
+
+;; a system of pretypes
+(define (pretypes)
+  (->
+    ((X : (Type 0))
+     (φ : cof)
+     (_ : (let ((y : (Type 1) (Type 0))) (system (#t (-> ((holds φ)) X)))))
+     (holds φ))
+    X)
+  (lambda (X (φ : cof) u) u))
+
+(define (ascription)
+  (-> ((X : (Type 0)) (_ : X)) X)
+  (lambda (X x) (the (let ((y : (Type 1) (Type 0))) (system (#t X))) x)))

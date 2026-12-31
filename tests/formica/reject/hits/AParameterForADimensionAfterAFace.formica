@@ -1,0 +1,16 @@
+;; expect: reject IllSorted D
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A parameter cannot stand for a dimension in a field's type that follows a constructor with a face.
+
+(data (N) () () (Type 0) (z) (s (_ : N)))
+
+(axiom (P) (-> ((_ : N)) (Type 0)))
+
+(axiom (p) (path N z z))
+
+(data (D) ((n : N)) () (Type 0)
+  (c (_ : N))
+  (q (i : dim) ((= i 0) (c (at p i))))
+  (d (_ : (P (at p n)))))

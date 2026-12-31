@@ -1,0 +1,25 @@
+;; expect: accept
+;; stage: K1
+;; nf: shapes
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Read-back writes an equation between an endpoint and a variable with the variable first, and
+;; leaves every other equation as it stands. It goes by what it WRITES, which
+;; is each side's representative under the branch it reads beneath, not by the formula it was handed.
+;; So `i = j` beneath `i = 0` is `j = 0`, whether the formula was made outside the branch (`X`) or
+;; beneath it: two convertible values in one context read back as one tree. And `0 = k` beneath
+;; `k = 1` has an endpoint on both sides and stays `0 = 1`.
+(define (shapes)
+  (->
+    ((G : (-> ((_ : cof)) (Type 0)))
+     (i : dim)
+     (j : dim)
+     (k : dim)
+     (holds (= i 0))
+     (holds (= k 1)))
+    (productof (0 (Type 0)) (1 (productof (0 (Type 0)) (1 (Type 0))))))
+  (lambda (G (i : dim) (j : dim) (k : dim))
+    (let ((X : (Type 0) (G (= i j))))
+      (let ((Y : (Type 0) (G (= 0 k))))
+        (lambda ((holds (= i 0)) (holds (= k 1)))
+          (product (0 X) (1 (product (0 (G (= i j))) (1 Y)))))))))

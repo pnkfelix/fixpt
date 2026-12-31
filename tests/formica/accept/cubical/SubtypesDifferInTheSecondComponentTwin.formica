@@ -1,0 +1,18 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The second components, `y` and `p @ i`, are equal where i = 1, which is all that is asked (docs/kernel/theory.md,
+;; J8 (d) and L2; P4 for the path's end).
+;; Twin of reject/cubical/SubtypesDifferInTheSecondComponent.core.antt.
+
+(define (good)
+  (->
+    ((A : (Type 0))
+     (x : A)
+     (y : A)
+     (p : (path A x y))
+     (i : dim)
+     (_ : (sub A ((or (= i 0) (= i 1)) (system ((= i 0) x) ((= i 1) y))))))
+    (sub A ((or (= i 0) (= i 1)) (system ((= i 0) x) ((= i 1) (at p i))))))
+  (lambda (A x y p (i : dim) s) s))

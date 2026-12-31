@@ -1,0 +1,230 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The DEPENDENT READING of a face (docs/kernel/eliminators.md: the method's faces are "the
+;; dependent boundary interpretation of the constructor's boundary … λ and application
+;; homomorphically"; docs/kernel/hits.md "This stage": the endpoints ⟦m₀⟧ᴰ, ⟦m₁⟧ᴰ of the method's
+;; PathP) must carry the constructor's dimension and fields correctly through every binder form an
+;; external argument can contain. Each path constructor below has faces `pt e` whose external
+;; argument `e` puts the dimension `i` and a field under: a λ, a `let`, a path application, an
+;; hcom TUBE binder (the dimension also inside the tube's cofibration), a record literal and
+;; projection. `ind` states every method's endpoints by hand as the face with i := 0 / 1 pushed
+;; under those binders — `mpt (λ n. g (suc n) @ 1)`; `mpt (λ n. q @ 1)`, i.e. `mpt (λ n. b)`,
+;; where with `q : Path A a b` a derivation that mis-scoped the tube binder or dropped the
+;; substitution would read `a` and be caught; … — so it checks only if the kernel derived exactly
+;; those types; ι at a variable dimension is pinned by refl for the λ face and the hcom face. Neither
+;; reaches the readings CACHED on the neutral `elim … (c … i)`; that they agree with the face's
+;; elimination, observed by building that value at a variable `i` and restricting under `[i = ε]`
+;; afterward (the value route), is the sibling fixtures/accept/hits/CachedEndpointAgreesWithFace.core.antt,
+;; on this same declaration.
+;; The fields `g` take their values in the extension type with no faces, Ext (j. A) [], and are
+;; applied to the dimension with `@`.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (L) ((A : (Type 0))) () (Type 0)
+  (pt (_ : (-> ((_ : ℕ)) A)))
+  (sLam
+    (g : (-> ((_ : ℕ)) (ext (j) A)))
+    (i : dim)
+    ((= i 0) (pt (lambda (n) (at (g n) i))))
+    ((= i 1) (pt (lambda (n) (at (g (suc n)) i)))))
+  (sLet
+    (g : (-> ((_ : ℕ)) (ext (j) A)))
+    (i : dim)
+    ((= i 0) (pt (lambda (n) (let ((m : ℕ (suc n))) (at (g m) i)))))
+    ((= i 1) (pt (lambda (n) (at (g n) i)))))
+  (sPth
+    (a : (-> ((_ : ℕ)) A))
+    (p : (-> ((n : ℕ)) (path A (a n) (a (suc n)))))
+    (i : dim)
+    ((= i 0) (pt (lambda (n) (at (p n) i))))
+    ((= i 1) (pt (lambda (n) (at (p n) i)))))
+  (sHcm
+    (a : A)
+    (b : A)
+    (q : (path A a b))
+    (i : dim)
+    ((= i 0)
+     (pt
+       (lambda (n)
+         (hcom 0 1 A (((= i 0) (j) (at q j)) ((= i 1) (j) (system))) a))))
+    ((= i 1) (pt (lambda (n) a))))
+  (sRec
+    (g : (ext (j) A))
+    (i : dim)
+    ((= i 0)
+     (pt
+       (lambda (n)
+         (extract
+           (the (productof (u A) (v ℕ)) (product (u (at g i)) (v n)))
+           u))))
+    ((= i 1) (pt (lambda (n) (at g i))))))
+
+(define (ind)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (L A))) (Type 0)))
+     (mpt : (-> ((f : (-> ((_ : ℕ)) A))) (P (pt f))))
+     (mLam
+       :
+       (-> ((g : (-> ((_ : ℕ)) (ext (j) A))))
+         (path-over
+           (i)
+           (P (sLam A g i))
+           (mpt (lambda (n) (at (g n) 0)))
+           (mpt (lambda (n) (at (g (suc n)) 1))))))
+     (mLet
+       :
+       (-> ((g : (-> ((_ : ℕ)) (ext (j) A))))
+         (path-over
+           (i)
+           (P (sLet A g i))
+           (mpt (lambda (n) (at (g (suc n)) 0)))
+           (mpt (lambda (n) (at (g n) 1))))))
+     (mPth
+       :
+       (->
+         ((a : (-> ((_ : ℕ)) A))
+          (p : (-> ((n : ℕ)) (path A (a n) (a (suc n))))))
+         (path-over
+           (i)
+           (P (sPth A a p i))
+           (mpt (lambda (n) (a n)))
+           (mpt (lambda (n) (a (suc n)))))))
+     (mHcm
+       :
+       (-> ((a : A) (b : A) (q : (path A a b)))
+         (path-over
+           (i)
+           (P (sHcm A a b q i))
+           (mpt (lambda (n) (at q 1)))
+           (mpt (lambda (n) a)))))
+     (mRec
+       :
+       (-> ((g : (ext (j) A)))
+         (path-over
+           (i)
+           (P (sRec A g i))
+           (mpt (lambda (n) (at g 0)))
+           (mpt (lambda (n) (at g 1))))))
+     (x : (L A)))
+    (P x))
+  (lambda (A P mpt mLam mLet mPth mHcm mRec x)
+    ((eliminator L 0) A P mpt mLam mLet mPth mHcm mRec x)))
+
+;; ι at a variable dimension, by refl, for two of them (the λ face and the hcom-tube face)
+(define (ind-sLam)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (L A))) (Type 0)))
+     (mpt : (-> ((f : (-> ((_ : ℕ)) A))) (P (pt f))))
+     (mLam
+       :
+       (-> ((g : (-> ((_ : ℕ)) (ext (j) A))))
+         (path-over
+           (i)
+           (P (sLam A g i))
+           (mpt (lambda (n) (at (g n) 0)))
+           (mpt (lambda (n) (at (g (suc n)) 1))))))
+     (mLet
+       :
+       (-> ((g : (-> ((_ : ℕ)) (ext (j) A))))
+         (path-over
+           (i)
+           (P (sLet A g i))
+           (mpt (lambda (n) (at (g (suc n)) 0)))
+           (mpt (lambda (n) (at (g n) 1))))))
+     (mPth
+       :
+       (->
+         ((a : (-> ((_ : ℕ)) A))
+          (p : (-> ((n : ℕ)) (path A (a n) (a (suc n))))))
+         (path-over
+           (i)
+           (P (sPth A a p i))
+           (mpt (lambda (n) (a n)))
+           (mpt (lambda (n) (a (suc n)))))))
+     (mHcm
+       :
+       (-> ((a : A) (b : A) (q : (path A a b)))
+         (path-over
+           (i)
+           (P (sHcm A a b q i))
+           (mpt (lambda (n) (at q 1)))
+           (mpt (lambda (n) a)))))
+     (mRec
+       :
+       (-> ((g : (ext (j) A)))
+         (path-over
+           (i)
+           (P (sRec A g i))
+           (mpt (lambda (n) (at g 0)))
+           (mpt (lambda (n) (at g 1))))))
+     (g : (-> ((_ : ℕ)) (ext (j) A)))
+     (i : dim))
+    (path
+      (P (sLam A g i))
+      (ind A P mpt mLam mLet mPth mHcm mRec (sLam A g i))
+      (at (mLam g) i)))
+  (lambda (A P mpt mLam mLet mPth mHcm mRec g (i : dim))
+    (cube (_) (ind A P mpt mLam mLet mPth mHcm mRec (sLam A g i)))))
+
+(define (ind-sHcm)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (L A))) (Type 0)))
+     (mpt : (-> ((f : (-> ((_ : ℕ)) A))) (P (pt f))))
+     (mLam
+       :
+       (-> ((g : (-> ((_ : ℕ)) (ext (j) A))))
+         (path-over
+           (i)
+           (P (sLam A g i))
+           (mpt (lambda (n) (at (g n) 0)))
+           (mpt (lambda (n) (at (g (suc n)) 1))))))
+     (mLet
+       :
+       (-> ((g : (-> ((_ : ℕ)) (ext (j) A))))
+         (path-over
+           (i)
+           (P (sLet A g i))
+           (mpt (lambda (n) (at (g (suc n)) 0)))
+           (mpt (lambda (n) (at (g n) 1))))))
+     (mPth
+       :
+       (->
+         ((a : (-> ((_ : ℕ)) A))
+          (p : (-> ((n : ℕ)) (path A (a n) (a (suc n))))))
+         (path-over
+           (i)
+           (P (sPth A a p i))
+           (mpt (lambda (n) (a n)))
+           (mpt (lambda (n) (a (suc n)))))))
+     (mHcm
+       :
+       (-> ((a : A) (b : A) (q : (path A a b)))
+         (path-over
+           (i)
+           (P (sHcm A a b q i))
+           (mpt (lambda (n) (at q 1)))
+           (mpt (lambda (n) a)))))
+     (mRec
+       :
+       (-> ((g : (ext (j) A)))
+         (path-over
+           (i)
+           (P (sRec A g i))
+           (mpt (lambda (n) (at g 0)))
+           (mpt (lambda (n) (at g 1))))))
+     (a : A)
+     (b : A)
+     (q : (path A a b))
+     (i : dim))
+    (path
+      (P (sHcm A a b q i))
+      (ind A P mpt mLam mLet mPth mHcm mRec (sHcm A a b q i))
+      (at (mHcm a b q) i)))
+  (lambda (A P mpt mLam mLet mPth mHcm mRec a b q (i : dim))
+    (cube (_) (at (mHcm a b q) i))))

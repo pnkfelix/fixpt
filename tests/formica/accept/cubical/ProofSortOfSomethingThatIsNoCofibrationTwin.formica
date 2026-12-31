@@ -1,0 +1,9 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The proof sort of a cofibration variable.
+
+(define (ok)
+  (-> ((A : (Type 0)) (x : A) (φ : cof) (_ : (-> ((holds φ)) A))) A)
+  (lambda (A x (φ : cof) f) x))

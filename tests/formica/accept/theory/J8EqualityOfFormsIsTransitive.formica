@@ -1,0 +1,32 @@
+;; expect: accept
+;; stage: K1
+;; theory: J8.a3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J8 (a): equality of forms is transitive. An instance, with the middle form
+;; written: three forms of partial elements on cofibrations that are equal by C3. Each identity is
+;; accepted only if its two forms are equal: the first with the second, the second with the third,
+;; and the first with the third.
+
+(define (row)
+  (->
+    ((φ : cof)
+     (ψ : cof)
+     (A : (Type 0))
+     (B : (Type 0))
+     (_
+       :
+       (->
+         ((_ : (-> ((_ : (-> ((holds (and φ ψ))) A)) (holds (and ψ φ))) A))
+          (_
+            :
+            (-> ((_ : (-> ((holds (and ψ φ))) A)) (holds (and (and φ ψ) ψ)))
+              A))
+          (_
+            :
+            (-> ((_ : (-> ((holds (and φ ψ))) A)) (holds (and (and φ ψ) ψ)))
+              A)))
+         B)))
+    B)
+  (lambda ((φ : cof) (ψ : cof) A B k)
+    (k (lambda (u) u) (lambda (u) u) (lambda (u) u))))

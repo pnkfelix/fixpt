@@ -1,0 +1,18 @@
+;; expect: accept
+;; stage: K3
+;; theory: P6.f, P6.1, P6.2
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row P6: V(r, A, B, e) : {tp_ℓ ∣ r = 0 ↪ A, r = 1 ↪ B}, with A and e
+;; partial on r = 0 and r generic.
+
+(define (row α)
+  (->
+    ((r : dim)
+     (A : (-> ((holds (= r 0))) (Type α)))
+     (B : (Type α))
+     (e : (-> ((holds (= r 0))) ((inst equiv α) (A holds) B))))
+    (sub
+      (Type α)
+      ((or (= r 0) (= r 1)) (system ((= r 0) (A holds)) ((= r 1) B)))))
+  (lambda ((r : dim) A B e) (in-sub (V r (A holds) B (e holds)))))

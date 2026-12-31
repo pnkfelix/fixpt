@@ -1,0 +1,41 @@
+;; expect: accept
+;; stage: K2b
+;; theory: B6ᴰ, N7
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, 19.2, clause B6: a formal coercion in a face is read as coe in the
+;; motive along the coercion's own filler. The method's type is written by hand from the clause,
+;; from a generic start.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (F) () ((_ : ℕ)) (Type 0)
+  (c (n : ℕ) (target n))
+  (p
+    (h : (ext (j) ℕ))
+    (i : dim)
+    (k : dim)
+    (target (at h 1))
+    ((= i 0) (fcoe k 1 (z) (F (at h z)) (c (at h k))))))
+
+(define (row)
+  (->
+    ((P : (-> ((n : ℕ) (_ : (F n))) (Type 0)))
+     (mc : (-> ((n : ℕ)) (P n (c n))))
+     (mp
+       :
+       (-> ((h : (ext (j) ℕ)))
+         (ext
+           (i k)
+           (P (at h 1) (p h i k))
+           ((= i 0)
+            (coe
+              k
+              1
+              (w)
+              (P (at h w) (fcoe k w (z) (F (at h z)) (c (at h k))))
+              (mc (at h k)))))))
+     (n : ℕ)
+     (x : (F n)))
+    (P n x))
+  (lambda (P mc mp n x) ((eliminator F 0) P mc mp n x)))

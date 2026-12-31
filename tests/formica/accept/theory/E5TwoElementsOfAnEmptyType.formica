@@ -1,0 +1,14 @@
+;; expect: accept
+;; stage: K2a
+;; theory: E5
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row E5: a declaration with no constructor and no index has any two
+;; elements equal. A parameter and a level do not count.
+
+(data (Void α) ((A : (Type α))) () (Type α))
+
+(define (row α)
+  (-> ((A : (Type α)) (x : ((inst Void α) A)) (y : ((inst Void α) A)))
+    (path ((inst Void α) A) x y))
+  (lambda (A x y) (cube (_) x)))

@@ -1,0 +1,43 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The eliminator as a first-class constant (docs/kernel/interface.md: one eliminator per sort, a
+;; published constant of Π type): partially applied it is a function value, so η against its
+;; λ-expansion must hold (core.md: η for Π is definitional), and two partial applications with
+;; convertible but not identical methods must be convertible argument-wise.
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (EqF)
+  (-> ((_ : (-> ((_ : ℕ)) ℕ)) (_ : (-> ((_ : ℕ)) ℕ))) (Type 1))
+  (lambda (f g)
+    (-> ((Q : (-> ((_ : (-> ((_ : ℕ)) ℕ))) (Type 0))) (_ : (Q f))) (Q g))))
+
+(define (pe)
+  (-> ((_ : ℕ)) ℕ)
+  ((eliminator ℕ 0) (lambda (_) ℕ) zero (lambda (k ih) k)))
+
+(define (eta)
+  (EqF
+    pe
+    (lambda (n) ((eliminator ℕ 0) (lambda (_) ℕ) zero (lambda (k ih) k) n)))
+  (lambda (Q q) q))
+
+(define (argwise)
+  (EqF
+    ((eliminator ℕ 0)
+     (lambda (_) ℕ)
+     ((the (-> ((_ : ℕ)) ℕ) (lambda (x) x)) zero)
+     (lambda (k ih) k))
+    pe)
+  (lambda (Q q) q))
+
+;; even less applied: no methods yet
+(define (pm)
+  (-> ((_ : ℕ) (_ : (-> ((_ : ℕ) (_ : ℕ)) ℕ)) (_ : ℕ)) ℕ)
+  ((eliminator ℕ 0) (lambda (_) ℕ)))
+
+(define (eta2)
+  (-> ((z : ℕ))
+    (EqF (pm z (lambda (k ih) ih)) (lambda (n) (pm z (lambda (k ih) ih) n))))
+  (lambda (z Q q) q))

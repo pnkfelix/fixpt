@@ -1,0 +1,58 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Two numerals of 2¹⁸, computed by two definitions with one body, are equal: a long comparison, of
+;; 2¹⁸ constructors on each side.
+;; Twin of reject/evaluation/ALongComparisonDiffersAtItsEnd.core.antt.
+;; nf-recheck: skip a — written out it is 262,144 deep, deeper than the reader goes (ResourceLimit)
+;; nf-recheck: skip b — as a
+;; nf-recheck: skip same — as a
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (double)
+  (-> ((_ : ℕ)) ℕ)
+  (lambda (n)
+    ((eliminator ℕ 0) (lambda (_) ℕ) zero (lambda (k ih) (suc (suc ih))) n)))
+
+(define (twice)
+  (-> ((_ : ℕ)) ℕ)
+  (lambda (n)
+    ((eliminator ℕ 0) (lambda (_) ℕ) zero (lambda (k ih) (suc (suc ih))) n)))
+
+(define (a)
+  ℕ
+  (double
+    (double
+      (double
+        (double
+          (double
+            (double
+              (double
+                (double
+                  (double
+                    (double
+                      (double
+                        (double
+                          (double
+                            (double
+                              (double (double (double (double (suc zero))))))))))))))))))))
+
+(define (b)
+  ℕ
+  (twice
+    (twice
+      (twice
+        (twice
+          (twice
+            (twice
+              (twice
+                (twice
+                  (twice
+                    (twice
+                      (twice
+                        (twice
+                          (twice
+                            (twice (twice (twice (twice (twice (suc zero))))))))))))))))))))
+
+(define (same) (path ℕ a b) (cube (_) a))

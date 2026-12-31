@@ -1,0 +1,19 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Four sides of a square that agree at its four corners: r @ x is b at x = 0, as p @ y is at y = 1, and a at x = 1
+;; (docs/kernel/theory.md, P4).
+;; Twin of reject/cubical/ExtensionTypeThirdAndFourthFacesDisagree.core.antt.
+
+(define (good)
+  (-> ((A : (Type 0)) (a : A) (b : A) (p : (path A a b)) (r : (path A b a)))
+    (Type 0))
+  (lambda (A a b p r)
+    (ext
+      (x y)
+      A
+      ((= x 1) a)
+      ((= y 0) a)
+      ((= x 0) (at p y))
+      ((= y 1) (at r x)))))

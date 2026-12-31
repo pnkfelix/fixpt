@@ -1,0 +1,14 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; overF {5} φ is Type 5 (docs/kernel/theory.md, row Δ1): the level argument goes under the λ over 𝔽, also in a
+;; definition that has a level parameter of its own.
+
+(define (overF u)
+  (-> ((φ : cof)) (Type (+ u 1)))
+  (lambda ((φ : cof)) (Type u)))
+
+(define (good w)
+  (-> ((_ : (Type w)) (φ : cof) (_ : (Type 5))) ((inst overF 5) φ))
+  (lambda (_ (φ : cof) X) X))

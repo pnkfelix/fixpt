@@ -1,0 +1,30 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; In `{7 : A; zz : B}` the label 7 binds in the later fields like any label, and B means it by its name in quotes, "7"
+;; (the grammar in crates/antt-text/src/lib.rs: "a later field means a numbered one by its name in quotes"). So zz's
+;; type is the field, not the definition of that name. Twin: reject/core/ANumberedLabelHidesADefinitionOfItsName.
+
+(define (|7|) (Type 1) (Type 0))
+
+(define (R) (Type 2) (productof (7 |7| (Type 1)) (zz |7|)))
+
+(define (r)
+  R
+  (product (7 (-> ((_ : (Type 0))) (Type 0))) (zz (lambda (x) x))))
+
+;; With braces or with ×, it is one type: equality goes by the labels, not by what the later fields call them.
+(define (same)
+  (path
+    (Type 1)
+    (productof (0 (Type 0)) (1 (Type 0)))
+    (productof (0 (Type 0)) (1 (Type 0))))
+  (cube (_) (productof (0 (Type 0)) (1 (Type 0)))))
+
+(define (dependent)
+  (path
+    (Type 2)
+    (productof (0 a (Type 1)) (1 a))
+    (productof (0 |0| (Type 1)) (1 |0|)))
+  (cube (_) (productof (0 a (Type 1)) (1 a))))

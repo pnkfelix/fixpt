@@ -1,0 +1,17 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The frames that the evaluator builds (docs/soundness-ledger.md, I6): a path against its own η-expansion under a neutral function. Conversion applies both at a fresh dimension with the TYPE's boundary, and meets the p @ i of the text, whose boundary the evaluator took from the type of p.
+;; (It has no false twin: no text writes other ends after the dimension.)
+
+(define (row)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (a : A)
+     (b : A)
+     (p : (path A a b))
+     (k : (-> ((_ : (path A a b))) B)))
+    (path B (k p) (k (cube (i) (at p i)))))
+  (lambda (A B a b p k) (cube (_) (k p))))

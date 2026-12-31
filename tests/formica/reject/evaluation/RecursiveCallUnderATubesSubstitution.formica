@@ -1,0 +1,44 @@
+;; expect: reject TypeMismatch claim
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; No note is taken of a hypothesis under a substitution. Under j = 0 the composite is its tube at k := 1
+;; (docs/kernel/theory.md, row H5), so the hypothesis that g k holds reads f 1. The claim reads f m, at a dimension m that is bound later.
+;; Twin: accept/evaluation/RecursiveCallUnderATubesSubstitutionTwin.core.antt.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (L) () () (Type 0) (nil) (cons (_ : ℕ) (_ : L)))
+
+(define (claim)
+  (->
+    ((C : (Type 0))
+     (f : (-> ((_ : dim)) ℕ))
+     (h : (-> ((_ : (-> ((_ : L)) L))) C))
+     (Q : (-> ((_ : C)) (Type 0)))
+     (j : dim))
+    (let
+      ((g
+         :
+         (-> ((_ : dim) (_ : L)) L)
+         (lambda ((d : dim))
+           ((eliminator ℕ 0)
+            (lambda (_) (-> ((_ : L)) L))
+            (lambda (xs) xs)
+            (lambda (n ih xs)
+              ((eliminator L 0)
+               (lambda (_) L)
+               ((eliminator ℕ 0)
+                (lambda (_) L)
+                (cons (f d) nil)
+                (lambda (_ _) nil)
+                n)
+               (lambda (x r _) (ih r))
+               xs))
+            (suc (suc zero))))))
+      (->
+        ((_ : (Q (hcom 0 1 C (((= j 0) (k) (h (g k)))) (h (g 0)))))
+         (m : dim)
+         (holds (= j 0)))
+        (Q (h (g m))))))
+  (lambda (C f h Q (j : dim) y (m : dim) (holds (= j 0))) y))

@@ -1,0 +1,16 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; As PathEndpointHoldsALet, for λ [φ]: it binds a proof variable that no text mentions, so only a variable bound BETWEEN the endpoint's root and
+;; the λ [φ] tells whether the cutoff was raised there. With it not raised y is renumbered and this file is refused.
+;; None of the 305 core fixtures with a path in them saw that fault.
+(define (t)
+  (-> ((A : (Type 0)) (a : A) (j : dim))
+    (path
+      A
+      ((the (-> ((_ : A) (holds (= j j))) A) (lambda (y (holds (= j j))) y))
+       a
+       holds)
+      a))
+  (lambda (A a (j : dim)) (cube (_) a)))

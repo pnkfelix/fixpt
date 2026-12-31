@@ -1,0 +1,116 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; hcom at a V type is a checked prelude term spliced by the evaluator (docs/kernel/universe.md
+;; "How the rules are implemented": hcom:V). Its admission verifies its type — including that it
+;; IS a composition structure — but not that, restricted to a face of the TYPE line (x = 0, x = 1),
+;; it is the hcom of the reduced type A, resp. B;
+;; that coherence is what the rule "Composition at V" (universe.md) has by its i = 0 / i = 1
+;; tubes, and what makes reducing the type before or after dispatch agree. A reflexivity path over
+;; ⟨x⟩ hcom … (V x …) … cannot test it: its endpoints are checked by evaluating the TERM at x = ε,
+;; where the type has already reduced and hcom:V is never entered (that reduction is what
+;; accept/universe/VRulesEndpointsAndDiagonals.core.antt pins); nor can an assertion stated under a
+;; hypothesis [p = 0] → …, which the checker assumes before anything is evaluated. So here the
+;; composite at V x Bool Bool id is put in the tube of an outer hcom on a fresh dimension p, bound
+;; in x, and the whole is bound by a let, whose variable is the argument of an in_s checked against a Sub
+;; type whose face is p = 0 (as the in_s's own argument its TERM would be evaluated with the face assumed):
+;; the let's value is made at the GENERIC branch — the tube becomes a lazy value under a binder,
+;; forced at a generic x, so hcom:V is entered and builds its vin — and only then restricted to
+;; p = 0, where the outer hcom is its tube at x := 1 (resp. x := 0 for the 1 ⇝ 0 variants): the
+;; already-built VALUE instantiated by the evaluator's delayed substitution (docs/kernel/
+;; and compared with the Sub type's partial element — the hcom at Bool of the
+;; restricted data, written out independently (structurally for open data a, q: agree1, agree0; the
+;; constructor true for closed data: canon1, canon0). The partial elements never have the head of
+;; the let-bound composite, which conversion could accept without evaluating anything. (`antt check
+;; --timings` lists hcom:V among the bodies each assertion unfolds; stated with [p = 0] → Path …
+;; instead, it would not.)
+
+(data (Bool) () () (Type 0) (true) (false))
+
+;; the identity equivalence on Bool under an ABSTRACT contractibility proof c: forward transport
+;; along its univalence line computes (uaβ never inspects c), and vproj observes V values at Bool
+(define (IdIsEquiv)
+  (Type 0)
+  (-> ((b : Bool))
+    ((inst is-contr 0) ((inst fiber 0) Bool Bool (lambda (x) x) b))))
+
+(define (idEq)
+  (-> ((_ : IdIsEquiv)) ((inst equiv 0) Bool Bool))
+  (lambda (c) (product (0 (lambda (x) x)) (1 c))))
+
+(define (VB)
+  (-> ((_ : IdIsEquiv) (_ : dim)) (Type 0))
+  (lambda (c (x : dim)) (V x Bool Bool (idEq c))))
+
+;; the observable: vproj of the composite at V x, a Bool for every x
+(define (obs)
+  (-> ((c : IdIsEquiv) (a : Bool) (q : (path Bool a a)) (j : dim) (x : dim))
+    Bool)
+  (lambda (c a q (j : dim) (x : dim))
+    (vproj
+      x
+      Bool
+      Bool
+      (idEq c)
+      (hcom
+        0
+        1
+        (VB c x)
+        (((= j 1) (z) (vin x Bool Bool (idEq c) (at q z) (at q z))))
+        (vin x Bool Bool (idEq c) a a)))))
+
+;; x := 1 by value substitution: under p = 0 the outer hcom is its tube at 1
+(define (agree1)
+  (-> ((c : IdIsEquiv) (a : Bool) (q : (path Bool a a)) (j : dim) (p : dim))
+    (sub Bool ((= p 0) (hcom 0 1 Bool (((= j 1) (z) (at q z))) a))))
+  (lambda (c a q (j : dim) (p : dim))
+    (let
+      ((v
+         :
+         Bool
+         (hcom 0 1 Bool (((= p 0) (x) (obs c a q j x))) (obs c a q j 0))))
+      (in-sub v))))
+
+;; x := 0 by value substitution (the outer hcom runs 1 ⇝ 0, so under p = 0 it is its tube at 0)
+(define (agree0)
+  (-> ((c : IdIsEquiv) (a : Bool) (q : (path Bool a a)) (j : dim) (p : dim))
+    (sub Bool ((= p 0) (hcom 0 1 Bool (((= j 1) (z) (at q z))) a))))
+  (lambda (c a q (j : dim) (p : dim))
+    (let
+      ((v
+         :
+         Bool
+         (hcom 1 0 Bool (((= p 0) (x) (obs c a q j x))) (obs c a q j 1))))
+      (in-sub v))))
+
+;; closed data, a = true and q = refl: every reduct is the constructor true
+(define (canon1)
+  (-> ((c : IdIsEquiv) (j : dim) (p : dim)) (sub Bool ((= p 0) true)))
+  (lambda (c (j : dim) (p : dim))
+    (let
+      ((v
+         :
+         Bool
+         (hcom
+           0
+           1
+           Bool
+           (((= p 0) (x) (obs c true (cube (_) true) j x)))
+           (obs c true (cube (_) true) j 0))))
+      (in-sub v))))
+
+(define (canon0)
+  (-> ((c : IdIsEquiv) (j : dim) (p : dim)) (sub Bool ((= p 0) true)))
+  (lambda (c (j : dim) (p : dim))
+    (let
+      ((v
+         :
+         Bool
+         (hcom
+           1
+           0
+           Bool
+           (((= p 0) (x) (obs c true (cube (_) true) j x)))
+           (obs c true (cube (_) true) j 1))))
+      (in-sub v))))

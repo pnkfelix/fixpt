@@ -1,0 +1,23 @@
+;; expect: reject TypeMismatch thm
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A call is one node with the same call under the same branch. An argument is a dimension. The call made under i = 0 has come to `a`; off the face it has not.
+;; twin: accept/evaluation/OneCallUnderItsFaceAgain.core.antt; its `ofADimension`; broken: the last use is off the face.
+(data (T) () () (Type 0) (a) (b))
+
+(define (point)
+  (-> ((_ : (path T a b)) (_ : dim)) T)
+  (lambda (q (r : dim)) (at q r)))
+
+(define (thm)
+  (-> ((p : (path T a b)) (i : dim) (Q : (-> ((_ : T)) (Type 0))) (_ : (Q a)))
+    T)
+  (lambda (p (i : dim) Q q)
+    (let ((f : (-> ((_ : (path T a b)) (_ : dim)) T) point))
+      (let
+        ((on
+           :
+           (-> ((holds (= i 0))) (Q (f p i)))
+           (lambda ((holds (= i 0))) q)))
+        (let ((off : (Q (f p i)) q)) a)))))

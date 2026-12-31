@@ -1,0 +1,30 @@
+;; expect: accept
+;; stage: K2b
+;; theory: G8, S6
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row G8 with a face on a diagonal i = i' (S6).
+
+(data (T) ((A : (Type 0))) () (Type 0)
+  (inc (_ : A))
+  (d (a : A) (i : dim) (j : dim) ((= i j) (inc a))))
+
+(define (row)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (r : dim)
+     (s : dim)
+     (i : dim)
+     (j : dim)
+     (a : (A r)))
+    (path
+      (T (A s))
+      (coe r s (z) (T (A z)) (d (A r) a i j))
+      (hcom
+        s
+        r
+        (T (A s))
+        (((= i j) (y) (coe y s (z) (T (A z)) (inc (coe r y (z) (A z) a)))))
+        (d (A s) (coe r s (z) (A z) a) i j))))
+  (lambda (A (r : dim) (s : dim) (i : dim) (j : dim) a)
+    (cube (_) (coe r s (z) (T (A z)) (d (A r) a i j)))))

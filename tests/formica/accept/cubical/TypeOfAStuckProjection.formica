@@ -1,0 +1,36 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/extension-types.md §12, "The type of a stuck term", the row `n.f`: the type of `f` in the telescope of `ty(n)`, each
+;; earlier field `g` standing for `n.g`.
+
+(define (second)
+  (-> ((A : (Type 0)) (r : (productof (0 x A) (1 (path A x x)))))
+    (path A (at (extract r 1) 0) (extract r 0)))
+  (lambda (A r) (cube (_) (extract r 0))))
+
+(define (third)
+  (-> ((A : (Type 0)) (r : (productof (x A) (y A) (p (path A x y)))))
+    (path A (at (extract r p) 1) (extract r y)))
+  (lambda (A r) (cube (_) (extract r y))))
+
+(define (nested)
+  (->
+    ((A : (Type 0))
+     (r
+       :
+       (productof
+         (q (productof (x A) (y A)))
+         (p (path A (extract q x) (extract q y))))))
+    (path A (at (extract r p) 0) (extract (extract r q) x)))
+  (lambda (A r) (cube (_) (extract (extract r q) x))))
+
+;; the record is itself a field's value at a stuck application
+(define (under-an-application)
+  (->
+    ((A : (Type 0))
+     (f : (-> ((_ : A)) (productof (0 x A) (1 (path A x x)))))
+     (a : A))
+    (path A (at (extract (f a) 1) 1) (extract (f a) 0)))
+  (lambda (A f a) (cube (_) (extract (f a) 0))))

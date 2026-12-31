@@ -1,0 +1,34 @@
+;; expect: accept
+;; stage: K1
+;; theory: HE.1a, H3.1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, "The Kan equations", Ext, first line, at generic ends:
+;; coe^{r⇝s}_{z.Ext(A; φ ↦ u)} e = elam(ī ↦ in_s(com^{r⇝s}_{z.A ī} ⟨φ ↦ z.u⟩ (e @ ī))).
+;; com is no raw term. It is written out as row H3 defines it: hcom at A(s) of the tubes and the
+;; cap, each under a coe to s.
+
+(define (row)
+  (->
+    ((A : (-> ((_ : dim) (_ : dim)) (Type 0)))
+     (u : (-> ((z : dim)) (A z 0)))
+     (v : (-> ((z : dim)) (A z 1)))
+     (r : dim)
+     (s : dim)
+     (e : (ext (i) (A r i) ((= i 0) (u r)) ((= i 1) (v r)))))
+    (path
+      (ext (i) (A s i) ((= i 0) (u s)) ((= i 1) (v s)))
+      (coe r s (z) (ext (i) (A z i) ((= i 0) (u z)) ((= i 1) (v z))) e)
+      (cube
+        (i)
+        (hcom
+          r
+          s
+          (A s i)
+          (((= i 0) (z) (coe z s (w) (A w i) (u z)))
+           ((= i 1) (z) (coe z s (w) (A w i) (v z))))
+          (coe r s (w) (A w i) (at e i))))))
+  (lambda (A u v (r : dim) (s : dim) e)
+    (cube
+      (_)
+      (coe r s (z) (ext (i) (A z i) ((= i 0) (u z)) ((= i 1) (v z))) e))))

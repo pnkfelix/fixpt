@@ -1,0 +1,13 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The twin: the record has that field alone.
+
+(data (Nat) () () (Type 0) (zero) (suc (_ : Nat)))
+
+(define (R) (Type 0) (productof (p (ext (i) Nat (#t zero)))))
+
+(define (ok)
+  (-> ((x : R) (y : R) (P : (-> ((_ : R)) (Type 0))) (_ : (P x))) (P y))
+  (lambda (x y P h) h))

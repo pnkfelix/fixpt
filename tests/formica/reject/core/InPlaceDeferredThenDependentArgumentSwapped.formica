@@ -1,0 +1,25 @@
+;; expect: reject TypeMismatch test
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; As InPlaceDeferredThenDependentArgument with the sides swapped (a function η-expanded as a
+;; record if the order were lost). A type error, never a kernel panic.
+(data (Bool) () () (Type 0) (tt) (ff))
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(record (R) () (Type 0) (fst ℕ) (snd ℕ))
+
+(define (G)
+  (-> ((_ : Bool)) (Type 0))
+  (lambda (b)
+    ((eliminator Bool 1) (lambda (_) (Type 0)) (-> ((_ : ℕ)) ℕ) R b)))
+
+(define (K) (-> ((_ : Bool)) Bool) (lambda (b) b))
+
+(define (test)
+  (->
+    ((h : (-> ((b : Bool) (_ : (G b))) (Type 0)))
+     (_ : (h (K ff) (product (fst zero) (snd zero)))))
+    (h (K tt) (lambda (n) n)))
+  (lambda (h a) a))

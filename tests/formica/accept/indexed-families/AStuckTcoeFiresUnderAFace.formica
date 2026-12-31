@@ -1,0 +1,31 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Under j = 0, q @ j is single (A 0) x: "φₕ[r̄] ⊢ e @ r̄ ≡ uₕ[r̄]" (docs/kernel/extension-types.md §12). So the
+;; coercion of q @ j, stuck at a generic j (docs/kernel/kan-data.md "Coercion"), is there that of the vector, from 0 to 1.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Vec) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (vnil (target zero))
+  (vcons (m : ℕ) (_ : A) (_ : (Vec m)) (target (suc m))))
+
+(define (one) ℕ (suc zero))
+
+(define (single)
+  (-> ((A : (Type 0)) (_ : A)) (Vec A one))
+  (lambda (A x) (vcons zero x vnil)))
+
+(define (ok)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (x : (A 0))
+     (q : (ext (j) (Vec (A 0) one) ((= j 0) (single (A 0) x))))
+     (j : dim))
+    (sub
+      (Vec (A 1) one)
+      ((= j 0) (coe 0 1 (z) (Vec (A z) one) (single (A 0) x)))))
+  (lambda (A x q (j : dim))
+    (let ((v : (Vec (A 1) one) (coe 0 1 (z) (Vec (A z) one) (at q j))))
+      (in-sub v))))

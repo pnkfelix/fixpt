@@ -1,0 +1,10 @@
+;; expect: reject ConstructorArity D
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; In a face an earlier constructor with dimensions is applied to all its dimensions.
+
+(data (D) () () (Type 0)
+  (b)
+  (l (j : dim) ((= j 0) b) ((= j 1) b))
+  (m (i : dim) ((= i 0) l)))

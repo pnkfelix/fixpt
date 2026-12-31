@@ -1,0 +1,15 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; part {5} φ * is Type 5 (docs/kernel/theory.md, row Δ1): the level argument goes under the λ over a proof, also in
+;; a definition that has a level parameter of its own.
+
+(define (part u)
+  (-> ((φ : cof) (holds φ)) (Type (+ u 1)))
+  (lambda ((φ : cof) (holds φ)) (Type u)))
+
+(define (good w)
+  (-> ((_ : (Type w)) (φ : cof) (holds φ) (_ : (Type 5)))
+    ((inst part 5) φ holds))
+  (lambda (_ (φ : cof) (holds φ) X) X))

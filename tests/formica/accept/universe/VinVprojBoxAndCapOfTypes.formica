@@ -1,0 +1,72 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A vin or a box may itself be a type, and so may what a vproj or a cap takes apart: the type at which it stands computes to a universe.
+
+(define (vinAtOne u)
+  (Type (+ u 1))
+  (vin 1 (system) (Type (+ u 1)) (system) (system) (Type u)))
+
+(define (atVinAtOne)
+  (path (Type 6) (inst vinAtOne 5) (Type 5))
+  (cube (_) (Type 5)))
+
+(define (vinAtZero u)
+  (-> ((_ : ((inst equiv (+ u 2)) (Type (+ u 1)) (Type (+ u 1)))))
+    (Type (+ u 1)))
+  (lambda (e)
+    (vin 0 (Type (+ u 1)) (Type (+ u 1)) e (Type u) ((extract e 0) (Type u)))))
+
+(define (atVinAtZero)
+  (-> ((e : ((inst equiv 7) (Type 6) (Type 6))))
+    (path (Type 6) ((inst vinAtZero 5) e) (Type 5)))
+  (lambda (e) (cube (_) (Type 5))))
+
+(define (vprojAtOne u)
+  (Type (+ u 1))
+  (vproj 1 (system) (Type (+ u 1)) (system) (Type u)))
+
+(define (atVprojAtOne)
+  (path (Type 6) (inst vprojAtOne 5) (Type 5))
+  (cube (_) (Type 5)))
+
+(define (vprojAtZero u)
+  (-> ((_ : (-> ((A : (Type (+ u 2)))) ((inst equiv (+ u 2)) A A))))
+    (Type (+ u 1)))
+  (lambda (e)
+    (vproj 0 (Type (+ u 1)) (Type (+ u 1)) (e (Type (+ u 1))) (Type u))))
+
+(define (atVprojAtZero)
+  (-> ((e : (-> ((A : (Type 7))) ((inst equiv 7) A A))))
+    (path
+      (Type 6)
+      ((inst vprojAtZero 5) e)
+      ((extract (e (Type 6)) 0) (Type 5))))
+  (lambda (e) (cube (_) ((extract (e (Type 6)) 0) (Type 5)))))
+
+(define (boxOnTheDiagonal u)
+  (-> ((j : dim)) (Type (+ u 1)))
+  (lambda ((j : dim))
+    (box 0 0 (Type (+ u 1)) (((= j 0) (z) (Type (+ u 1)) (Type u))) (Type u))))
+
+(define (atBox)
+  (-> ((j : dim)) (path (Type 6) ((inst boxOnTheDiagonal 5) j) (Type 5)))
+  (lambda ((j : dim)) (cube (_) (Type 5))))
+
+(define (boxUnderItsFace u)
+  (Type (+ u 1))
+  (box 0 1 (Type (+ u 1)) ((#t (z) (Type (+ u 1)) (Type u))) (Type u)))
+
+(define (atBoxUnderItsFace)
+  (path (Type 6) (inst boxUnderItsFace 5) (Type 5))
+  (cube (_) (Type 5)))
+
+(define (capOnTheDiagonal u)
+  (-> ((j : dim)) (Type (+ u 1)))
+  (lambda ((j : dim))
+    (cap 0 0 (Type (+ u 1)) (((= j 0) (z) (Type (+ u 1)))) (Type u))))
+
+(define (atCap)
+  (-> ((j : dim)) (path (Type 6) ((inst capOnTheDiagonal 5) j) (Type 5)))
+  (lambda ((j : dim)) (cube (_) (Type 5))))

@@ -1,0 +1,7 @@
+;; expect: reject IllSorted R
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; 𝕀 is a binder sort, not a type: "no Σ over them" (core.md raw syntax). A record field of sort 𝕀
+;; must be refused, structural or nominal.
+(define (R) (Type 0) (productof (i dim)))

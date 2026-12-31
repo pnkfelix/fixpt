@@ -1,0 +1,12 @@
+;; expect: reject InvalidSignature T
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A composition in a face stands "AT a sort of the declaration at its own parameters" (docs/kernel/hits.md, "This
+;; stage", Faces). O is a sort, but of another declaration. Twin: accept/hits/CompositeFaceAtAnotherDeclarationsSortTwin.
+
+(data (O α) ((A : (Type α))) () (Type α) (o))
+
+(data (T α) ((A : (Type α))) () (Type α)
+  (pt)
+  (ln (i : dim) ((= i 0) (hcom 0 1 ((inst O α) A) () pt))))

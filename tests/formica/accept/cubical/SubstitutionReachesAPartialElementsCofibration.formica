@@ -1,0 +1,34 @@
+;; expect: accept
+;; stage: K1
+;; nf: readAtTheEnd
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A partial element λ [φ]. t carries its cofibration (docs/kernel/cubical.md "The judgmental
+;; layer"), and a dimension substitution acts on it as on every other part of a value
+;; (docs/soundness-ledger.md, stability under substitution). h is evaluated where j is generic, so
+;; its tube is a value over a generic k. Read back under j = 0 the composite is that tube at k :=
+;; 1: G 1 applied to the partial element on 1 = 1. Conversion never looks at the carried
+;; cofibration (the type directs it), so only the normal form shows whether it was substituted;
+;; left alone it would still say k = 1 for a k that is no longer in scope.
+
+(define (readAtTheEnd)
+  (->
+    ((A : (Type 0))
+     (C : (Type 0))
+     (a : A)
+     (G : (-> ((k : dim) (_ : (-> ((holds (= k 1))) A))) C))
+     (j : dim)
+     (holds (= j 0)))
+    C)
+  (lambda (A C a G (j : dim))
+    (let
+      ((h
+         :
+         C
+         (hcom
+           0
+           1
+           C
+           (((= j 0) (k) (G k (lambda ((holds (= k 1))) a))))
+           (G 0 (lambda ((holds (= 0 1))) (system))))))
+      (lambda ((holds (= j 0))) h))))

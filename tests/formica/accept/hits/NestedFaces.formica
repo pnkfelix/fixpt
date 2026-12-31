@@ -1,0 +1,193 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Faces that are an earlier HIGHER constructor, three levels deep, in a parameterized
+;; declaration: the cube's `i`-faces are the square, the square's `j`-faces the line, the line's
+;; faces the point at the parameterized field. The dependent reading of such a face is the
+;; earlier constructor's METHOD applied at its fields and at the dimension terms, carrying that
+;; constructor's own boundary read the same way (docs/kernel/extension-types.md §7; Cavallo–Harper,
+;; CHTT Part IV Def. 6.24, intro clause) — which is what `ind`'s hand-written type for `mc` says:
+;; its `i`-faces are `ms a` applied at j, k with ITS faces `ml a @ k` and `mp a`, and so on. ι at
+;; variables by refl; under the face i = 0 the cube is the square and eliminates as the square's
+;; method (term route); and `cached` observes the boundary carried on the neutral
+;; `elim … (cube A a i j k)` at a variable `i` by restricting afterward under [i = 1] (the value
+;; route), where it must be the square's method applied.
+
+(data (N) ((A : (Type 0))) () (Type 0)
+  (pt (_ : A))
+  (ln (a : A) (k : dim) ((= k 0) (pt a)) ((= k 1) (pt a)))
+  (sq
+    (a : A)
+    (j : dim)
+    (k : dim)
+    ((= j 0) (ln a k))
+    ((= j 1) (ln a k))
+    ((= k 0) (pt a))
+    ((= k 1) (pt a)))
+  (cube_
+    (a : A)
+    (i : dim)
+    (j : dim)
+    (k : dim)
+    ((= i 0) (sq a j k))
+    ((= i 1) (sq a j k))
+    ((= j 0) (ln a k))
+    ((= j 1) (ln a k))
+    ((= k 0) (pt a))
+    ((= k 1) (pt a))))
+
+(define (ind)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (N A))) (Type 0)))
+     (mp : (-> ((a : A)) (P (pt a))))
+     (ml : (-> ((a : A)) (path-over (k) (P (ln A a k)) (mp a) (mp a))))
+     (ms
+       :
+       (-> ((a : A))
+         (ext
+           (j k)
+           (P (sq A a j k))
+           ((= j 0) (at (ml a) k))
+           ((= j 1) (at (ml a) k))
+           ((= k 0) (mp a))
+           ((= k 1) (mp a)))))
+     (mc
+       :
+       (-> ((a : A))
+         (ext
+           (i j k)
+           (P (cube_ A a i j k))
+           ((= i 0) (at (ms a) j k))
+           ((= i 1) (at (ms a) j k))
+           ((= j 0) (at (ml a) k))
+           ((= j 1) (at (ml a) k))
+           ((= k 0) (mp a))
+           ((= k 1) (mp a)))))
+     (x : (N A)))
+    (P x))
+  (lambda (A P mp ml ms mc x) ((eliminator N 0) A P mp ml ms mc x)))
+
+(define (ind-cube)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (N A))) (Type 0)))
+     (mp : (-> ((a : A)) (P (pt a))))
+     (ml : (-> ((a : A)) (path-over (k) (P (ln A a k)) (mp a) (mp a))))
+     (ms
+       :
+       (-> ((a : A))
+         (ext
+           (j k)
+           (P (sq A a j k))
+           ((= j 0) (at (ml a) k))
+           ((= j 1) (at (ml a) k))
+           ((= k 0) (mp a))
+           ((= k 1) (mp a)))))
+     (mc
+       :
+       (-> ((a : A))
+         (ext
+           (i j k)
+           (P (cube_ A a i j k))
+           ((= i 0) (at (ms a) j k))
+           ((= i 1) (at (ms a) j k))
+           ((= j 0) (at (ml a) k))
+           ((= j 1) (at (ml a) k))
+           ((= k 0) (mp a))
+           ((= k 1) (mp a)))))
+     (a : A)
+     (i : dim)
+     (j : dim)
+     (k : dim))
+    (path
+      (P (cube_ A a i j k))
+      (ind A P mp ml ms mc (cube_ A a i j k))
+      (at (mc a) i j k)))
+  (lambda (A P mp ml ms mc a (i : dim) (j : dim) (k : dim))
+    (cube (_) (at (mc a) i j k))))
+
+;; under a face the cube is the square, whose eliminator is the square's method
+(define (ind-cube-i0)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (N A))) (Type 0)))
+     (mp : (-> ((a : A)) (P (pt a))))
+     (ml : (-> ((a : A)) (path-over (k) (P (ln A a k)) (mp a) (mp a))))
+     (ms
+       :
+       (-> ((a : A))
+         (ext
+           (j k)
+           (P (sq A a j k))
+           ((= j 0) (at (ml a) k))
+           ((= j 1) (at (ml a) k))
+           ((= k 0) (mp a))
+           ((= k 1) (mp a)))))
+     (mc
+       :
+       (-> ((a : A))
+         (ext
+           (i j k)
+           (P (cube_ A a i j k))
+           ((= i 0) (at (ms a) j k))
+           ((= i 1) (at (ms a) j k))
+           ((= j 0) (at (ml a) k))
+           ((= j 1) (at (ml a) k))
+           ((= k 0) (mp a))
+           ((= k 1) (mp a)))))
+     (a : A)
+     (j : dim)
+     (k : dim))
+    (path
+      (P (sq A a j k))
+      (ind A P mp ml ms mc (cube_ A a 0 j k))
+      (at (ms a) j k)))
+  (lambda (A P mp ml ms mc a (j : dim) (k : dim)) (cube (_) (at (ms a) j k))))
+
+;; the value route: build at variable i, restrict afterward
+(define (cached)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (N A))) (Type 0)))
+     (mp : (-> ((a : A)) (P (pt a))))
+     (ml : (-> ((a : A)) (path-over (k) (P (ln A a k)) (mp a) (mp a))))
+     (ms
+       :
+       (-> ((a : A))
+         (ext
+           (j k)
+           (P (sq A a j k))
+           ((= j 0) (at (ml a) k))
+           ((= j 1) (at (ml a) k))
+           ((= k 0) (mp a))
+           ((= k 1) (mp a)))))
+     (mc
+       :
+       (-> ((a : A))
+         (ext
+           (i j k)
+           (P (cube_ A a i j k))
+           ((= i 0) (at (ms a) j k))
+           ((= i 1) (at (ms a) j k))
+           ((= j 0) (at (ml a) k))
+           ((= j 1) (at (ml a) k))
+           ((= k 0) (mp a))
+           ((= k 1) (mp a)))))
+     (a : A)
+     (i : dim)
+     (j : dim)
+     (k : dim)
+     (y : (P (cube_ A a i j k)))
+     (_
+       :
+       (path
+         (P (cube_ A a i j k))
+         ((eliminator N 0) A P mp ml ms mc (cube_ A a i j k))
+         y))
+     (holds (= i 1)))
+    (path (P (sq A a j k)) (at (ms a) j k) y))
+  (lambda
+    (A P mp ml ms mc a (i : dim) (j : dim) (k : dim) y α (holds (= i 1)))
+    α))

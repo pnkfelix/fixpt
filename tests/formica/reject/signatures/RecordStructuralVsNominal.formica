@@ -1,0 +1,13 @@
+;; expect: reject TypeMismatch q
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A declared record is nominal (docs/kernel/core.md "Nominal records"; signatures.md): it is NOT the
+;; structural telescope type with the same fields, in either direction.
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(record (P1) () (Type 0) (fst ℕ) (snd ℕ))
+
+(define (p) P1 (product (fst zero) (snd (suc zero))))
+
+(define (q) (productof (fst ℕ) (snd ℕ)) p)

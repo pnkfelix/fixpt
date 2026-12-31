@@ -1,0 +1,23 @@
+;; expect: reject ExpectedVType bad
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The type expected is a definition, and is looked at unfolded: a V type at `j`, not at the `vin`'s 0. Folded it would be no V type,
+;; and the kind `TypeMismatch`.
+;; (`docs/kernel/interface.md`, the bullet on errors, says which of four kinds a `vin` or a `box` gets.)
+;; twin: accept/universe/AVinAtTheTypeThatItCarries.core.antt; its `byDefinition`; broken: the dimension of the `vin`
+
+(define (VT)
+  (-> ((A : (Type 0)) (B : (Type 0)) (e : ((inst equiv 0) A B)) (j : dim))
+    (Type 0))
+  (lambda (A B e (j : dim)) (V j A B e)))
+
+(define (bad)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (j : dim)
+     (a : A))
+    (VT A B e j))
+  (lambda (A B e (j : dim) a) (vin 0 A B e a ((extract e 0) a))))

@@ -1,0 +1,17 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; All the dimensions follow one `@`, and every atom after it is a dimension (docs/kernel/extension-types.md, section 12).
+(define (corner)
+  (-> ((A : (Type 0)) (a : A) (e : (ext (i j) A ((= i 0) a) ((= j 1) a))))
+    (path A a a))
+  (lambda (A a e) (cube (j) (at e 0 j))))
+
+(define (applied)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (e : (ext (i) (-> ((_ : A)) A) ((= i 0) (lambda (x) x)))))
+    (path A a ((at e 0) a)))
+  (lambda (A a e) (cube (_) a)))

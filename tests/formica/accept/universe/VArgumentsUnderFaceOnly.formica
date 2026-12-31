@@ -1,0 +1,91 @@
+;; expect: accept
+;; stage: K3
+;; nf: BoolV
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; V r A B e checks A and e ONLY under r = 0, and vin its A-component likewise (docs/kernel/
+;; universe.md "V types": the premises are r=0 ⊢ A : Type ℓ, r=0 ⊢ e : Equiv A B, r=0 ⊢ u : A).
+;; So A, e and u may be terms that mean something only on that face — here one-armed splits
+;; [r = 0 ↦ …], checkable exactly under a context entailing r = 0 (docs/kernel/cubical.md "The
+;; judgmental layer": the term-level split). Expected: the V type so formed is accepted and is
+;; the SAME type as the plain one, since its A is compared under r = 0 only, where the split
+;; computes (same, sameClosed); a vin into it checks, with the annotation — which must be an
+;; inferable term, hence the ascription in `el` — compared with the type's split e under r = 0;
+;; vproj computes on it; and nothing forces the split outside its face: not conversion, not vin's
+;; check, and not QUOTATION of the type at a generic r, which the nf sidecar of BoolV pins:
+;; printing a V value reads its A and e under r = 0, where the splits have computed to Bool and to
+;; the equivalence — it must not try to evaluate them at the generic r, where no clause holds. That
+;; read-back is forced, not a printer's choice: A and e are premised only under r = 0 and a V VALUE
+;; exists only at a variable r carrying them as values there (universe.md "V types" and its notes
+;; for the evaluator), so their normal forms can only be their normal forms under r = 0 — Bool and
+;; the equivalence record — which is what the sidecar says.
+
+(data (Bool) () () (Type 0) (true) (false))
+
+;; abstract A, B, e
+(define (Ok)
+  (-> ((A : (Type 0)) (B : (Type 0)) (e : ((inst equiv 0) A B)) (i : dim))
+    (Type 0))
+  (lambda (A B e (i : dim)) (V i (system ((= i 0) A)) B (system ((= i 0) e)))))
+
+(define (el)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (i : dim)
+     (a : A))
+    (Ok A B e i))
+  (lambda (A B e (i : dim) a)
+    (vin
+      i
+      (system ((= i 0) A))
+      B
+      (the ((inst equiv 0) A B) (system ((= i 0) e)))
+      (system ((= i 0) a))
+      ((extract e 0) a))))
+
+(define (same)
+  (-> ((A : (Type 0)) (B : (Type 0)) (e : ((inst equiv 0) A B)) (i : dim))
+    (path (Type 0) (Ok A B e i) (V i A B e)))
+  (lambda (A B e (i : dim)) (cube (_) (V i A B e))))
+
+;; closed sides, the identity equivalence on Bool under an abstract contractibility proof
+(define (IdIsEquiv)
+  (Type 0)
+  (-> ((b : Bool))
+    ((inst is-contr 0) ((inst fiber 0) Bool Bool (lambda (x) x) b))))
+
+(define (idEquiv)
+  (-> ((_ : IdIsEquiv)) ((inst equiv 0) Bool Bool))
+  (lambda (c) (product (0 (lambda (x) x)) (1 c))))
+
+(define (BoolV)
+  (-> ((_ : IdIsEquiv) (_ : dim)) (Type 0))
+  (lambda (c (r : dim))
+    (V r (system ((= r 0) Bool)) Bool (system ((= r 0) (idEquiv c))))))
+
+(define (boolVin)
+  (-> ((c : IdIsEquiv) (r : dim)) (BoolV c r))
+  (lambda (c (r : dim))
+    (vin
+      r
+      (system ((= r 0) Bool))
+      Bool
+      (idEquiv c)
+      (system ((= r 0) true))
+      true)))
+
+(define (sameClosed)
+  (-> ((c : IdIsEquiv) (r : dim) (_ : (BoolV c r)))
+    (V r Bool Bool (idEquiv c)))
+  (lambda (c (r : dim) v) v))
+
+(define (proj)
+  (-> ((c : IdIsEquiv) (r : dim)) Bool)
+  (lambda (c (r : dim))
+    (vproj r (system ((= r 0) Bool)) Bool (idEquiv c) (boolVin c r))))
+
+(define (projIsTrue)
+  (-> ((c : IdIsEquiv) (r : dim)) (path Bool (proj c r) true))
+  (lambda (c (r : dim)) (cube (_) true)))

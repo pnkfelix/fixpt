@@ -1,0 +1,11 @@
+;; expect: accept
+;; stage: K1
+;; theory: J0.1, J0.p, J5.e
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J0's first rule: a hypothesis [φ] of the context is true. So under it *
+;; proves φ, and a partial element on φ is applied to it.
+
+(define (row)
+  (-> ((φ : cof) (A : (Type 0)) (_ : (-> ((holds φ)) A)) (holds φ)) A)
+  (lambda ((φ : cof) A u (holds φ)) (u holds)))

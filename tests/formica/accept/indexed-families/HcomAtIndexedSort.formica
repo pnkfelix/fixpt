@@ -1,0 +1,69 @@
+;; expect: accept
+;; stage: K2b
+;; nf: len
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; hcom at an INDEXED sort is admitted: it is the value fhcom exactly as at a higher inductive
+;; type (docs/kernel/kan-data.md "Composition": composition is formal at every sort of a
+;; non-plain declaration; Cavallo–Harper, CHTT Part IV Fig. 7), and the eliminator computes on it
+;; by com in the motive along its own filler (Fig. 9) — the composite is homogeneous in the
+;; indices, so nothing index-specific (no fcoe) is involved (coe at an indexed sort is the
+;; formal coercion: fixtures/accept/indexed-families/PathToId.core.antt). Below, a composite of
+;; vectors of length 2 whose tube varies an ELEMENT along a path in A is a value at `Vec A 2`
+;; (formal: it does not compute through `vcons`); its length, the eliminator into ℕ applied to
+;; it, is com along the constant line ℕ of the tubes' and cap's lengths — an hcom at ℕ (closed
+;; and plain: coe the identity, hcom structural through `suc`) of numerals, hence the numeral 2.
+;; The nf pins it.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Vec) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (vnil (target zero))
+  (vcons (n : ℕ) (_ : A) (_ : (Vec n)) (target (suc n))))
+
+(define (length)
+  (-> ((A : (Type 0)) (n : ℕ) (_ : (Vec A n))) ℕ)
+  (lambda (A n v)
+    ((eliminator Vec 0)
+     A
+     (lambda (_ _) ℕ)
+     zero
+     (lambda (n x xs l) (suc l))
+     n
+     v)))
+
+(define (two)
+  (-> ((A : (Type 0)) (a : A) (b : A)) (Vec A (suc (suc zero))))
+  (lambda (A a b) (vcons (suc zero) a (vcons zero b vnil))))
+
+;; a composite of vectors whose tube moves the head element along q, admitted at the indexed head
+(define (comp)
+  (-> ((A : (Type 0)) (a : A) (b : A) (q : (path A a a)) (i : dim))
+    (Vec A (suc (suc zero))))
+  (lambda (A a b q (i : dim))
+    (hcom
+      0
+      1
+      (Vec A (suc (suc zero)))
+      (((= i 0) (j) (two A a b)) ((= i 1) (j) (two A (at q j) b)))
+      (two A a b))))
+
+;; it is a value: not the vector of composed elements (that would be the structural rule of a
+;; plain sort), as restricting an equation with it AFTER building shows — under i = 1 it is the
+;; tube's end, and nothing identifies it with `two A a b` at a generic i
+(define (compAt1)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (b : A)
+     (q : (path A a a))
+     (i : dim)
+     (y : (Vec A (suc (suc zero))))
+     (_ : (path (Vec A (suc (suc zero))) (comp A a b q i) y))
+     (holds (= i 1)))
+    (path (Vec A (suc (suc zero))) (two A a b) y))
+  (lambda (A a b q (i : dim) y α (holds (= i 1))) α))
+
+(define (len)
+  (-> ((A : (Type 0)) (a : A) (b : A) (q : (path A a a)) (i : dim)) ℕ)
+  (lambda (A a b q (i : dim)) (length A (suc (suc zero)) (comp A a b q i))))

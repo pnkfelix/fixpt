@@ -1,0 +1,15 @@
+;; expect: reject AnnotationMismatch bad
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The type expected is a composite type at the ends of the `box`, with another cap.
+;; (`docs/kernel/interface.md`, the bullet on errors, says which of four kinds a `vin` or a `box` gets.)
+;; twin: accept/universe/ABoxAtTheTypeThatItCarries.core.antt; its `unmet`; broken: the cap of the type expected
+
+(data (Two) () () (Type 0) (a) (b))
+
+(data (One) () () (Type 0) (u))
+
+(define (bad)
+  (-> ((j : dim)) (hcom 0 j (Type 0) () One))
+  (lambda ((j : dim)) (box 0 j Two () a)))

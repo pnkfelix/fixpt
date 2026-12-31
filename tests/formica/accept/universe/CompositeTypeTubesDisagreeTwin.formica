@@ -1,0 +1,83 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Honest twin of reject/universe/CompositeTypeTubesDisagree.core.antt: T below is that file's composite
+;; type with its two tubes made to coincide where both hold (both the univalence line of `not`;
+;; the overlap premise of docs/kernel/cubical.md "The Kan operations" at Type ℓ). Then an honest
+;; two-sided BOX over `not` (reject/universe/BoxSidesDisagreeOnOverlap.core.antt has its okBoth over the
+;; constant map): U is the same composite run 1 ⇝ 0, so that a side lives at the line's 0 end and
+;; its coherence with the cap,
+;; u₀ ≡ coe 0 1 (z. ua not @ z) u (docs/kernel/universe.md "Formal composite types"), is FORWARD
+;; transport along ua not, which computes to `not u` under the abstract contractibility proof c
+;; ("Coercion at V": coe 0 1 (x. V x A B e) a ≡ coe 0 1 (_.B) (e.fun a); coe at the closed sort
+;; Bool is the identity, docs/kernel/kan-data.md): sides false, cap true. cap-of-box is β.
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (not)
+  (-> ((_ : Bool)) Bool)
+  (lambda (b) ((eliminator Bool 0) (lambda (_) Bool) false true b)))
+
+(define (IsEquivNot)
+  (Type 0)
+  (-> ((b : Bool)) ((inst is-contr 0) ((inst fiber 0) Bool Bool not b))))
+
+(define (notEquiv)
+  (-> ((_ : IsEquivNot)) ((inst equiv 0) Bool Bool))
+  (lambda (c) (product (0 not) (1 c))))
+
+(define (uaNot)
+  (-> ((_ : IsEquivNot)) (path (Type 0) Bool Bool))
+  (lambda (c) (cube (x) (V x Bool Bool (notEquiv c)))))
+
+;; the exact twin of CompositeTypeTubesDisagree.core.antt's T
+(define (T)
+  (-> ((_ : IsEquivNot) (_ : dim) (_ : dim)) (Type 0))
+  (lambda (c (j : dim) (k : dim))
+    (hcom
+      0
+      1
+      (Type 0)
+      (((= j 0) (z) (at (uaNot c) z)) ((= k 0) (z) (at (uaNot c) z)))
+      Bool)))
+
+;; the same composite 1 ⇝ 0, and a two-sided box in it
+(define (U)
+  (-> ((_ : IsEquivNot) (_ : dim) (_ : dim)) (Type 0))
+  (lambda (c (j : dim) (k : dim))
+    (hcom
+      1
+      0
+      (Type 0)
+      (((= j 0) (z) (at (uaNot c) z)) ((= k 0) (z) (at (uaNot c) z)))
+      Bool)))
+
+(define (b)
+  (-> ((c : IsEquivNot) (j : dim) (k : dim)) (U c j k))
+  (lambda (c (j : dim) (k : dim))
+    (box
+      1
+      0
+      Bool
+      (((= j 0) (z) (at (uaNot c) z) false)
+       ((= k 0) (z) (at (uaNot c) z) false))
+      true)))
+
+(define (capB)
+  (-> ((c : IsEquivNot) (j : dim) (k : dim))
+    (path
+      Bool
+      (cap
+        1
+        0
+        Bool
+        (((= j 0) (z) (at (uaNot c) z)) ((= k 0) (z) (at (uaNot c) z)))
+        (b c j k))
+      true))
+  (lambda (c (j : dim) (k : dim)) (cube (_) true)))
+
+;; under a face the box is its side and the composite the tube's end, Bool
+(define (bFace)
+  (-> ((c : IsEquivNot) (k : dim)) (path Bool (b c 0 k) false))
+  (lambda (c (k : dim)) (cube (_) false)))

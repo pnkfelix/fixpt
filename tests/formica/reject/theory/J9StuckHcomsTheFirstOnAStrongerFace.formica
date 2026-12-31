@@ -1,0 +1,17 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K1
+;; theory: J9.q, H4.2, C3.1
+;; twin: accept/theory/J9CongruenceAtTheFaceOfAStuckHcom.core.antt; broken: on the left the face is φ ∧ ψ, which entails φ ∧ φ and is not equal to it
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J9: equals for equals. Every face of the SECOND is asked of the first.
+
+(define (claim)
+  (->
+    ((A : (Type 0)) (a : A) (φ : cof) (ψ : cof) (u : (ext (k) A ((= k 0) a))))
+    (path
+      A
+      (hcom 0 1 A (((and φ ψ) (k) (at u k))) a)
+      (hcom 0 1 A (((and φ φ) (k) (at u k))) a)))
+  (lambda (A a (φ : cof) (ψ : cof) u)
+    (cube (_) (hcom 0 1 A (((and φ ψ) (k) (at u k))) a))))

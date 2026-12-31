@@ -1,0 +1,10 @@
+;; expect: reject IllSorted R
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The cubical subtype Sub A [φ ↦ u] is a pretype (core.md); not admissible as a record field.
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (R)
+  (-> ((i : dim)) (Type 0))
+  (lambda ((i : dim)) (productof (p (sub ℕ ((= i 0) zero))))))

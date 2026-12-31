@@ -1,0 +1,6 @@
+;; expect: reject IllSorted bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; [φ] → A is a pretype, not an element of any universe (cubical.md: never Kan)
+(define (bad) (-> ((A : (Type 0))) (Type 0)) (lambda (A) (-> ((holds #t)) A)))

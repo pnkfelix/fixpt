@@ -1,0 +1,74 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The fillers every Cartesian Kan operation provides (ABCFHL §2.7; cubical.md coe r r ≡ id and
+;; hcom r r ≡ cap make the endpoints compute): coe 0 i is a path from a to coe 0 1 a; hcom 0 i is
+;; a path from the cap to the composite; coe i 0 ∘ coe 0 i retracts.
+
+(define (coeFill)
+  (-> ((A : (-> ((_ : dim)) (Type 0))) (a : (A 0)))
+    (path-over (i) (A i) a (coe 0 1 (z) (A z) a)))
+  (lambda (A a) (cube (i) (coe 0 i (z) (A z) a))))
+
+(define (coeFillBack)
+  (-> ((A : (-> ((_ : dim)) (Type 0))) (b : (A 1)))
+    (path-over (i) (A i) (coe 1 0 (z) (A z) b) b))
+  (lambda (A b) (cube (i) (coe 1 i (z) (A z) b))))
+
+(define (coeRetract)
+  (-> ((A : (-> ((_ : dim)) (Type 0))) (a : (A 0)))
+    (path (A 0) a (coe 1 0 (z) (A z) (coe 0 1 (z) (A z) a))))
+  (lambda (A a) (cube (i) (coe i 0 (z) (A z) (coe 0 i (z) (A z) a)))))
+
+(define (hfill)
+  (->
+    ((A : (Type 0))
+     (φ : cof)
+     (u : (-> ((_ : dim) (holds φ)) A))
+     (a : (sub A (φ (u 0 holds)))))
+    (path A (out-sub a) (hcom 0 1 A ((φ (z) (u z holds))) (out-sub a))))
+  (lambda (A (φ : cof) u a)
+    (cube (i) (hcom 0 i A ((φ (z) (u z holds))) (out-sub a)))))
+
+;; on φ the filler is the tube, as a dependent path over the partial element
+;; The filler and the tube are compared as elements of the extension type with no faces.
+(define (hfillFace)
+  (->
+    ((A : (Type 0))
+     (φ : cof)
+     (u : (-> ((_ : dim) (holds φ)) A))
+     (a : (sub A (φ (u 0 holds))))
+     (holds φ))
+    (path
+      (ext (i) A)
+      (cube (i) (at (hfill A φ u a) i))
+      (cube (i) (u i holds))))
+  (lambda (A (φ : cof) u a (holds φ)) (cube (_) (cube (i) (u i holds)))))
+
+;; com filler: heterogeneous
+(define (comFill)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (φ : cof)
+     (u : (-> ((i : dim) (holds φ)) (A i)))
+     (a : (sub (A 0) (φ (u 0 holds)))))
+    (path-over
+      (i)
+      (A i)
+      (out-sub a)
+      (hcom
+        0
+        1
+        (A 1)
+        ((φ (z) (coe z 1 (z) (A z) (u z holds))))
+        (coe 0 1 (z) (A z) (out-sub a)))))
+  (lambda (A (φ : cof) u a)
+    (cube
+      (i)
+      (hcom
+        0
+        i
+        (A i)
+        ((φ (z) (coe z i (z) (A z) (u z holds))))
+        (coe 0 i (z) (A z) (out-sub a))))))

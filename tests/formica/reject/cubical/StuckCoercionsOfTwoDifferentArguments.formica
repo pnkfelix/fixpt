@@ -1,0 +1,11 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Coercions stuck because their line is a type variable are equal when start, end, line and argument agree
+;; ("neutrals by head"). The arguments a, b are distinct variables.
+
+(define (bad)
+  (-> ((A : (Type 0)) (a : A) (b : A))
+    (path A (coe 0 1 (z) A a) (coe 0 1 (z) A b)))
+  (lambda (A a b) (cube (_) (coe 0 1 (z) A a))))

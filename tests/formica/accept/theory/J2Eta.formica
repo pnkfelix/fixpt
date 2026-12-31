@@ -1,0 +1,18 @@
+;; expect: accept
+;; stage: K1
+;; theory: J2.η
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row J2: η at a product whose domain is no type. The product is no type
+;; either, so the two sides are compared through a function k into a type.
+
+(define (row)
+  (->
+    ((φ : cof)
+     (A : (Type 0))
+     (B : (Type 0))
+     (C : (Type 0))
+     (k : (-> ((_ : (-> ((_ : (-> ((holds φ)) A))) B))) C))
+     (f : (-> ((_ : (-> ((holds φ)) A))) B)))
+    (path C (k f) (k (lambda (v) (f v)))))
+  (lambda ((φ : cof) A B C k f) (cube (_) (k f))))

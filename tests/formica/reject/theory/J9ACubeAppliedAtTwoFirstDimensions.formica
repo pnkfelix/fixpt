@@ -1,0 +1,21 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K1
+;; theory: J9.q, P4.e
+;; twin: accept/theory/J9CongruenceAtACubeApplied.core.antt; broken: on the right the FIRST dimension is another variable l
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J9: equals for equals. Each dimension of an application counts, the first
+;; as the last.
+
+(define (claim)
+  (->
+    ((A : (Type 0))
+     (s : (ext (i j) A))
+     (i : dim)
+     (j : dim)
+     (k : dim)
+     (l : dim)
+     (holds (= j k)))
+    (path A (at s i j) (at (the (ext (i j) A) s) l k)))
+  (lambda (A s (i : dim) (j : dim) (k : dim) (l : dim) (holds (= j k)))
+    (cube (_) (at s i j))))

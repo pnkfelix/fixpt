@@ -1,0 +1,19 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Two components of a split agree wherever both faces hold, under EACH disjunct of a face (docs/kernel/theory.md,
+;; L2). Under i = 0 and under j = 0, out_s w is a. Under k = 0 nothing is known of it.
+;; Accepted where w is a under all three: accept/cubical/SplitComponentsDisagreeUnderAThirdDisjunctTwin.core.antt.
+
+(define (bad)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (i : dim)
+     (j : dim)
+     (k : dim)
+     (_ : (sub A ((or (= i 0) (= j 0)) a))))
+    A)
+  (lambda (A a (i : dim) (j : dim) (k : dim) w)
+    (system ((or (= i 0) (= j 0) (= k 0)) (out-sub w)) (#t a))))

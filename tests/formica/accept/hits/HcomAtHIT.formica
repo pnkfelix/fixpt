@@ -1,0 +1,70 @@
+;; expect: accept
+;; stage: K2b
+;; nf: aroundTwice
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Composition AT a higher inductive type is the VALUE fhcom (docs/kernel/kan-data.md
+;; "Composition"; docs/kernel/hits.md "This stage"; Cavallo–Harper, CHTT Part IV Fig. 7): at a sort
+;; of a declaration with a higher constructor `hcom r s X [ψ ↦ j.t] b` never computes through a
+;; shared constructor as it does at ℕ — it reduces to a tube at a true face and to its cap at
+;; r = s (Fig. 3), and is otherwise canonical, even when cap and tubes are constructor-headed. So
+;; "the loop composed with itself" below is a normal form as written. The ELIMINATOR computes on
+;; it by com in the motive along the composite's own filler (Fig. 9; docs/kernel/eliminators.md
+;; "Computation"): `elim P̄ m̄ (fhcom r s (b; ψ ↦ j.t)) ≡ com r s (j. P (fhcom r j (b; ψ ↦ j.t)))
+;; [ψ ↦ j. elim … t] (elim … b)`. With the identity's recursor into S¹ (a CLOSED sort, at which coe
+;; is the identity — kan-data.md "Coercion") that com is an hcom at S¹ again, of the eliminated
+;; tubes and cap, i.e. the same fhcom: the nf of `aroundTwice` pins it. `elim-tube` and `elim-cap`
+;; state the rule's boundary by restricting the generically built elimination AFTERWARD (under a
+;; later face hypothesis): at i = 1 it is the tube's end eliminated, `idS (loop 1) ≡ base`; and the
+;; degenerate composite r = s is its cap before anything else.
+
+(data (S¹) () () (Type 0)
+  (base)
+  (loop (i : dim) ((= i 0) base) ((= i 1) base)))
+
+(define (twice)
+  (path S¹ base base)
+  (cube
+    (i)
+    (hcom 0 1 S¹ (((= i 0) (j) base) ((= i 1) (j) (loop j))) (loop i))))
+
+(define (idS)
+  (-> ((_ : S¹)) S¹)
+  (lambda (x) ((eliminator S¹ 0) (lambda (_) S¹) base (cube (i) (loop i)) x)))
+
+(define (aroundTwice) (path S¹ base base) (cube (i) (idS (at twice i))))
+
+;; the elimination of the composite, built at a variable i, restricted afterward
+(define (elim-tube)
+  (->
+    ((i : dim)
+     (y : S¹)
+     (_
+       :
+       (path
+         S¹
+         (idS
+           (hcom 0 1 S¹ (((= i 0) (j) base) ((= i 1) (j) (loop j))) (loop i)))
+         y))
+     (holds (= i 1)))
+    (path S¹ base y))
+  (lambda ((i : dim) y α (holds (= i 1))) α))
+
+(define (elim-cap)
+  (->
+    ((i : dim)
+     (k : dim)
+     (y : S¹)
+     (_
+       :
+       (path
+         S¹
+         (idS
+           (hcom 0 k S¹ (((= i 0) (j) base) ((= i 1) (j) (loop j))) (loop i)))
+         y))
+     (holds (= k 0)))
+    (path S¹ (loop i) y))
+  (lambda ((i : dim) (k : dim) y α (holds (= k 0))) α))
+
+;; a dependent elimination over the composite, its com written out by hand and its faces, is
+;; fixtures/accept/hits/ElimOnComposite.core.antt

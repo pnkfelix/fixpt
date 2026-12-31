@@ -1,0 +1,11 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Two record types with the same fields are one type.
+
+(data (Two) () () (Type 0) (a) (b))
+
+(define (ok)
+  (-> ((x : (productof (f Two) (g Two)))) (productof (f Two) (g Two)))
+  (lambda (x) x))

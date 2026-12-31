@@ -1,0 +1,10 @@
+;; expect: reject InvalidSignature D
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The same face twice — in either orientation: j = i is the face i = j — says nothing new: the
+;; overlap is the whole face, so two terms for it are one term or a disagreement; refused
+;; (docs/kernel/hits.md; docs/kernel/extension-types.md §7).
+(data (D) () () (Type 0)
+  (pt)
+  (sq (i : dim) (j : dim) ((= i j) pt) ((= j i) pt)))

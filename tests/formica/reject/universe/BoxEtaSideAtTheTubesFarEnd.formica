@@ -1,0 +1,51 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A box is `t` only if each side is `t` under its face, AT THE TUBE'S FAR END (docs/kernel/theory.md, P7: under φ the
+;; composite is B at s). The tube runs from the record type with no field, at 1, to Bool, at 0. At Bool `false` is not
+;; `t`. At the record type with no field any two elements are equal (P3, η): so the cap of `t` is what the side `false`
+;; coerces back to, and the box is well typed.
+;; Accepted with `t` for the side: accept/universe/BoxEtaSideAtTheTubesFarEndTwin.core.antt.
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (u) (-> ((_ : Bool)) (productof)) (lambda (_) (product)))
+
+(define (IsEquivU)
+  (Type 0)
+  (-> ((b : (productof)))
+    ((inst is-contr 0) ((inst fiber 0) Bool (productof) u b))))
+
+(define (uEquiv)
+  (-> ((_ : IsEquivU)) ((inst equiv 0) Bool (productof)))
+  (lambda (c) (product (0 u) (1 c))))
+
+(define (FU)
+  (-> ((_ : IsEquivU) (_ : dim)) (Type 0))
+  (lambda (c (j : dim))
+    (hcom
+      1
+      0
+      (Type 0)
+      (((= j 0) (z) (V z Bool (productof) (uEquiv c))))
+      (productof))))
+
+(define (mk)
+  (-> ((c : IsEquivU) (j : dim) (t : (FU c j))) (FU c j))
+  (lambda (c (j : dim) t)
+    (box
+      1
+      0
+      (productof)
+      (((= j 0) (z) (V z Bool (productof) (uEquiv c)) false))
+      (cap
+        1
+        0
+        (productof)
+        (((= j 0) (z) (V z Bool (productof) (uEquiv c))))
+        t))))
+
+(define (bad)
+  (-> ((c : IsEquivU) (j : dim) (t : (FU c j))) (path (FU c j) (mk c j t) t))
+  (lambda (c (j : dim) t) (cube (_) t)))

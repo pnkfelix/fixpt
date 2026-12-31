@@ -1,0 +1,27 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; `Lift`: declared at α ⊔ β with its field at α, so that for a free β the record sits strictly above
+;; its field (docs/kernel/signatures.md, "Record declarations": the declared level is an upper bound).
+;; This is how a type is placed higher in a hierarchy without cumulativity.
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(record (Lift α β) ((A : (Type α))) (Type (max α β)) (lower A))
+
+(define (l3) (Type 3) ((inst Lift 0 3) ℕ))
+
+(define (x) ((inst Lift 0 3) ℕ) (product (lower zero)))
+
+(define (poly α β)
+  (-> ((A : (Type α)) (_ : A)) ((inst Lift α β) A))
+  (lambda (A a) (product (lower a))))
+
+(define (eta α β)
+  (->
+    ((A : (Type α))
+     (P : (-> ((_ : ((inst Lift α β) A))) (Type 0)))
+     (x : ((inst Lift α β) A))
+     (_ : (P x)))
+    (P (product (lower (extract x lower)))))
+  (lambda (A P x p) p))

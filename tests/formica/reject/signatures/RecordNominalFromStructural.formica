@@ -1,0 +1,12 @@
+;; expect: reject TypeMismatch q
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Converse of reject/signatures/RecordStructuralVsNominal.core.antt: a structural record value (inferred via 'the') does not inhabit the nominal type.
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(record (P1) () (Type 0) (fst ℕ) (snd ℕ))
+
+(define (s) (productof (fst ℕ) (snd ℕ)) (product (fst zero) (snd (suc zero))))
+
+(define (q) P1 s)

@@ -1,0 +1,11 @@
+;; expect: reject InvalidSignature D
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The live twin of DeadTubeInFaceArgument: a dimension used as a term. Here it is the external argument itself, with
+;; no tube round it, so the grammar of boundary terms refuses it: an external term is of the class of terms
+;; (docs/kernel/theory-data.md, 17.3, "An external term"). In the twin the dimension stands inside the external term,
+;; and there the walk refuses it, as IllSorted.
+(data (D) () () (Type 0)
+  (c0 (_ : (productof)))
+  (c1 (i : dim) ((= i 0) (c0 i))))

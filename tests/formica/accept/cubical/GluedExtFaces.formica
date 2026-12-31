@@ -1,0 +1,75 @@
+;; expect: accept
+;; stage: K1
+;; nf: rediag
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; An extension type's faces hold of a DEFINED cube's applications (docs/kernel/extension-types.md §5): the
+;; abstraction rule's check against a NON-atomic face (i = j) evaluates the body under the split branch and
+;; compares it there (docs/kernel/cubical.md "Agreement premises"), where the body, a DEFINED square applied
+;; at the dimensions, must be the face's component: the η-twin of ExtFormation's etaSquare on a definition.
+;; (The application tests its faces as it is evaluated.) Also: a defined
+;; diagonal square OF FUNCTIONS applied after its extension frame (the later frame is replayed on
+;; the fired component), the same with the dimensions swapped (a substitution into the frame), and
+;; a system whose overlap meets a glued path application made under one face and met under both.
+;; Every route accepts these; the file pins that the verdicts agree with the unfolding's. The
+;; must-reject twins are reject/cubical/GluedExtFaces{Diagonal,LaterFrame,Overlap}.core.antt.
+(define (Diag)
+  (-> ((A : (Type 0)) (a : A)) (Type 0))
+  (lambda (A a) (ext (i j) A ((= i j) a) ((= i 0) a))))
+
+;; a DEFINED square: its application at generic dimensions is a glued node
+(define (ddiag)
+  (-> ((A : (Type 0)) (a : A) (_ : (Diag A a))) (Diag A a))
+  (lambda (A a e) (cube (x y) (at e x y))))
+
+;; a defined diagonal square OF FUNCTIONS, applied after (a frame after the extension frame)
+(define (FDiag)
+  (-> ((A : (Type 0)) (f : (-> ((_ : A)) A))) (Type 0))
+  (lambda (A f) (ext (i j) (-> ((_ : A)) A) ((= i j) f))))
+
+(define (dfdiag)
+  (-> ((A : (Type 0)) (f : (-> ((_ : A)) A)) (_ : (FDiag A f))) (FDiag A f))
+  (lambda (A f e) (cube (x y) (at e x y))))
+
+(define (rediag)
+  (-> ((A : (Type 0)) (a : A) (e : (Diag A a))) (Diag A a))
+  (lambda (A a e) (cube (i j) (at (ddiag A a e) i j))))
+
+(define (refdiag)
+  (-> ((A : (Type 0)) (f : (-> ((_ : A)) A)) (e : (FDiag A f)) (b : A))
+    (ext (i j) A ((= i j) (f b))))
+  (lambda (A f e b) (cube (i j) ((at (dfdiag A f e) i j) b))))
+
+;; swapped dimensions (a substitution/psub into the frame): still on the diagonal
+(define (swapdiag)
+  (-> ((A : (Type 0)) (f : (-> ((_ : A)) A)) (e : (FDiag A f)) (b : A))
+    (ext (i j) A ((= j i) (f b))))
+  (lambda (A f e b) (cube (i j) ((at (dfdiag A f e) j i) b))))
+
+;; system overlap: a glued application made under i = 0, met under i = 0 ∧ j = 1
+(define (Path1)
+  (-> ((A : (Type 0)) (f : (-> ((_ : A)) A)) (g : (-> ((_ : A)) A))) (Type 0))
+  (lambda (A f g) (path (-> ((_ : A)) A) f g)))
+
+(define (dfun)
+  (->
+    ((A : (Type 0))
+     (f : (-> ((_ : A)) A))
+     (g : (-> ((_ : A)) A))
+     (_ : (Path1 A f g)))
+    (Path1 A f g))
+  (lambda (A f g p) (cube (k) (at p k))))
+
+(define (overlap)
+  (->
+    ((A : (Type 0))
+     (f : (-> ((_ : A)) A))
+     (g : (-> ((_ : A)) A))
+     (p : (Path1 A f g))
+     (a : A)
+     (i : dim)
+     (j : dim)
+     (holds (or (= i 0) (= j 1))))
+    A)
+  (lambda (A f g p a (i : dim) (j : dim) (holds (or (= i 0) (= j 1))))
+    (system ((= i 0) ((at (dfun A f g p) j) a)) ((= j 1) (g a)))))

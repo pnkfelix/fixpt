@@ -1,0 +1,51 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; coe at a THREE-field telescope where the third field's type depends on both earlier fields and on
+;; the line: {a0 : A k 0; a1 : A k 1; p : PathP (i. A k i) a0 a1} along k. The third field must go
+;; along  k. PathP (i. A k i) (fill_a0 k) (fill_a1 k)  with fill the earlier fields' coe 0→k
+;; (cubical.md record rule / ABCFHL Σ generalized). Compared with the hand-written rule.
+(define (R)
+  (-> ((A : (-> ((_ : dim) (_ : dim)) (Type 0))) (k : dim)) (Type 0))
+  (lambda (A (k : dim))
+    (productof (a0 (A k 0)) (a1 (A k 1)) (p (path-over (i) (A k i) a0 a1)))))
+
+(define (go)
+  (-> ((A : (-> ((_ : dim) (_ : dim)) (Type 0))) (t : (R A 0))) (R A 1))
+  (lambda (A t) (coe 0 1 (k) (R A k) t)))
+
+(define (f0)
+  (-> ((A : (-> ((_ : dim) (_ : dim)) (Type 0))) (t : (R A 0)) (k : dim))
+    (A k 0))
+  (lambda (A t (k : dim)) (coe 0 k (k) (A k 0) (extract t a0))))
+
+(define (f1)
+  (-> ((A : (-> ((_ : dim) (_ : dim)) (Type 0))) (t : (R A 0)) (k : dim))
+    (A k 1))
+  (lambda (A t (k : dim)) (coe 0 k (k) (A k 1) (extract t a1))))
+
+(define (pE)
+  (-> ((A : (-> ((_ : dim) (_ : dim)) (Type 0))) (t : (R A 0)))
+    (path-over (i) (A 1 i) (f0 A t 1) (f1 A t 1)))
+  (lambda (A t)
+    (coe 0 1 (k) (path-over (i) (A k i) (f0 A t k) (f1 A t k)) (extract t p))))
+
+(define (agree0)
+  (-> ((A : (-> ((_ : dim) (_ : dim)) (Type 0))) (t : (R A 0)))
+    (path (A 1 0) (extract (go A t) a0) (f0 A t 1)))
+  (lambda (A t) (cube (z) (extract (go A t) a0))))
+
+(define (agreeP)
+  (-> ((A : (-> ((_ : dim) (_ : dim)) (Type 0))) (t : (R A 0)))
+    (path
+      (path-over (i) (A 1 i) (f0 A t 1) (f1 A t 1))
+      (extract (go A t) p)
+      (pE A t)))
+  (lambda (A t) (cube (z) (pE A t))))
+
+;; and the coerced path still has the coerced endpoints definitionally (p @ 0 ≡ a0 after coe)
+(define (ends)
+  (-> ((A : (-> ((_ : dim) (_ : dim)) (Type 0))) (t : (R A 0)))
+    (path (A 1 0) (at (extract (go A t) p) 0) (extract (go A t) a0)))
+  (lambda (A t) (cube (z) (extract (go A t) a0))))

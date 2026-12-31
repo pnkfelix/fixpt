@@ -1,0 +1,37 @@
+;; expect: accept
+;; stage: K2b
+;; theory: G8
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row G8 at the indexed sort of a declaration with two sorts: a field
+;; of the other sort is coerced at that sort.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data-group () ((A : (Type 0))) (Type 0) ((Tree) (Forest (_ : ℕ)))
+  (node (_ : A) (n : ℕ) (_ : (Forest n)) (target Tree))
+  (fnil (target Forest zero))
+  (fcons (n : ℕ) (_ : Tree) (_ : (Forest n)) (target Forest (suc n))))
+
+(define (row)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (r : dim)
+     (s : dim)
+     (n : ℕ)
+     (t : (Tree (A r)))
+     (f : (Forest (A r) n)))
+    (path
+      (Forest (A s) (coe r s (_) ℕ (suc n)))
+      (tcoe r s (z) (Forest (A z)) ((suc n)) (fcons n t f))
+      (fcoe
+        s
+        r
+        (z)
+        (Forest (A s) (coe z s (_) ℕ (suc (coe r z (_) ℕ n))))
+        (fcons
+          (coe r s (_) ℕ n)
+          (coe r s (z) (Tree (A z)) t)
+          (coe r s (z) (Forest (A z) (coe r z (_) ℕ n)) f)))))
+  (lambda (A (r : dim) (s : dim) n t f)
+    (cube (_) (tcoe r s (z) (Forest (A z)) ((suc n)) (fcons n t f)))))

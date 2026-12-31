@@ -1,0 +1,34 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; elim … ē(s) (fcoe r s (z. X ps ē(z)) v) is coe r s (w. P ē(w) (fcoe r w (z. …) v)) (elim … ē(r)
+;; v): the inner eliminator stands at the SOURCE indices, and the motive's line runs along the
+;; FILLER fcoe r w, not the whole coercion (Cavallo–Harper Fig. 9; docs/kernel/kan-data.md
+;; "Coercion"). v is a variable, so the inner eliminator stays stuck and shows its index. The
+;; right-hand side is written out from the paper's rule.
+
+(data (Id) ((A : (Type 0)) (a : A)) ((b : A)) (Type 0) (refl (target a)))
+
+(define (elimFcoe)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (b : A)
+     (p : (path A a b))
+     (P : (-> ((y : A) (_ : (Id A a y))) (Type 0)))
+     (d : (P a refl))
+     (v : (Id A a a)))
+    (path
+      (P b (fcoe 0 1 (z) (Id A a (at p z)) v))
+      ((eliminator Id 0) A a P d b (fcoe 0 1 (z) (Id A a (at p z)) v))
+      (coe
+        0
+        1
+        (w)
+        (P (at p w) (fcoe 0 w (z) (Id A a (at p z)) v))
+        ((eliminator Id 0) A a P d a v))))
+  (lambda (A a b p P d v)
+    (cube
+      (_)
+      ((eliminator Id 0) A a P d b (fcoe 0 1 (z) (Id A a (at p z)) v)))))

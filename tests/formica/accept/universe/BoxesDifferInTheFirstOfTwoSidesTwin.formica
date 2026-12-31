@@ -1,0 +1,55 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Both sides agree (docs/kernel/theory.md, P7).
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (K) (-> ((_ : Bool)) Bool) (lambda (_) true))
+
+(define (IsEquivK)
+  (Type 0)
+  (-> ((b : Bool)) ((inst is-contr 0) ((inst fiber 0) Bool Bool K b))))
+
+(define (kEquiv)
+  (-> ((_ : IsEquivK)) ((inst equiv 0) Bool Bool))
+  (lambda (c) (product (0 K) (1 c))))
+
+(define (uaK)
+  (-> ((_ : IsEquivK)) (path (Type 0) Bool Bool))
+  (lambda (c) (cube (x) (V x Bool Bool (kEquiv c)))))
+
+(define (FK)
+  (-> ((_ : IsEquivK) (j : dim)) (Type 0))
+  (lambda (c (j : dim))
+    (hcom
+      1
+      0
+      (Type 0)
+      (((= j 0) (z) (at (uaK c) z)) ((= j 1) (z) (at (uaK c) z)))
+      Bool)))
+
+(define (row)
+  (->
+    ((c : IsEquivK)
+     (j : dim)
+     (P : (-> ((_ : (FK c j))) (Type 0)))
+     (_
+       :
+       (P
+         (box
+           1
+           0
+           Bool
+           (((= j 0) (z) (at (uaK c) z) true)
+            ((= j 1) (z) (at (uaK c) z) true))
+           true))))
+    (P
+      (box
+        1
+        0
+        Bool
+        (((= j 0) (z) (at (uaK c) z) true) ((= j 1) (z) (at (uaK c) z) true))
+        true)))
+  (lambda (c (j : dim) P x) x))

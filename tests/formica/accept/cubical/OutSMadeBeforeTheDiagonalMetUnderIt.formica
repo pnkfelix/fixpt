@@ -1,0 +1,20 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The systems that two stuck out_s hold are compared; each is that of the type of y. The out_s in the body is made
+;; BEFORE the face (bound by a let, both clauses kept) and met under i = j against the two made under it (clauses merged).
+
+(define (row)
+  (->
+    ((A : (Type 0))
+     (g : (-> ((_ : dim)) A))
+     (i : dim)
+     (j : dim)
+     (y
+       :
+       (sub A ((or (= i 0) (= j 0)) (system ((= i 0) (g j)) ((= j 0) (g i))))))
+     (holds (= i j)))
+    (path A (out-sub y) (out-sub y)))
+  (lambda (A g (i : dim) (j : dim) y)
+    (let ((v : A (out-sub y))) (lambda ((holds (= i j))) (cube (_) v)))))

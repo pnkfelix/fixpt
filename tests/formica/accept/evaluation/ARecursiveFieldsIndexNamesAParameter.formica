@@ -1,0 +1,55 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The index of a recursive field names a parameter, and the hypothesis has the motive at that index.
+
+(data (N) () () (Type 0) (zero) (suc (_ : N)))
+
+(define (Fm)
+  (-> ((_ : N)) (Type 0))
+  (lambda (n)
+    ((eliminator N 1) (lambda (_) (Type 0)) (productof) (lambda (_ _) N) n)))
+
+(data (D) ((n : N) (m : N)) ((_ : N)) (Type 0)
+  (e (k : N) (target k))
+  (c (_ : N) (_ : (D n)) (target (suc (suc (suc (suc (suc zero))))))))
+
+(axiom (h) (-> ((k : N) (_ : (Fm k))) N))
+
+(axiom (one) (Fm (suc (suc (suc (suc (suc zero)))))))
+
+(define (f)
+  (->
+    ((u : (productof))
+     (_ : (D zero (suc zero) (suc (suc (suc (suc (suc zero)))))))
+     (_ : (Fm (suc (suc (suc (suc (suc zero))))))))
+    N)
+  (lambda (u x)
+    ((eliminator D 0)
+     zero
+     (suc zero)
+     (lambda (k _) (-> ((_ : (Fm k))) N))
+     (lambda (k a) (h k a))
+     (lambda (_ _ r a) (r u))
+     (suc (suc (suc (suc (suc zero)))))
+     x)))
+
+(define (t)
+  (->
+    ((y : (D zero (suc zero) zero))
+     (u : (productof))
+     (v : (productof))
+     (P : (-> ((_ : N)) (Type 0)))
+     (_ : (P (f u (c (suc (suc (suc zero))) y) (suc zero)))))
+    (P
+      ((eliminator D 0)
+       zero
+       (suc zero)
+       (lambda (k _) (-> ((_ : (Fm k))) N))
+       (lambda (k a) (h k a))
+       (lambda (_ _ r a) (r u))
+       zero
+       y
+       v)))
+  (lambda (y u v P p) p))

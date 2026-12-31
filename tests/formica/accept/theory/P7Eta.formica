@@ -1,0 +1,24 @@
+;; expect: accept
+;; stage: K3
+;; theory: P7.η
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row P7: t = box(t, cap(t)), at generic r, s and φ.
+
+(define (row α)
+  (->
+    ((r : dim)
+     (s : dim)
+     (φ : cof)
+     (b : (-> ((z : dim) (holds (or (= z r) φ))) (Type α)))
+     (t : (hcom r s (Type α) ((φ (z) (b z holds))) (b r holds))))
+    (path
+      (hcom r s (Type α) ((φ (z) (b z holds))) (b r holds))
+      t
+      (box
+        r
+        s
+        (b r holds)
+        ((φ (z) (b z holds) t))
+        (cap r s (b r holds) ((φ (z) (b z holds))) t))))
+  (lambda ((r : dim) (s : dim) (φ : cof) b t) (cube (_) t)))

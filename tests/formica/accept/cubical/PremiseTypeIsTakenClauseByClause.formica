@@ -1,0 +1,64 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The type at which an agreement premise checks or compares is the type as it is ON THAT CLAUSE (docs/kernel/cubical.md
+;; "Agreement premises"). `P @ i` is `One` where i = 0 and `Bool` where i = 1. `One` has one element
+;; (η at a record with no fields, docs/kernel/core.md "records"), so where i = 0 the variables x and y agree, and where
+;; i = 1 the component b is a Bool. A face of two clauses, `i = 0 ∨ i = 1`, must therefore take the type clause by clause:
+;; with the first clause's type for both, b would be checked at One.
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(record (One) () (Type 0))
+
+;; an hcom's tubes are checked at its type, held to the cap and to each other, clause by clause
+(define (tubesAtTheTypeOnEachClause)
+  (->
+    ((P : (path (Type 0) One Bool))
+     (x : One)
+     (y : One)
+     (b : Bool)
+     (i : dim)
+     (q : (ext (i) (at P i) ((= i 0) x) ((= i 1) b))))
+    (at P i))
+  (lambda (P x y b (i : dim) q)
+    (hcom
+      0
+      1
+      (at P i)
+      (((or (= i 0) (= i 1)) (z) (system ((= i 0) y) ((= i 1) b)))
+       ((= i 0) (z) x))
+      (at q i))))
+
+;; an extension type's face is checked at the family, clause by clause
+(define (faceAtTheFamilyOnEachClause)
+  (->
+    ((P : (path (Type 0) One Bool))
+     (x : One)
+     (b : Bool)
+     (_
+       :
+       (ext
+         (i)
+         (at P i)
+         ((or (= i 0) (= i 1)) (system ((= i 0) x) ((= i 1) b))))))
+    Bool)
+  (lambda (P x b s) true))
+
+;; two faces are held to each other at the family where both hold
+(define (facesAgreeAtTheFamilyWhereBothHold)
+  (->
+    ((P : (path (Type 0) One Bool))
+     (x : One)
+     (y : One)
+     (b : Bool)
+     (_
+       :
+       (ext
+         (i)
+         (at P i)
+         ((or (= i 0) (= i 1)) (system ((= i 0) x) ((= i 1) b)))
+         ((= i 0) y))))
+    Bool)
+  (lambda (P x y b s) true))

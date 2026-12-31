@@ -1,0 +1,9 @@
+;; expect: reject TypeMismatch bad
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/interface.md, `add_assumed_definition`: the door checks that the type is a type or a pretype.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(axiom (bad) (path ℕ zero ℕ))

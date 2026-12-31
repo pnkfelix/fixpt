@@ -1,0 +1,31 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Both compositions have the tube p, so u's type is the type asked for.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (ok)
+  (->
+    ((n : ℕ)
+     (m : ℕ)
+     (p : (path ℕ n m))
+     (q : (path ℕ n m))
+     (Q : (-> ((_ : ℕ)) (Type 0)))
+     (l : dim)
+     (_
+       :
+       (Q
+         ((eliminator ℕ 0)
+          (lambda (u) ℕ)
+          zero
+          (lambda (k ih) k)
+          (hcom 0 1 ℕ (((= l 0) (z) (at p z))) n)))))
+    (Q
+      ((eliminator ℕ 0)
+       (lambda (u) ℕ)
+       zero
+       (lambda (k ih) k)
+       (hcom 0 1 ℕ (((= l 0) (z) (at p z))) n))))
+  (lambda (n m p q Q (l : dim) u) u))

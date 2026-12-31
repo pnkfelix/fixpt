@@ -1,0 +1,11 @@
+;; expect: reject ExpectedDimension D
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The live twin of accept/hits/ADeadTubeInAFieldsTypeIsNotTyped: a term field as the argument of a function from 𝕀.
+;; Here that is the field's type itself, with no tube round it, so it is typed, and refused for what it is. In the
+;; dead position nothing is typed, and it is accepted.
+(data (D) () () (Type 0)
+  (c0
+    (x : (productof))
+    (_ : ((the (-> ((_ : dim)) (Type 0)) (lambda ((i : dim)) (productof))) x))))

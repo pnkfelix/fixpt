@@ -1,0 +1,14 @@
+;; expect: reject IllSorted claim
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Under a false face a term need only be a raw term (docs/kernel/raw-terms.md), and a definition is no dimension there either.
+;; Twin: accept/cubical/ADefinitionForADimensionUnderAFalseFaceTwin.core.antt.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (d) ℕ zero)
+
+(define (claim)
+  (-> ((A : (Type 0)) (B : (Type 0)) (b : B) (holds (= 0 1))) A)
+  (lambda (A B b (holds (= 0 1))) (coe d 1 (z) A b)))

@@ -1,0 +1,34 @@
+;; expect: accept
+;; stage: K1
+;; theory: HE.2
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, "The Kan equations", Ext, third line, at generic ends and a cofibration
+;; variable:
+;; hcom^{r⇝s}_{Ext(A; φ ↦ u)} ⟨ψ ↦ z.t⟩ e
+;;   = elam(ī ↦ in_s(hcom^{r⇝s}_{A ī} ⟨φ ↦ _.u ∣ ψ ↦ z. t @ ī⟩ (e @ ī))).
+;; Cap and tube are one partial element t (H1).
+
+(define (row)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (u : (A 0))
+     (r : dim)
+     (s : dim)
+     (ψ : cof)
+     (t : (-> ((z : dim) (holds (or (= z r) ψ))) (ext (i) (A i) ((= i 0) u)))))
+    (path
+      (ext (i) (A i) ((= i 0) u))
+      (hcom r s (ext (i) (A i) ((= i 0) u)) ((ψ (z) (t z holds))) (t r holds))
+      (cube
+        (i)
+        (hcom
+          r
+          s
+          (A i)
+          (((= i 0) (_) u) (ψ (z) (at (t z holds) i)))
+          (at (t r holds) i)))))
+  (lambda (A u (r : dim) (s : dim) (ψ : cof) t)
+    (cube
+      (_)
+      (hcom r s (ext (i) (A i) ((= i 0) u)) ((ψ (z) (t z holds))) (t r holds)))))

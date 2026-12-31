@@ -1,0 +1,20 @@
+;; expect: accept
+;; stage: K3
+;; theory: P6.f, J9.q
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row P6 with J9: two V types are equal from equal dimensions, here by a
+;; hypothesis (C4). They stand as arguments of a variable Q, that is, as elements of the universe.
+
+(define (row α)
+  (->
+    ((Q : (-> ((_ : (Type α))) (Type α)))
+     (A : (Type α))
+     (B : (Type α))
+     (e : ((inst equiv α) A B))
+     (i : dim)
+     (j : dim)
+     (holds (= i j))
+     (_ : (Q (V i A B e))))
+    (Q (V j A B e)))
+  (lambda (Q A B e (i : dim) (j : dim) (holds (= i j)) t) t))

@@ -1,0 +1,47 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The sides of a box agree pairwise (docs/kernel/theory.md, P7). Along a V line over a constant function `true` and `false` both
+;; coerce back to the cap. The second side meets neither of the others. The first and third differ where j = 0 and k = 0.
+;; twin: accept/universe/BoxFirstAndThirdSidesDisagreeTwin.core.antt; broken: the first side
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (K) (-> ((_ : Bool)) Bool) (lambda (_) true))
+
+(define (IsEquivK)
+  (Type 0)
+  (-> ((b : Bool)) ((inst is-contr 0) ((inst fiber 0) Bool Bool K b))))
+
+(define (kEquiv)
+  (-> ((_ : IsEquivK)) ((inst equiv 0) Bool Bool))
+  (lambda (c) (product (0 K) (1 c))))
+
+(define (uaK)
+  (-> ((_ : IsEquivK)) (path (Type 0) Bool Bool))
+  (lambda (c) (cube (x) (V x Bool Bool (kEquiv c)))))
+
+(define (FK)
+  (-> ((_ : IsEquivK) (i : dim) (j : dim) (k : dim)) (Type 0))
+  (lambda (c (i : dim) (j : dim) (k : dim))
+    (hcom
+      1
+      0
+      (Type 0)
+      (((= j 0) (z) (at (uaK c) z))
+       ((and (= i 0) (= j 1) (= k 1)) (z) (at (uaK c) z))
+       ((= k 0) (z) (at (uaK c) z)))
+      Bool)))
+
+(define (bad)
+  (-> ((c : IsEquivK) (i : dim) (j : dim) (k : dim)) (FK c i j k))
+  (lambda (c (i : dim) (j : dim) (k : dim))
+    (box
+      1
+      0
+      Bool
+      (((= j 0) (z) (at (uaK c) z) true)
+       ((and (= i 0) (= j 1) (= k 1)) (z) (at (uaK c) z) true)
+       ((= k 0) (z) (at (uaK c) z) false))
+      true)))

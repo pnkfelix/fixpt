@@ -1,0 +1,28 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; With the third face narrowed to j = 0 ∧ k = 0 every pair agrees on its overlap.
+;; Twin of reject/cubical/SplitFirstAndThirdComponentsDisagree.core.antt.
+
+(define (ok)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (b : A)
+     (p : (path A a b))
+     (i : dim)
+     (j : dim)
+     (k : dim)
+     (holds (or (= i 0) (= j 0) (and (= j 0) (= k 0)))))
+    A)
+  (lambda
+    (A
+      a
+      b
+      p
+      (i : dim)
+      (j : dim)
+      (k : dim)
+      (holds (or (= i 0) (= j 0) (and (= j 0) (= k 0)))))
+    (system ((= i 0) (at p j)) ((= j 0) a) ((and (= j 0) (= k 0)) a))))

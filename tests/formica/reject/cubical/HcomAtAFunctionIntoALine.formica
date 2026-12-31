@@ -1,0 +1,12 @@
+;; expect: reject IllSorted bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A function from 𝕀 is a pretype whatever its codomain, and so is a function from or into a pretype
+;; (docs/kernel/cubical.md, "The judgmental layer").
+;; `hcom` composes in a type.
+;; Here `A → 𝕀 → A`, a function whose codomain is a line, stands in that place.
+;; Accepted with `Ext (i. A) []` instead: accept/cubical/HcomAtALineTwin.core.antt.
+(define (bad)
+  (-> ((A : (Type 0)) (f : (-> ((_ : A) (_ : dim)) A)) (_ : A) (_ : dim)) A)
+  (lambda (A f) (hcom 0 1 (-> ((_ : A) (_ : dim)) A) () f)))

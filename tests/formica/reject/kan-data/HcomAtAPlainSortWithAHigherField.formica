@@ -1,0 +1,23 @@
+;; expect: reject TypeMismatch t
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; hcom at a plain sort pushes into a field of a higher inductive type as a formal composite, which is not the field itself.
+
+(data (B) () () (Type 0) (tt) (ff))
+
+(axiom (Q) (-> ((T : (Type 0)) (_ : T)) (Type 0)))
+
+(data (T1) () () (Type 0)
+  (base)
+  (one (_ : B))
+  (loop (i : dim) ((= i 0) base) ((= i 1) base)))
+
+(data (W) () () (Type 0) (w (_ : T1)))
+
+(define (t)
+  (->
+    ((i : dim)
+     (_ : (Q W (hcom 0 1 W (((= i 0) (j) (w (one tt)))) (w (one tt))))))
+    (Q W (w (one tt))))
+  (lambda ((i : dim) x) x))

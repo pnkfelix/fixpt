@@ -1,0 +1,10 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/cubical.md, the cubical subtype: its base is a type or a pretype (theory.md, J6).
+;; Here the base is `(𝕀 → A) → A`, a function whose domain is a line.
+(define (ok)
+  (-> ((A : (Type 0)) (f : (-> ((_ : (-> ((_ : dim)) A))) A)))
+    (sub (-> ((_ : (-> ((_ : dim)) A))) A) (#t f)))
+  (lambda (A f) (in-sub f)))

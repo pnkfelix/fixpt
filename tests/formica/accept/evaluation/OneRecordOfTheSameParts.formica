@@ -1,0 +1,24 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The twin of three fixtures under reject/evaluation, which name it.
+(data (T) () () (Type 0) (a) (b))
+
+(define (sameParts)
+  (->
+    ((x : T)
+     (y : T)
+     (Q : (-> ((_ : (productof (u T) (v T) (w T)))) (Type 0)))
+     (_ : (Q (product (u x) (v x) (w x)))))
+    (Q (product (u x) (v x) (w x))))
+  (lambda (x y Q q) q))
+
+(define (otherOrder)
+  (->
+    ((x : T)
+     (y : T)
+     (Q : (-> ((_ : T)) (Type 0)))
+     (_ : (Q (extract (the (productof (u T) (v T)) (product (u x) (v y))) u))))
+    (Q (extract (the (productof (v T) (u T)) (product (v y) (u x))) u)))
+  (lambda (x y Q q) q))

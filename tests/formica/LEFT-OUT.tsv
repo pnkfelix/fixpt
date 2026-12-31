@@ -1,0 +1,220 @@
+fixture	reason
+accept/axioms/AClauseOfASymbolAndAnEquation	a proposition symbol or a sealed constant
+accept/axioms/AClosedTermTypedUnderOneSymbolAloneTwin	a proposition symbol or a sealed constant
+accept/axioms/ACoercedCompositeReadsASealedFieldType	a proposition symbol or a sealed constant
+accept/axioms/AFunctionTypeOpensAfterAFace	a proposition symbol or a sealed constant
+accept/axioms/APathConstructorsBoundaryOpensBetweenTwoFaces	a proposition symbol or a sealed constant
+accept/axioms/ASymbolAbsorbsItsConjunctionWithAFace	a proposition symbol or a sealed constant
+accept/axioms/ASymbolOpensTheTypeOfAnEarlierLet	a proposition symbol or a sealed constant
+accept/axioms/TwoSymbolsInTurnOpenADeepTerm	a proposition symbol or a sealed constant
+accept/axioms/TypeOfAReferenceUnderASymbolTwin	a proposition symbol or a sealed constant
+accept/core/ASymbolNamedUnderscore	a proposition symbol or a sealed constant
+accept/core/NamesWithEscapesReadBack	a name with a bar or a backslash
+accept/cubical/ATermTypedOnOneFaceOfASystemAloneTwin	a proposition symbol or a sealed constant
+accept/cubical/ATypeOnAFaceIsFormedUnderIt	a proposition symbol or a sealed constant
+accept/cubical/Prelude	of another origin, with a licence of its own
+accept/evaluation/DeclaredTypeOffTheSymbolTwin	a proposition symbol or a sealed constant
+accept/evaluation/DefinitionTypeOffTheSymbolTwin	a proposition symbol or a sealed constant
+accept/evaluation/OneCallUnderItsFaceAgain	a proposition symbol or a sealed constant
+accept/hits/SetTruncElimIntoSets	of another origin, with a licence of its own
+accept/indexed-families/FcoeParametersUnderASymbol	a proposition symbol or a sealed constant
+accept/sealed/ABoundOfSeveralSymbolsAndTop	a proposition symbol or a sealed constant
+accept/sealed/ACallRememberedUnderASymbolOpensNothingOutsideTwin	a proposition symbol or a sealed constant
+accept/sealed/ACompositionLooksAtATubeUnderItsSymbol	a proposition symbol or a sealed constant
+accept/sealed/ADeadTubeUnderASymbol	a proposition symbol or a sealed constant
+accept/sealed/ADeclarationsTelescopesUnderASymbol	a proposition symbol or a sealed constant
+accept/sealed/ADefinitionThatMentionsASealedConstantUnfoldsWithIt	a proposition symbol or a sealed constant
+accept/sealed/AFaceNamesASealedConstant	a proposition symbol or a sealed constant
+accept/sealed/AFieldAtASealedTypeUnderItsSymbol	a proposition symbol or a sealed constant
+accept/sealed/ARecursiveDeclarationWithASealedFieldType	a proposition symbol or a sealed constant
+accept/sealed/AReferenceLookedThroughOutsideItsSymbolComputesUnderIt	a proposition symbol or a sealed constant
+accept/sealed/ASealOpensUnderFiveSymbols	a proposition symbol or a sealed constant
+accept/sealed/ASealOverTwoSymbolsStaysShutUnderOneTwin	a proposition symbol or a sealed constant
+accept/sealed/ASealWithNoSymbolIsTransparent	a proposition symbol or a sealed constant
+accept/sealed/ASealedConstantAtAPretype	a proposition symbol or a sealed constant
+accept/sealed/ASealedConstantWhoseTermDependsOnTheLevel	a proposition symbol or a sealed constant
+accept/sealed/ASealedConstantWithLevelParameters	a proposition symbol or a sealed constant
+accept/sealed/ASealedLemmaIsUsedWhereNothingUnfolds	a proposition symbol or a sealed constant
+accept/sealed/AStuckReferenceIsItsOwnNormalForm	a proposition symbol or a sealed constant
+accept/sealed/AStuckReferenceUnderADimension	a proposition symbol or a sealed constant
+accept/sealed/ASymbolAbsorbsWhatItEntails	a proposition symbol or a sealed constant
+accept/sealed/ASymbolEntailsItsBound	a proposition symbol or a sealed constant
+accept/sealed/ASymbolIsACofibration	a proposition symbol or a sealed constant
+accept/sealed/ASymbolOnATubeAndInASystem	a proposition symbol or a sealed constant
+accept/sealed/ASymbolWithADottedName	a proposition symbol or a sealed constant
+accept/sealed/AnEquationHeldUnderASymbolAskedOutsideItTwin	a proposition symbol or a sealed constant
+accept/sealed/AnOpaqueDefinitionAndALemmaThatUnfoldsIt	a proposition symbol or a sealed constant
+accept/sealed/AnOpaqueDefinitionThatUnfoldsAnother	a proposition symbol or a sealed constant
+accept/sealed/CoeInASealedTypeComputesUnderItsSymbol	a proposition symbol or a sealed constant
+accept/sealed/EtaAtAStuckReference	a proposition symbol or a sealed constant
+accept/sealed/TheOrderHoldsInASystemsFace	a proposition symbol or a sealed constant
+accept/sealed/TheOrderOnSymbolsIsTransitive	a proposition symbol or a sealed constant
+accept/sealed/TwoFieldsTypedOnlyUnderASymbol	a proposition symbol or a sealed constant
+accept/sealed/TwoStuckReferencesAreComparedAsNeutrals	a proposition symbol or a sealed constant
+accept/sealed/TypeOfAStuckVariableAtASealedType	a proposition symbol or a sealed constant
+accept/sealed/UnderItsSymbolASealedConstantIsItsTerm	a proposition symbol or a sealed constant
+accept/universe/TheCapTypeOfABoxUnderASidesFace	a proposition symbol or a sealed constant
+accept/universe/TheEndOfABoxUnderASidesFace	a proposition symbol or a sealed constant
+accept/universe/TheLineOfABoxsSideUnderItsFace	a proposition symbol or a sealed constant
+accept/universe/TheStartOfABoxUnderASidesFace	a proposition symbol or a sealed constant
+accept/universe/TwoSidesOfABoxAgreeAtEitherLine	a proposition symbol or a sealed constant
+accept/universe/TwoSidesOfABoxAgreeAtTheLinesEnd	a proposition symbol or a sealed constant
+accept/universe/TwoSidesOfABoxAgreeWhereBothHold	a proposition symbol or a sealed constant
+accept/universe/TwoTubesOfACompositeAgreeWhereBothHold	a proposition symbol or a sealed constant
+reject/axioms/AClosedTermTypedUnderOneSymbolAlone	a proposition symbol or a sealed constant
+reject/axioms/AnAxiomWithADefiningEquation	about AnTT's own syntax
+reject/axioms/TypeOfAReferenceUnderASymbol	a proposition symbol or a sealed constant
+reject/core/ABackslashOutsideQuotes	about AnTT's own syntax
+reject/core/ABraceAfterElimBeginsLevelArguments	about AnTT's own syntax
+reject/core/AConstructorWithALeadingZeroAfterADot	about AnTT's own syntax
+reject/core/AConstructorsFieldsEndAtItsParenthesis	about AnTT's own syntax
+reject/core/AGivenLabelWithALeadingZero	about AnTT's own syntax
+reject/core/AGroupsTypeIsReadOutsideTheGroup	an unbound name with a mark
+reject/core/ALabelWithALeadingZero	about AnTT's own syntax
+reject/core/ALevelParameterDeclaredTwice	about AnTT's own syntax
+reject/core/ALevelWithALeadingZero	about AnTT's own syntax
+reject/core/ALevelsSummandWithALeadingZero	about AnTT's own syntax
+reject/core/AMarkAfterElim	about AnTT's own syntax
+reject/core/AMarkOfZero	about AnTT's own syntax
+reject/core/AMarkOnALabel	about AnTT's own syntax
+reject/core/AMarkOnALevel	about AnTT's own syntax
+reject/core/AMarkPastAllConstructorsOfAName	an unbound name with a mark
+reject/core/AMarkPastTheLastBinding	an unbound name with a mark
+reject/core/AMarkThatReachesTwoConstructors	about AnTT's naming
+reject/core/AMarkThatRunsOnIntoAWord	about AnTT's own syntax
+reject/core/AMarkWhereANameIsBound	about AnTT's own syntax
+reject/core/AMarkWithALeadingZero	about AnTT's own syntax
+reject/core/ANamedProductBeforeAnArrow	about AnTT's own syntax
+reject/core/ANumberTooLargeToRead	about AnTT's own syntax
+reject/core/APairKeptWhereASealOpensHoldsThereAlone	a proposition symbol or a sealed constant
+reject/core/AProjectionTooLargeForANumber	about AnTT's own syntax
+reject/core/AProjectionWithALeadingZero	about AnTT's own syntax
+reject/core/AProjectionWithALeadingZeroAtTheNumber	about AnTT's own syntax
+reject/core/AnEndpointWithALeadingZero	about AnTT's own syntax
+reject/core/AnEscapeThatIsNotNeeded	about AnTT's own syntax
+reject/core/AnEscapeWithALeadingZero	about AnTT's own syntax
+reject/core/AnOwnSortIsNotInViewInAParametersType	an unbound name with a mark
+reject/core/AnUnderscoreAtZeroIsNoMark	about AnTT's own syntax
+reject/core/BracketTightAfterABindersDot	about AnTT's own syntax
+reject/core/EmptyBinderGroupInALambda	about AnTT's own syntax
+reject/core/EmptyBracesAfterElim	about AnTT's own syntax
+reject/core/EmptyLevelBracesOnData	about AnTT's own syntax
+reject/core/EmptyLevelBracesOnRecord	about AnTT's own syntax
+reject/core/HiddenCharacterInCommentEnd	about AnTT's own syntax
+reject/core/HiddenCharacterInName	about AnTT's own syntax
+reject/core/IndentedBeforeTheFirstDeclaration	about AnTT's own syntax
+reject/core/LevelArgumentsAfterAParenthesis	about AnTT's own syntax
+reject/core/LevelArgumentsAfterAParenthesizedSortsLabel	about AnTT's own syntax
+reject/core/LineBelowAQuotedCommentOpener	about AnTT's own syntax
+reject/core/Metavariable	a hole
+reject/core/OnlyIndentedText	about AnTT's own syntax
+reject/core/OwnConstructorNamedPrim	about AnTT's own syntax
+reject/core/RightToLeftLettersSwapCodeAndComment	about AnTT's own syntax
+reject/core/SortAtOtherLevelsInItsOwnDeclaration	a type in its own declaration at other levels
+reject/core/SpaceBeforeAQuotedProjectionsDot	about AnTT's own syntax
+reject/core/TabBetweenTokens	about AnTT's own syntax
+reject/core/TrailingBarInASystem	about AnTT's own syntax
+reject/core/UnclosedCommentBeforeTheFirstDeclaration	about AnTT's own syntax
+reject/core/UsersNameUnderPrimDotted	a name in the module Prim that is not there
+reject/cubical/ANumberOverOneWhereADimensionIsWanted	about AnTT's own syntax
+reject/cubical/AProofBinderHidesADefinitionNamedStar	a variable for a proof, which Formica has not
+reject/cubical/AProofBinderHidesAVariableNamedStar	a variable for a proof, which Formica has not
+reject/cubical/AProofVariableAsTheFaceOfASplit	a variable for a proof, which Formica has not
+reject/cubical/AProofVariableAsTheFaceOfATube	a variable for a proof, which Formica has not
+reject/cubical/AProofVariableWhereACofibrationIsWanted	a variable for a proof, which Formica has not
+reject/cubical/AProofVariableWhereAProofIsWanted	a variable for a proof, which Formica has not
+reject/cubical/ATermTypedOnOneFaceOfASystemAlone	a proposition symbol or a sealed constant
+reject/cubical/ATermTypedUnderAFaceOfSeveralVariablesAlone	a proposition symbol or a sealed constant
+reject/cubical/ATermTypedUnderOneOuterFaceAlone	a proposition symbol or a sealed constant
+reject/cubical/ATermTypedUnderTwoNestedFacesAlone	a proposition symbol or a sealed constant
+reject/cubical/ProofVariableLetBound	a variable for a proof, which Formica has not
+reject/cubical/ProofVariableLetBoundInAType	a variable for a proof, which Formica has not
+reject/cubical/ProofVariableNamedByAPiLetBound	a variable for a proof, which Formica has not
+reject/cubical/ProofVariableUnderAnAnnotation	a variable for a proof, which Formica has not
+reject/cubical/SplitOfProofsLetBound	a variable for a proof, which Formica has not
+reject/evaluation/DeclaredTypeOffTheSymbol	a proposition symbol or a sealed constant
+reject/evaluation/DefinitionTypeOffTheSymbol	a proposition symbol or a sealed constant
+reject/evaluation/OneCallOffTheSymbol	a proposition symbol or a sealed constant
+reject/hits/ConstructorTwiceThenUsed	an ambiguous constructor, which only names decide
+reject/hits/FaceAppliesAPathConstructorAtARespelledParameter	a type in its own declaration at other parameters
+reject/hits/HoleInFace	a hole
+reject/hits/HoleInTubeCofibration	a hole
+reject/hits/HoleUnderInfinitaryLambda	a hole
+reject/hits/ParametersPermutedInFace	a type in its own declaration at other parameters
+reject/hits/PathConstructorInFaceAtOtherLevels	a type in its own declaration at other levels
+reject/hits/PathConstructorInFaceWithoutLevels	levels left out where Formica has none to write
+reject/indexed-families/FcoeFaceWrongParameter	a type in its own declaration at other parameters
+reject/indexed-families/HoleInCompositionIndex	a hole
+reject/indexed-families/MixedMutualForms	about AnTT's own syntax
+reject/indexed-families/SortsInTwoUniverses	about AnTT's own syntax
+reject/indexed-families/TargetArity	about AnTT's own syntax
+reject/sealed/ABareReferenceAtTheSubtype	a proposition symbol or a sealed constant
+reject/sealed/ABoundThatIsFalse	a proposition symbol or a sealed constant
+reject/sealed/ABoundThatNamesItsOwnSymbol	a proposition symbol or a sealed constant
+reject/sealed/ABoundWithADisjunction	a proposition symbol or a sealed constant
+reject/sealed/ACallAnsweredUnderASymbolIsNotGivenAgainOutsideIt	a proposition symbol or a sealed constant
+reject/sealed/ACallRememberedUnderASymbolOpensNothingOutside	a proposition symbol or a sealed constant
+reject/sealed/AConstructorsFieldAtASealedTypeWithoutItsSymbol	a proposition symbol or a sealed constant
+reject/sealed/ADefinitionHasNoSymbol	a proposition symbol or a sealed constant
+reject/sealed/ADefinitionUnfoldedUnderASymbolStaysSealedOutside	a proposition symbol or a sealed constant
+reject/sealed/AHeadFormFoundUnderAFaceAndASymbolNamesNoOtherVariable	a proposition symbol or a sealed constant
+reject/sealed/AReferenceFirstLookedThroughUnderItsSymbolStaysSealedOutside	a proposition symbol or a sealed constant
+reject/sealed/AReferenceIsNotItsTermOutsideItsSymbol	a proposition symbol or a sealed constant
+reject/sealed/ASealOverTwoSymbolsStaysShutUnderOne	a proposition symbol or a sealed constant
+reject/sealed/ASealUnderADisjunction	a proposition symbol or a sealed constant
+reject/sealed/ASealUnderADisjunctionInsideAConjunction	a proposition symbol or a sealed constant
+reject/sealed/ASealUnderAFalseFace	a proposition symbol or a sealed constant
+reject/sealed/ASealUnderAnEquation	a proposition symbol or a sealed constant
+reject/sealed/ASealUnderItsOwnSymbol	a proposition symbol or a sealed constant
+reject/sealed/ASealedConstantAtALetAroundASubtype	a proposition symbol or a sealed constant
+reject/sealed/ASealedConstantAtAPretypeStaysSealed	a proposition symbol or a sealed constant
+reject/sealed/ASealedConstantAtATypeThatIsNoSubtype	a proposition symbol or a sealed constant
+reject/sealed/ASealedConstantHasNoSymbol	a proposition symbol or a sealed constant
+reject/sealed/ASealedConstantUnderATelescope	a proposition symbol or a sealed constant
+reject/sealed/ASealedConstantWhoseTermDependsOnTheLevel	a proposition symbol or a sealed constant
+reject/sealed/ASealedConstantWhoseTermIsIllTyped	a proposition symbol or a sealed constant
+reject/sealed/ASealedConstantWhoseTypeNeedsTheSymbol	a proposition symbol or a sealed constant
+reject/sealed/ASealedConstantWithADefiningEquation	about AnTT's own syntax
+reject/sealed/ASealedLemmaWhoseFaceLeavesOutTheSymbol	a proposition symbol or a sealed constant
+reject/sealed/ASealedNameTakenTwice	a proposition symbol or a sealed constant
+reject/sealed/AStuckCoeAlongASealedTypeIsNotItsArgument	a proposition symbol or a sealed constant
+reject/sealed/AStuckReferenceUnderADimension	a proposition symbol or a sealed constant
+reject/sealed/ASymbolApplied	about AnTT's own syntax
+reject/sealed/ASymbolDeclaredTwice	a proposition symbol or a sealed constant
+reject/sealed/ASymbolInAConstructorsFace	a proposition symbol or a sealed constant
+reject/sealed/ASymbolInAnExtensionTypesFace	a proposition symbol or a sealed constant
+reject/sealed/ASymbolIsNotTrue	a proposition symbol or a sealed constant
+reject/sealed/ASymbolOfABracketedName	about AnTT's own syntax
+reject/sealed/ASymbolOnATubeInAConstructorsFace	a proposition symbol or a sealed constant
+reject/sealed/ASymbolUsedAsATerm	a proposition symbol or a sealed constant
+reject/sealed/ASymbolWithADottedNameUnquoted	about AnTT's own syntax
+reject/sealed/ASymbolWithAMark	about AnTT's own syntax
+reject/sealed/ASymbolWithLevelArguments	about AnTT's own syntax
+reject/sealed/ASymbolWithoutABoundEntailsNothing	a proposition symbol or a sealed constant
+reject/sealed/ASymbolsNameIsNoTerm	a proposition symbol or a sealed constant
+reject/sealed/AValueLookedAtUnderASymbolStaysSealedOutside	a proposition symbol or a sealed constant
+reject/sealed/AnEliminatorsMethodAtASealedTypeWithoutItsSymbol	a proposition symbol or a sealed constant
+reject/sealed/AnEquationHeldUnderASymbolAskedOutsideIt	a proposition symbol or a sealed constant
+reject/sealed/AnotherSymbolUnfoldsNothing	a proposition symbol or a sealed constant
+reject/sealed/CoeInASealedTypeComputesUnderItsSymbol	a proposition symbol or a sealed constant
+reject/sealed/OutSOfAReferenceToASealedConstant	a proposition symbol or a sealed constant
+reject/sealed/ReflAtAnOpaqueDefinitionWithoutItsSymbol	a proposition symbol or a sealed constant
+reject/sealed/TheOrderOnSymbolsGoesOneWay	a proposition symbol or a sealed constant
+reject/sealed/TheSymbolOfADataType	a proposition symbol
+reject/sealed/TheSymbolOfANameThatIsNotAdmitted	a proposition symbol
+reject/sealed/TwoSymbolsAreTwoCofibrations	a proposition symbol or a sealed constant
+reject/sealed/UnderADisjunctionOfSymbolsNothingUnfolds	a proposition symbol or a sealed constant
+reject/sealed/UnderItsSymbolASealedConstantIsItsTerm	a proposition symbol or a sealed constant
+reject/signatures/AConstructorThatEndsInNoSortOfItsDeclaration	about AnTT's own syntax
+reject/signatures/ADataTypesLevelParameterDeclaredTwice	about AnTT's own syntax
+reject/signatures/ADataTypesUniverseIsNoUniverse	about AnTT's own syntax
+reject/signatures/ARecordWithAHoleInADeadPosition	a hole
+reject/signatures/ARecordWithAHoleInADeadPositionOfAParameter	a hole
+reject/signatures/ARecordsUniverseIsNoUniverse	about AnTT's own syntax
+reject/signatures/AmbiguousConstructor	about AnTT's naming
+reject/signatures/ConstructorsAtTwoIndentations	about AnTT's own syntax
+reject/signatures/IndexedTarget	about AnTT's own syntax
+reject/signatures/ShadowedParameter	about AnTT's own syntax
+reject/theory/B5TheSortsParameterIsRespelled	a type in its own declaration at other parameters
+reject/theory/B6TheLinesParameterIsRespelled	a type in its own declaration at other parameters
+reject/universe/PrimHasNoSuch	a name in the module Prim that is not there

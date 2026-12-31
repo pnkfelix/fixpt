@@ -1,0 +1,29 @@
+;; expect: reject BoundaryMismatch x
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; On the firing discipline (docs/soundness-ledger.md, I6, (F)).
+;; Where the type a `cap` eliminates has computed, here under `j = 0`, the tubes it carries are
+;; free: typing asks only that each be a line of types from the cap type, and end in the principal's
+;; type. So two `cap`s on one principal, with different tubes, are both well typed there, and they
+;; are not equal. The kernel's conversion does not read the tubes of a stuck `cap`, so it must never
+;; meet the two stuck: under that face each has to fire first.
+;; Here one is an `hcom`'s tube and the other its cap, and the two meet in the premise that tube and
+;; cap agree.
+
+(define (x)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (Q1 : (path (Type 0) A B))
+     (Q2 : (path (Type 0) A B))
+     (j : dim)
+     (t : (hcom 0 1 (Type 0) (((= j 0) (z) (at Q1 z))) A)))
+    A)
+  (lambda (A B Q1 Q2 (j : dim) t)
+    (hcom
+      0
+      1
+      A
+      (((= j 0) (_) (cap 0 1 A (((= j 0) (z) (at Q2 z))) t)))
+      (cap 0 1 A (((= j 0) (z) (at Q1 z))) t))))

@@ -1,0 +1,29 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A definition used at level arguments is its body with those levels put for its parameters
+;; (docs/kernel/theory.md, row Δ1). So R {1} has the field A : Type 1 and R {w + 1} the field
+;; A : Type (w + 1), whatever level parameters the declaration that mentions them has.
+;; Twin of reject/core/RecordTypeAtALevelInstance.core.antt.
+
+(data (PUnit u) () () (Type u) (ptt))
+
+(define (R α) (Type (+ α 1)) (productof (A (Type α)) (a A) (B (Type α))))
+
+(define (r) (inst R 1) (product (A (Type 0)) (a (inst PUnit 0)) (B (Type 0))))
+
+(define (rUnder w)
+  (-> ((_ : (Type w))) (inst R 1))
+  (lambda (_) (product (A (Type 0)) (a (inst PUnit 0)) (B (Type 0)))))
+
+(define (s w)
+  (inst R (+ w 1))
+  (product (A (Type w)) (a (inst PUnit w)) (B (Type w))))
+
+;; asked of a projection's type and of the record type itself, not of a literal alone
+(define (proj) (-> ((_ : (inst R 1))) (Type 1)) (lambda (x) (extract x B)))
+
+(define (sameType)
+  (path (Type 2) (inst R 1) (productof (A (Type 1)) (a A) (B (Type 1))))
+  (cube (_) (inst R 1)))

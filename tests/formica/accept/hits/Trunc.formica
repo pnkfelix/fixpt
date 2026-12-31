@@ -1,0 +1,73 @@
+;; expect: accept
+;; stage: K2b
+;; nf: collapsed
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Propositional truncation ‖A‖₋₁ (docs/kernel/hits.md; docs/kernel/eliminators.md, the ‖A‖₋₁
+;; instance): `squash`'s faces are its two RECURSIVE arguments, so its method is a dependent path
+;; between their induction hypotheses — `(x : T)(hx : P x)(y : T)(hy : P y) → PathP (i. P (squash
+;; A x y i)) hx hy` — and `elim P m (squash A x y r) ≡ (m_sq x (elim … x) y (elim … y)) @ r`. A
+;; path constructor's term carries the declaration's parameters (`squash A x y i`; R3 as
+;; amended): its value must know them to compute a face with no type in hand. `rec` into a type
+;; with a chosen path between any two points is the usual recursor; `collapsed` pins ι on squash.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Trunc) ((A : (Type 0))) () (Type 0)
+  (inc (_ : A))
+  (squash (x : Trunc) (y : Trunc) (i : dim) ((= i 0) x) ((= i 1) y)))
+
+;; ‖A‖ is a proposition, by its constructor
+(define (isProp)
+  (-> ((A : (Type 0)) (x : (Trunc A)) (y : (Trunc A))) (path (Trunc A) x y))
+  (lambda (A x y) (cube (i) (squash A x y i))))
+
+(define (rec)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (_ : (-> ((u : B) (v : B)) (path B u v)))
+     (_ : (-> ((_ : A)) B))
+     (_ : (Trunc A)))
+    B)
+  (lambda (A B p f t)
+    ((eliminator Trunc 0) A (lambda (_) B) f (lambda (x hx y hy) (p hx hy)) t)))
+
+;; ι on the point constructor by refl, and on the path constructor at a variable dimension
+(define (rec-inc)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (p : (-> ((u : B) (v : B)) (path B u v)))
+     (f : (-> ((_ : A)) B))
+     (a : A))
+    (path B (rec A B p f (inc a)) (f a)))
+  (lambda (A B p f a) (cube (_) (f a))))
+
+(define (rec-squash)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (p : (-> ((u : B) (v : B)) (path B u v)))
+     (f : (-> ((_ : A)) B))
+     (x : (Trunc A))
+     (y : (Trunc A))
+     (i : dim))
+    (path
+      B
+      (rec A B p f (squash A x y i))
+      (at (p (rec A B p f x) (rec A B p f y)) i)))
+  (lambda (A B p f x y (i : dim)) (cube (_) (rec A B p f (squash A x y i)))))
+
+;; into ℕ with the constant path at equal points is not available (ℕ is a set but distinct
+;; numerals are not connected), so probe with a genuinely propositional target: Trunc ℕ itself
+(define (collapsed)
+  (path (Trunc ℕ) (inc zero) (inc (suc zero)))
+  (cube
+    (i)
+    (rec
+      ℕ
+      (Trunc ℕ)
+      (isProp ℕ)
+      (lambda (n) (inc n))
+      (squash ℕ (inc zero) (inc (suc zero)) i))))

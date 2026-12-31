@@ -1,0 +1,140 @@
+;; expect: reject TypeMismatch claim
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row E1; docs/kernel/theory.md, rows H5.3 and P3.η (a record with no field has one element).
+;; The composite v stands in an argument, read while k = 0 is open. Its tube is mk of the eliminator on node, whose first
+;; field is p @ j; the hypothesis of the infinitary field stands at that index, and the method hands it w1 j or w2 j, of
+;; type T (p @ j). Under k = 0 the composite is its tube at j := 1 (H5.3): the index is false, T false is ℕ, and w1 1 and
+;; w2 1 are two unknown elements of ℕ. The claim takes the two for one. That would be so at the index true only, where T is
+;; the record with no field; x1 and x2 are later dimensions, set to 0, that have nothing to do with the composite.
+;; The twin states the same substitution in a short text. That text has no false neighbor: a wrong index beside the
+;; right field does not type. So here the index is shown by the type at which two arguments are equal or not.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (T)
+  (-> ((_ : Bool)) (Type 0))
+  (lambda (b) ((eliminator Bool 1) (lambda (_) (Type 0)) (productof) ℕ b)))
+
+(data (D) () ((_ : Bool)) (Type 0)
+  (node
+    (a : Bool)
+    (u1 : (T a))
+    (u2 : (T a))
+    (f : (-> ((_ : ℕ)) (D a)))
+    (target false)))
+
+(data (Box) () () (Type 0) (mk (_ : (-> ((_ : ℕ)) ℕ))))
+
+(define (unb)
+  (-> ((_ : Box) (_ : ℕ)) ℕ)
+  (lambda (b)
+    ((eliminator Box 0) (lambda (_) (-> ((_ : ℕ)) ℕ)) (lambda (h) h) b)))
+
+(define (Mo)
+  (-> ((b : Bool) (_ : (D b))) (Type 0))
+  (lambda (b _) (-> ((_ : (T b))) ℕ)))
+
+(define (me)
+  (->
+    ((a : Bool)
+     (u1 : (T a))
+     (u2 : (T a))
+     (f : (-> ((_ : ℕ)) (D a)))
+     (ih : (-> ((y : ℕ) (_ : (T a))) ℕ))
+     (_ : ℕ))
+    ℕ)
+  (lambda (a u1 u2 f ih c)
+    (ih zero ((eliminator ℕ 0) (lambda (_) (T a)) u1 (lambda (_ _) u2) c))))
+
+(define (sink)
+  (->
+    ((P : (-> ((_ : ℕ)) (Type 0)))
+     (k : dim)
+     (v : Box)
+     (_
+       :
+       (->
+         ((x1 : dim)
+          (x2 : dim)
+          (holds (= k 0))
+          (holds (= x1 0))
+          (holds (= x2 0)))
+         (P (unb v (suc zero))))))
+    (productof))
+  (lambda (P (k : dim) v _) (product)))
+
+(define (src)
+  (->
+    ((P : (-> ((_ : ℕ)) (Type 0)))
+     (y : (-> ((n : ℕ)) (P n)))
+     (k : dim)
+     (v : Box)
+     (x1 : dim)
+     (x2 : dim)
+     (holds (= k 0))
+     (holds (= x1 0))
+     (holds (= x2 0)))
+    (P (unb v zero)))
+  (lambda
+    (P
+      y
+      (k : dim)
+      v
+      (x1 : dim)
+      (x2 : dim)
+      (holds (= k 0))
+      (holds (= x1 0))
+      (holds (= x2 0)))
+    (y (unb v zero))))
+
+(define (claim)
+  (->
+    ((P : (-> ((_ : ℕ)) (Type 0)))
+     (y : (-> ((n : ℕ)) (P n)))
+     (p : (path Bool true false))
+     (w1 : (-> ((j : dim)) (T (at p j))))
+     (w2 : (-> ((j : dim)) (T (at p j))))
+     (g : (-> ((j : dim) (_ : ℕ)) (D (at p j))))
+     (b1 : Box)
+     (q
+       :
+       (path
+         Box
+         (mk ((eliminator D 0) Mo me false (node true (w1 0) (w2 0) (g 0))))
+         b1))
+     (k : dim))
+    (productof))
+  (lambda (P y p w1 w2 g b1 q (k : dim))
+    (sink
+      P
+      k
+      (hcom
+        0
+        1
+        Box
+        (((= k 0)
+          (j)
+          (mk
+            ((eliminator D 0) Mo me false (node (at p j) (w1 j) (w2 j) (g j))))))
+        (at q k))
+      (src
+        P
+        y
+        k
+        (hcom
+          0
+          1
+          Box
+          (((= k 0)
+            (j)
+            (mk
+              ((eliminator D 0)
+               Mo
+               me
+               false
+               (node (at p j) (w1 j) (w2 j) (g j))))))
+          (at q k))))))

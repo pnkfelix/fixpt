@@ -1,0 +1,492 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Two sorts, one indexed. `sq`'s face nests `w` and `wl` four deep by turns: in a field the faces mention, under a λ in
+;; a mentioned infinitary field, through the other sort, and in a field no face mentions.
+;; Each hypothesis has its own sort's motive, at the indices that are given.
+;; `idK` gives each constructor for its own method, `el` takes `sq`'s method at a type written by hand, and `rs0`
+;; reads the value after `y = 0` (docs/kernel/hits.md, "External arguments are bound").
+;; (The derivation binds no argument of an earlier path constructor: its method takes each as it is given.)
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data-group () ((A : (Type 0)) (g : (-> ((_ : ℕ)) ℕ)) (a0 : A)) (Type 0)
+  ((K (_ : ℕ)) (L))
+  (kp (n : ℕ) (_ : A) (target K n))
+  (lk (n : ℕ) (_ : (K n)) (target L))
+  (kl (n : ℕ) (_ : L) (target K n))
+  (w
+    (h : (-> ((_ : ℕ)) ℕ))
+    (n : ℕ)
+    (u : (K (h n)))
+    (v : L)
+    (p : (-> ((m : ℕ)) (K (h m))))
+    (x : dim)
+    (target K (h n))
+    ((= x 0) u)
+    ((= x 1) (p n)))
+  (wl
+    (n : ℕ)
+    (u : (K n))
+    (v : L)
+    (x : dim)
+    (target L)
+    ((= x 0) v)
+    ((= x 1) (lk n u)))
+  (sq
+    (n : ℕ)
+    (u0 : (K n))
+    (v0 : L)
+    (x : dim)
+    (y : dim)
+    (target K n)
+    ((= y 0)
+     (w
+       (lambda (j) j)
+       n
+       (kp n a0)
+       (wl
+         n
+         (kl
+           n
+           (wl
+             n
+             (w
+               (lambda (j) n)
+               zero
+               (kp n a0)
+               v0
+               (lambda (m)
+                 (w (lambda (j) j) n u0 v0 (lambda (m) (kp m a0)) x))
+               x)
+             v0
+             x))
+         v0
+         x)
+       (lambda (m) (kp m a0))
+       x))
+    ((= y 1)
+     (w
+       (lambda (j) j)
+       n
+       (kp n a0)
+       (wl
+         n
+         (kl
+           n
+           (wl
+             n
+             (w
+               (lambda (j) n)
+               zero
+               (kp n a0)
+               v0
+               (lambda (m)
+                 (w (lambda (j) j) n u0 v0 (lambda (m) (kp m a0)) x))
+               x)
+             v0
+             x))
+         v0
+         x)
+       (lambda (m) (kp m a0))
+       x))))
+
+(define (idK)
+  (->
+    ((A : (Type 0))
+     (g : (-> ((_ : ℕ)) ℕ))
+     (a0 : A)
+     (n : ℕ)
+     (_ : (K A g a0 n)))
+    (K A g a0 n))
+  (lambda (A g a0 n t)
+    ((eliminator K 0)
+     A
+     g
+     a0
+     (lambda (n _) (K A g a0 n))
+     (lambda (_) (L A g a0))
+     (lambda (n a) (kp n a))
+     (lambda (n u uh) (lk n uh))
+     (lambda (n l lh) (kl n lh))
+     (lambda (h n u uh v vh p ph) (cube (x) (w A g a0 h n uh vh ph x)))
+     (lambda (n u uh v vh) (cube (x) (wl A g a0 n uh vh x)))
+     (lambda (n u0 u0h v0 v0h) (cube (x y) (sq A g a0 n u0h v0h x y)))
+     n
+     t)))
+
+(define (el)
+  (->
+    ((A : (Type 0))
+     (g : (-> ((_ : ℕ)) ℕ))
+     (a0 : A)
+     (msq
+       :
+       (->
+         ((n : ℕ)
+          (u0 : (K A g a0 n))
+          (u0h : (K A g a0 n))
+          (v0 : (L A g a0))
+          (v0h : (L A g a0)))
+         (ext
+           (x y)
+           (K A g a0 n)
+           ((= y 0)
+            (w
+              A
+              g
+              a0
+              (lambda (j) j)
+              n
+              (kp n a0)
+              (wl
+                A
+                g
+                a0
+                n
+                (kl
+                  n
+                  (wl
+                    A
+                    g
+                    a0
+                    n
+                    (w
+                      A
+                      g
+                      a0
+                      (lambda (j) n)
+                      zero
+                      (kp n a0)
+                      v0h
+                      (lambda (m)
+                        (w
+                          A
+                          g
+                          a0
+                          (lambda (j) j)
+                          n
+                          u0h
+                          v0h
+                          (lambda (m) (kp m a0))
+                          x))
+                      x)
+                    v0h
+                    x))
+                v0h
+                x)
+              (lambda (m) (kp m a0))
+              x))
+           ((= y 1)
+            (w
+              A
+              g
+              a0
+              (lambda (j) j)
+              n
+              (kp n a0)
+              (wl
+                A
+                g
+                a0
+                n
+                (kl
+                  n
+                  (wl
+                    A
+                    g
+                    a0
+                    n
+                    (w
+                      A
+                      g
+                      a0
+                      (lambda (j) n)
+                      zero
+                      (kp n a0)
+                      v0h
+                      (lambda (m)
+                        (w
+                          A
+                          g
+                          a0
+                          (lambda (j) j)
+                          n
+                          u0h
+                          v0h
+                          (lambda (m) (kp m a0))
+                          x))
+                      x)
+                    v0h
+                    x))
+                v0h
+                x)
+              (lambda (m) (kp m a0))
+              x)))))
+     (n : ℕ)
+     (_ : (K A g a0 n)))
+    (K A g a0 n))
+  (lambda (A g a0 msq n t)
+    ((eliminator K 0)
+     A
+     g
+     a0
+     (lambda (n _) (K A g a0 n))
+     (lambda (_) (L A g a0))
+     (lambda (n a) (kp n a))
+     (lambda (n u uh) (lk n uh))
+     (lambda (n l lh) (kl n lh))
+     (lambda (h n u uh v vh p ph) (cube (x) (w A g a0 h n uh vh ph x)))
+     (lambda (n u uh v vh) (cube (x) (wl A g a0 n uh vh x)))
+     msq
+     n
+     t)))
+
+(define (rs0)
+  (->
+    ((A : (Type 0))
+     (g : (-> ((_ : ℕ)) ℕ))
+     (a0 : A)
+     (msq
+       :
+       (->
+         ((n : ℕ)
+          (u0 : (K A g a0 n))
+          (u0h : (K A g a0 n))
+          (v0 : (L A g a0))
+          (v0h : (L A g a0)))
+         (ext
+           (x y)
+           (K A g a0 n)
+           ((= y 0)
+            (w
+              A
+              g
+              a0
+              (lambda (j) j)
+              n
+              (kp n a0)
+              (wl
+                A
+                g
+                a0
+                n
+                (kl
+                  n
+                  (wl
+                    A
+                    g
+                    a0
+                    n
+                    (w
+                      A
+                      g
+                      a0
+                      (lambda (j) n)
+                      zero
+                      (kp n a0)
+                      v0h
+                      (lambda (m)
+                        (w
+                          A
+                          g
+                          a0
+                          (lambda (j) j)
+                          n
+                          u0h
+                          v0h
+                          (lambda (m) (kp m a0))
+                          x))
+                      x)
+                    v0h
+                    x))
+                v0h
+                x)
+              (lambda (m) (kp m a0))
+              x))
+           ((= y 1)
+            (w
+              A
+              g
+              a0
+              (lambda (j) j)
+              n
+              (kp n a0)
+              (wl
+                A
+                g
+                a0
+                n
+                (kl
+                  n
+                  (wl
+                    A
+                    g
+                    a0
+                    n
+                    (w
+                      A
+                      g
+                      a0
+                      (lambda (j) n)
+                      zero
+                      (kp n a0)
+                      v0h
+                      (lambda (m)
+                        (w
+                          A
+                          g
+                          a0
+                          (lambda (j) j)
+                          n
+                          u0h
+                          v0h
+                          (lambda (m) (kp m a0))
+                          x))
+                      x)
+                    v0h
+                    x))
+                v0h
+                x)
+              (lambda (m) (kp m a0))
+              x)))))
+     (n : ℕ)
+     (u0 : (K A g a0 n))
+     (v0 : (L A g a0))
+     (x : dim)
+     (y : dim)
+     (t : (K A g a0 n))
+     (_
+       :
+       (path
+         (K A g a0 n)
+         ((eliminator K 0)
+          A
+          g
+          a0
+          (lambda (n _) (K A g a0 n))
+          (lambda (_) (L A g a0))
+          (lambda (n a) (kp n a))
+          (lambda (n u uh) (lk n uh))
+          (lambda (n l lh) (kl n lh))
+          (lambda (h n u uh v vh p ph) (cube (x) (w A g a0 h n uh vh ph x)))
+          (lambda (n u uh v vh) (cube (x) (wl A g a0 n uh vh x)))
+          msq
+          n
+          (sq A g a0 n u0 v0 x y))
+         t))
+     (holds (= y 0)))
+    (path
+      (K A g a0 n)
+      (w
+        A
+        g
+        a0
+        (lambda (j) j)
+        n
+        (kp n a0)
+        (wl
+          A
+          g
+          a0
+          n
+          (kl
+            n
+            (wl
+              A
+              g
+              a0
+              n
+              (w
+                A
+                g
+                a0
+                (lambda (j) n)
+                zero
+                (kp n a0)
+                ((eliminator L 0)
+                 A
+                 g
+                 a0
+                 (lambda (n _) (K A g a0 n))
+                 (lambda (_) (L A g a0))
+                 (lambda (n a) (kp n a))
+                 (lambda (n u uh) (lk n uh))
+                 (lambda (n l lh) (kl n lh))
+                 (lambda (h n u uh v vh p ph)
+                   (cube (x) (w A g a0 h n uh vh ph x)))
+                 (lambda (n u uh v vh) (cube (x) (wl A g a0 n uh vh x)))
+                 msq
+                 v0)
+                (lambda (m)
+                  (w
+                    A
+                    g
+                    a0
+                    (lambda (j) j)
+                    n
+                    ((eliminator K 0)
+                     A
+                     g
+                     a0
+                     (lambda (n _) (K A g a0 n))
+                     (lambda (_) (L A g a0))
+                     (lambda (n a) (kp n a))
+                     (lambda (n u uh) (lk n uh))
+                     (lambda (n l lh) (kl n lh))
+                     (lambda (h n u uh v vh p ph)
+                       (cube (x) (w A g a0 h n uh vh ph x)))
+                     (lambda (n u uh v vh) (cube (x) (wl A g a0 n uh vh x)))
+                     msq
+                     n
+                     u0)
+                    ((eliminator L 0)
+                     A
+                     g
+                     a0
+                     (lambda (n _) (K A g a0 n))
+                     (lambda (_) (L A g a0))
+                     (lambda (n a) (kp n a))
+                     (lambda (n u uh) (lk n uh))
+                     (lambda (n l lh) (kl n lh))
+                     (lambda (h n u uh v vh p ph)
+                       (cube (x) (w A g a0 h n uh vh ph x)))
+                     (lambda (n u uh v vh) (cube (x) (wl A g a0 n uh vh x)))
+                     msq
+                     v0)
+                    (lambda (m) (kp m a0))
+                    x))
+                x)
+              ((eliminator L 0)
+               A
+               g
+               a0
+               (lambda (n _) (K A g a0 n))
+               (lambda (_) (L A g a0))
+               (lambda (n a) (kp n a))
+               (lambda (n u uh) (lk n uh))
+               (lambda (n l lh) (kl n lh))
+               (lambda (h n u uh v vh p ph)
+                 (cube (x) (w A g a0 h n uh vh ph x)))
+               (lambda (n u uh v vh) (cube (x) (wl A g a0 n uh vh x)))
+               msq
+               v0)
+              x))
+          ((eliminator L 0)
+           A
+           g
+           a0
+           (lambda (n _) (K A g a0 n))
+           (lambda (_) (L A g a0))
+           (lambda (n a) (kp n a))
+           (lambda (n u uh) (lk n uh))
+           (lambda (n l lh) (kl n lh))
+           (lambda (h n u uh v vh p ph) (cube (x) (w A g a0 h n uh vh ph x)))
+           (lambda (n u uh v vh) (cube (x) (wl A g a0 n uh vh x)))
+           msq
+           v0)
+          x)
+        (lambda (m) (kp m a0))
+        x)
+      t))
+  (lambda (A g a0 msq n u0 v0 (x : dim) (y : dim) t α (holds (= y 0))) α))

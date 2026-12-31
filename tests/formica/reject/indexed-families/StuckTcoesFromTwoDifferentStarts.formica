@@ -1,0 +1,24 @@
+;; expect: reject TypeMismatch bad
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Coercions that are stuck are equal when start, end, line and argument agree ("neutrals by
+;; head"). The starts i, j are distinct dimension variables, and all the rest is the same.
+;; Twin: accept/indexed-families/StuckTcoesFromTwoDifferentStartsTwin.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Vec) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (vnil (target zero))
+  (vcons (m : ℕ) (_ : A) (_ : (Vec m)) (target (suc m))))
+
+(define (bad)
+  (->
+    ((A : (Type 0))
+     (xs : (Vec A zero))
+     (Q : (-> ((_ : (Vec A zero))) (Type 0)))
+     (i : dim)
+     (j : dim)
+     (_ : (Q (tcoe i 1 (z) (Vec A) (zero) xs))))
+    (Q (tcoe j 1 (z) (Vec A) (zero) xs)))
+  (lambda (A xs Q (i : dim) (j : dim) q) q))

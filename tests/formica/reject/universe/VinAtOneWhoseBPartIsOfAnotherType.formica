@@ -1,0 +1,12 @@
+;; expect: reject ExpectedDataType bad
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The v of a vin is an element of B (docs/kernel/theory.md, P6). At r = 1 nothing else looks at it: A, e and u are dead.
+;; twin: accept/universe/VinAtOneWhoseBPartIsOfAnotherTypeTwin.core.antt; broken: v is no element of B
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Empty) () () (Type 0))
+
+(define (bad) Empty (vin 1 Empty Empty zero zero zero))

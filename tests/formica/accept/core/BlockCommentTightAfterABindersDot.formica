@@ -1,0 +1,25 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A dot that ends a binder's names is followed by white space, and a block comment right after it
+;; stands for that white space (crates/antt-text/src/lib.rs, the header).
+;; So `λ r.{- c -} r.fst` is `λ r. r.fst`,
+;; for a λ, a line and a tube alike. The refused neighbor, a bracket tight
+;; after the dot, is reject/core/BracketTightAfterABindersDot.
+
+(record (Pair) () (Type 1) (fst (Type 0)) (snd (Type 0)))
+
+(define (first) (-> ((_ : Pair)) (Type 0)) (lambda (r) (extract r fst)))
+
+(define (empty) (-> ((_ : Pair)) (Type 0)) (lambda (r) (extract r snd)))
+
+(define (nested) (-> ((_ : Pair)) (Type 0)) (lambda (r) (extract r fst)))
+
+(define (line)
+  (-> ((A : (Type 0)) (_ : A)) A)
+  (lambda (A a) (coe 0 1 (i) A a)))
+
+(define (tube)
+  (-> ((A : (Type 0)) (_ : A)) A)
+  (lambda (A a) (hcom 0 1 A (((= 0 0) (k) a)) a)))

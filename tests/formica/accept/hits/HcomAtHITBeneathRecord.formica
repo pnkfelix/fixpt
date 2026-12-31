@@ -1,0 +1,40 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; hcom at `{s : S¹}` is admitted at the record's head and composes its field by hcom at S¹ (docs/kernel/cubical.md, record rule; docs/kernel/hits.md "This stage"). `projIs` pins that the projection at a variable dimension IS the composite at S¹, and its face equation holds on the projection: under i = 1 it is `loop 1 ≡ base`.
+;; The declared-record twin, with a second field depending on the first, is fixtures/accept/hits/HcomRecordWithHITField.core.antt.
+
+(data (S¹) () () (Type 0)
+  (base)
+  (loop (i : dim) ((= i 0) base) ((= i 1) base)))
+
+(define (R) (Type 0) (productof (s S¹)))
+
+;; a composite formed at a type VARIABLE, to name "hcom at S¹" (refused written directly)
+(define (hc)
+  (-> ((T : (Type 0)) (x : T) (p : (path T x x))) (path T x x))
+  (lambda (T x p)
+    (cube (i) (hcom 0 1 T (((= i 0) (j) x) ((= i 1) (j) (at p j))) (at p i)))))
+
+(define (twiceR)
+  (-> ((i : dim)) R)
+  (lambda ((i : dim))
+    (hcom
+      0
+      1
+      R
+      (((= i 0) (j) (product (s base))) ((= i 1) (j) (product (s (loop j)))))
+      (product (s (loop i))))))
+
+(define (projIs)
+  (-> ((i : dim))
+    (path S¹ (extract (twiceR i) s) (at (hc S¹ base (cube (j) (loop j))) i)))
+  (lambda ((i : dim)) (cube (_) (extract (twiceR i) s))))
+
+(define (twice) (path S¹ base base) (cube (i) (extract (twiceR i) s)))
+
+;; the face equation on the projection, checked under the cofibration
+(define (face1)
+  (-> ((i : dim) (holds (= i 1))) (path S¹ (extract (twiceR i) s) base))
+  (lambda ((i : dim) (holds (= i 1))) (cube (_) base)))

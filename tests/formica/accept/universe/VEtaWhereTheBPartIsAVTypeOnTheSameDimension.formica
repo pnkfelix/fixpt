@@ -1,0 +1,34 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; "t ≡ vin r A B e (t|_{r=0}) (vproj r A B e t)" (docs/kernel/universe.md "V types"), whichever side the variable x stands
+;; on. The B part is again a V type on i: under i = 0 it is C, and there "vproj r A B e t ≡ e.fun t", an element of C.
+
+(define (left)
+  (->
+    ((A : (Type 0))
+     (C : (Type 0))
+     (D : (Type 0))
+     (f : ((inst equiv 0) C D))
+     (e : ((inst equiv 0) A C))
+     (i : dim)
+     (x : (V i A (V i C D f) e))
+     (Q : (-> ((_ : (V i A (V i C D f) e))) (Type 0)))
+     (_ : (Q x)))
+    (Q (vin i A (V i C D f) e x (vproj i A (V i C D f) e x))))
+  (lambda (A C D f e (i : dim) x Q q) q))
+
+(define (right)
+  (->
+    ((A : (Type 0))
+     (C : (Type 0))
+     (D : (Type 0))
+     (f : ((inst equiv 0) C D))
+     (e : ((inst equiv 0) A C))
+     (i : dim)
+     (x : (V i A (V i C D f) e))
+     (Q : (-> ((_ : (V i A (V i C D f) e))) (Type 0)))
+     (_ : (Q (vin i A (V i C D f) e x (vproj i A (V i C D f) e x)))))
+    (Q x))
+  (lambda (A C D f e (i : dim) x Q q) q))

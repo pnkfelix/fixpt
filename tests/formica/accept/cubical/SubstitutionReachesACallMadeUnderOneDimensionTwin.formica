@@ -1,0 +1,23 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Under φ the composite is its tube at k := 1 (docs/kernel/theory.md, row H5).
+;; Twin of reject/cubical/SubstitutionReachesACallMadeUnderOneDimension.core.antt.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (same) (-> ((_ : ℕ)) ℕ) (lambda (x) x))
+
+(define (claim)
+  (->
+    ((C : (Type 0))
+     (f : (-> ((_ : dim)) ℕ))
+     (h : (-> ((_ : ℕ)) C))
+     (Q : (-> ((_ : C)) (Type 0)))
+     (φ : cof)
+     (_ : (Q (hcom 0 1 C ((φ (k) (h (same (f k))))) (h (same (f 0))))))
+     (m : dim)
+     (holds φ))
+    (Q (h (same (f 1)))))
+  (lambda (C f h Q (φ : cof) y (m : dim) (holds φ)) y))

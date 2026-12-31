@@ -1,0 +1,176 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; One loop composes the structural record former's fields, a DECLARED record's and a plain data
+;; CONSTRUCTOR's (docs/kernel/cubical.md record rule; docs/kernel/signatures.md "Record
+;; declarations": coe/hcom at a declared record "componentwise through its field telescope exactly
+;; as at the structural former"; docs/kernel/kan-data.md "Composition" and "Records": a record's
+;; later fields all by com, a constructor's by com where their declared type mentions an earlier
+;; field). On a telescope whose later fields all depend on earlier ones the three agree. The
+;; telescope of fixtures/accept/cubical/HcomRecordLineFieldDiagonal.core.antt — `x : A; l : Ext (i. B x) [];
+;; e : Path (B x) (l @ 0) (l @ 1)` — as the structural `R`, the declared `RN` and the fields of `D`'s `mk`:
+;; hcom from the variable `i` (also the tube variable) to `k` at all three must agree field by
+;; field, definitionally (the structural one is pinned against the hand-written terms in that
+;; sibling). Also η of the declared record (docs/kernel/core.md: "η for … records with at least one
+;; field is definitional") against the neutral composite and against a variable. The data half
+;; exercises kan-data.md's rule; the file lives here with its record siblings.
+;; The field `l` has the extension type with no faces, which is the type of lines in `B x`.
+
+(define (R)
+  (-> ((A : (Type 0)) (B : (-> ((_ : A)) (Type 0)))) (Type 0))
+  (lambda (A B)
+    (productof (x A) (l (ext (i) (B x))) (e (path (B x) (at l 0) (at l 1))))))
+
+(record (RN) ((A : (Type 0)) (B : (-> ((_ : A)) (Type 0)))) (Type 0)
+  (x A)
+  (l (ext (i) (B x)))
+  (e (path (B x) (at l 0) (at l 1))))
+
+(data (D) ((A : (Type 0)) (B : (-> ((_ : A)) (Type 0)))) () (Type 0)
+  (mk (x : A) (l : (ext (i) (B x))) (_ : (path (B x) (at l 0) (at l 1)))))
+
+(define (toR)
+  (-> ((A : (Type 0)) (B : (-> ((_ : A)) (Type 0))) (_ : (RN A B))) (R A B))
+  (lambda (A B n)
+    (product (x (extract n x)) (l (extract n l)) (e (extract n e)))))
+
+(define (dToR)
+  (-> ((A : (Type 0)) (B : (-> ((_ : A)) (Type 0))) (_ : (D A B))) (R A B))
+  (lambda (A B d)
+    ((eliminator D 0)
+     A
+     B
+     (lambda (_) (R A B))
+     (lambda (x l e) (product (x x) (l l) (e e)))
+     d)))
+
+(define (hcomR)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : A)) (Type 0)))
+     (t0 : (-> ((_ : dim)) (R A B)))
+     (t1 : (-> ((_ : dim)) (R A B)))
+     (c : (path (R A B) (t0 0) (t1 1)))
+     (i : dim)
+     (k : dim))
+    (R A B))
+  (lambda (A B t0 t1 c (i : dim) (k : dim))
+    (hcom i k (R A B) (((= i 0) (j) (t0 j)) ((= i 1) (j) (t1 j))) (at c i))))
+
+(define (hcomN)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : A)) (Type 0)))
+     (t0 : (-> ((_ : dim)) (RN A B)))
+     (t1 : (-> ((_ : dim)) (RN A B)))
+     (c : (path (RN A B) (t0 0) (t1 1)))
+     (i : dim)
+     (k : dim))
+    (RN A B))
+  (lambda (A B t0 t1 c (i : dim) (k : dim))
+    (hcom i k (RN A B) (((= i 0) (j) (t0 j)) ((= i 1) (j) (t1 j))) (at c i))))
+
+(define (hcomD)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : A)) (Type 0)))
+     (t0 : (-> ((_ : dim)) (RN A B)))
+     (t1 : (-> ((_ : dim)) (RN A B)))
+     (c : (path (RN A B) (t0 0) (t1 1)))
+     (i : dim)
+     (k : dim))
+    (D A B))
+  (lambda (A B t0 t1 c (i : dim) (k : dim))
+    (hcom
+      i
+      k
+      (D A B)
+      (((= i 0)
+        (j)
+        (mk (extract (t0 j) x) (extract (t0 j) l) (extract (t0 j) e)))
+       ((= i 1)
+        (j)
+        (mk (extract (t1 j) x) (extract (t1 j) l) (extract (t1 j) e))))
+      (mk (extract (at c i) x) (extract (at c i) l) (extract (at c i) e)))))
+
+;; nominal = structural (transporting the problem data through toR)
+(define (agreeN)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : A)) (Type 0)))
+     (t0 : (-> ((_ : dim)) (RN A B)))
+     (t1 : (-> ((_ : dim)) (RN A B)))
+     (c : (path (RN A B) (t0 0) (t1 1)))
+     (i : dim)
+     (k : dim))
+    (path
+      (R A B)
+      (toR A B (hcomN A B t0 t1 c i k))
+      (hcomR
+        A
+        B
+        (lambda ((j : dim)) (toR A B (t0 j)))
+        (lambda ((j : dim)) (toR A B (t1 j)))
+        (cube (j) (toR A B (at c j)))
+        i
+        k)))
+  (lambda (A B t0 t1 c (i : dim) (k : dim))
+    (cube (_) (toR A B (hcomN A B t0 t1 c i k)))))
+
+;; data = structural
+(define (agreeD)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : A)) (Type 0)))
+     (t0 : (-> ((_ : dim)) (RN A B)))
+     (t1 : (-> ((_ : dim)) (RN A B)))
+     (c : (path (RN A B) (t0 0) (t1 1)))
+     (i : dim)
+     (k : dim))
+    (path
+      (R A B)
+      (dToR A B (hcomD A B t0 t1 c i k))
+      (hcomR
+        A
+        B
+        (lambda ((j : dim)) (toR A B (t0 j)))
+        (lambda ((j : dim)) (toR A B (t1 j)))
+        (cube (j) (toR A B (at c j)))
+        i
+        k)))
+  (lambda (A B t0 t1 c (i : dim) (k : dim))
+    (cube (_) (dToR A B (hcomD A B t0 t1 c i k)))))
+
+;; η for the declared record against the NEUTRAL composite: hcomN … ≡ record {x = (hcomN …).x; …}
+(define (etaN)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : A)) (Type 0)))
+     (t0 : (-> ((_ : dim)) (RN A B)))
+     (t1 : (-> ((_ : dim)) (RN A B)))
+     (c : (path (RN A B) (t0 0) (t1 1)))
+     (i : dim)
+     (k : dim))
+    (path
+      (RN A B)
+      (hcomN A B t0 t1 c i k)
+      (the
+        (RN A B)
+        (product
+          (x (extract (hcomN A B t0 t1 c i k) x))
+          (l (extract (hcomN A B t0 t1 c i k) l))
+          (e (extract (hcomN A B t0 t1 c i k) e))))))
+  (lambda (A B t0 t1 c (i : dim) (k : dim))
+    (cube (_) (hcomN A B t0 t1 c i k))))
+
+;; η for the declared record against a VARIABLE, the literal on the left
+(define (etaVar)
+  (-> ((A : (Type 0)) (B : (-> ((_ : A)) (Type 0))) (n : (RN A B)))
+    (path
+      (RN A B)
+      (the
+        (RN A B)
+        (product (x (extract n x)) (l (extract n l)) (e (extract n e))))
+      n))
+  (lambda (A B n) (cube (_) n)))

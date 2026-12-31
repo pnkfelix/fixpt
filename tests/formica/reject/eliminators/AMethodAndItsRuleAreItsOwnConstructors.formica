@@ -1,0 +1,27 @@
+;; expect: reject ExpectedDataType boom
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The text of `AMethodIsTypedAtItsOwnConstructor` under other names: the method for `b8` has type
+;; `P b8`, and the eliminator at `b8` computes to that method.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Empty) () () (Type 0))
+
+(data (Unit) () () (Type 0) (tt))
+
+(data (Id) ((A : (Type 0)) (a : A)) ((_ : A)) (Type 0) (refl (target a)))
+
+(define (IsZero)
+  (-> ((_ : ℕ)) (Type 0))
+  (lambda (k)
+    ((eliminator ℕ 1) (lambda (_) (Type 0)) Unit (lambda (_ _) Empty) k)))
+
+(data (M8) () () (Type 0) (a8) (b8))
+
+(define (Code8)
+  (-> ((_ : M8)) (Type 0))
+  (lambda (x) ((eliminator M8 1) (lambda (_) (Type 0)) Unit Empty x)))
+
+(define (boom) Empty ((eliminator M8 0) Code8 tt tt b8))

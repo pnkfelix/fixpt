@@ -1,0 +1,31 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Level-polymorphic id and const (docs/kernel/core.md "Universes",
+;; decision (c)'s default: prenex level parameters, instantiated explicitly with {…}).
+
+(define (id α) (-> ((A : (Type α)) (_ : A)) A) (lambda (A x) x))
+
+(define (const α β)
+  (-> ((A : (Type α)) (B : (Type β)) (_ : A) (_ : B)) A)
+  (lambda (A B x y) x))
+
+;; instantiation at different levels; id's own type at level 3 lives in Type 4
+(define (idid)
+  (-> ((A : (Type 3)) (_ : A)) A)
+  ((inst id 4) (-> ((A : (Type 3)) (_ : A)) A) (inst id 3)))
+
+(define (Type0) (Type 1) (Type 0))
+
+(define (constTypes)
+  (Type 1)
+  ((inst const 2 2) (Type 1) (Type 1) (Type 0) Type0))
+
+;; parameters under ⊔; the endofunction space stays at the same level
+(define (endo α β)
+  (-> ((_ : (Type (max α β)))) (Type (max α β)))
+  (lambda (A) (-> ((_ : A)) A)))
+
+;; …while quantifying over the universe itself goes one up
+(define (poly α) (Type (+ α 1)) (-> ((A : (Type α)) (_ : A)) A))

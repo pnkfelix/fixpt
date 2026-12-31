@@ -1,0 +1,11 @@
+;; expect: reject ExtBoundaryScope bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; An extension type's faces are built from its own bound dimensions alone (docs/kernel/theory.md, row P4, and D9).
+;; The diagonal i = k has the bound i on the left and the ambient k on the right, so it is no such face.
+;; Twin: accept/cubical/ExtBoundDimensionAgainstAnAmbientOneTwin.
+
+(define (bad)
+  (-> ((A : (Type 0)) (u : A) (k : dim)) (Type 0))
+  (lambda (A u (k : dim)) (ext (i) A ((= i k) u))))

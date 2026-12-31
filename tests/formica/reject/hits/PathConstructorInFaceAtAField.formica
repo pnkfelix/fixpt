@@ -1,0 +1,13 @@
+;; expect: reject InvalidSignature D
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; In a face an earlier constructor with dimensions stands at dimensions (docs/kernel/hits.md, "This stage", Faces).
+;; n is a field of type Two.
+
+(data (Two) () () (Type 0) (one) (two))
+
+(data (D) () () (Type 0)
+  (b)
+  (l (j : dim) ((= j 0) b) ((= j 1) b))
+  (m (n : Two) (i : dim) ((= i 0) (l n))))

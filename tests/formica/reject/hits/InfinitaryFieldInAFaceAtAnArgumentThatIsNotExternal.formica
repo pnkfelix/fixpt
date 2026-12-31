@@ -1,0 +1,18 @@
+;; expect: reject InvalidSignature W
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; In a boundary term m e, e ranges "over external terms", and the grammar of faces "keeps the sorts and the recursive fields
+;; out of every external subterm" (docs/kernel/signatures.md, "What the kernel accepts"). g's argument holds W and w.
+;; Twin: accept/hits/InfinitaryFieldInAFaceAtAnArgumentThatIsNotExternalTwin.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (W) () () (Type 0)
+  (leaf)
+  (cell
+    (g : (-> ((_ : ℕ)) W))
+    (w : W)
+    (i : dim)
+    ((= i 0) (g ((the (-> ((_ : W)) ℕ) (lambda (_) zero)) w)))
+    ((= i 1) leaf)))

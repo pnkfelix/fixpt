@@ -1,0 +1,21 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The type of e @ r s is the family at r and s, in that order (docs/kernel/extension-types.md, section 12).
+;; twin: accept/cubical/TypeOfAStuckSquareTakesItsDimensionsInOrderTwin.core.antt; broken: the end is that of the family at s and r
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Empty) () () (Type 0))
+
+(data (Bool) () () (Type 0) (tt) (ff))
+
+(define (bad)
+  (->
+    ((a : ℕ)
+     (b : ℕ)
+     (p : (path ℕ a b))
+     (e : (ext (i j) (path ℕ (at p i) (at p j)))))
+    (path ℕ (at (at e 0 1) 0) b))
+  (lambda (a b p e) (cube (_) b)))

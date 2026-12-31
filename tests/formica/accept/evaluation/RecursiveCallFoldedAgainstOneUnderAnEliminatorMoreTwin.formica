@@ -1,0 +1,40 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Both sides are the call f 1 at m, the left's folded under same.
+;; Twin of reject/evaluation/RecursiveCallFoldedAgainstOneUnderAnEliminatorMore.core.antt.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (L) () () (Type 0) (nil) (cons (_ : ℕ) (_ : L)))
+
+(define (same) (-> ((_ : L)) L) (lambda (xs) xs))
+
+(define (f)
+  (-> ((_ : ℕ) (_ : L)) L)
+  (lambda (n)
+    ((eliminator ℕ 0)
+     (lambda (_) (-> ((_ : L)) L))
+     (lambda (xs) xs)
+     (lambda (k ih xs)
+       ((eliminator L 0)
+        (lambda (_) L)
+        nil
+        (lambda (x r _)
+          ((eliminator ℕ 0)
+           (lambda (_) L)
+           (ih r)
+           (lambda (_ _)
+             ((eliminator L 0) (lambda (_) L) nil (lambda (_ t _) t) (ih r)))
+           x))
+        xs))
+     n)))
+
+(define (claim)
+  (->
+    ((P : (-> ((_ : L)) (Type 0)))
+     (m : L)
+     (_ : (P (f (suc (suc zero)) (cons zero (same m))))))
+    (P (f (suc (suc zero)) (cons zero m))))
+  (lambda (P m h) h))

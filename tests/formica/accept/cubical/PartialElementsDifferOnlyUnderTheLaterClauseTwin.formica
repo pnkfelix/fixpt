@@ -1,0 +1,24 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The constant true and this system agree under i = 0 and under i = 1, so H at one is H at the
+;; other.
+;; Twin of reject/cubical/PartialElementsDifferOnlyUnderTheLaterClause.core.antt.
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (H)
+  (-> ((_ : (-> ((i : dim) (holds (or (= i 0) (= i 1)))) Bool))) (Type 0))
+  (lambda (u) (path Bool (u 0 holds) (u 1 holds))))
+
+(define (r)
+  (H (lambda ((i : dim) (holds (or (= i 0) (= i 1)))) true))
+  (cube (_) true))
+
+(define (ok)
+  (H
+    (lambda ((i : dim) (holds (or (= i 0) (= i 1))))
+      (system ((= i 0) true) ((= i 1) true))))
+  r)
+
+(define (used) (path Bool true true) ok)

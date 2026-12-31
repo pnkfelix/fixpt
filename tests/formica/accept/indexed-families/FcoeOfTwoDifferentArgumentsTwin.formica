@@ -1,0 +1,20 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The two arguments are equal once the identity function is applied.
+
+(data (Id) ((A : (Type 0)) (a : A)) ((b : A)) (Type 0) (refl (target a)))
+
+(define (ok)
+  (-> ((A : (Type 0)) (a : A) (x : (Id A a a)))
+    (path
+      (Id A a a)
+      (fcoe 0 1 (z) (Id A a a) x)
+      (fcoe
+        0
+        1
+        (z)
+        (Id A a a)
+        ((the (-> ((_ : (Id A a a))) (Id A a a)) (lambda (w) w)) x))))
+  (lambda (A a x) (cube (_) (fcoe 0 1 (z) (Id A a a) x))))

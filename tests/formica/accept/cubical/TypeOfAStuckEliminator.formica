@@ -1,0 +1,74 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/extension-types.md §12, "The type of a stuck term", the row `elim_X p̄ P̄ m̄ δ̄ n`: `P_X δ̄ n`, the sort's motive at the
+;; indices and the scrutinee.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Vec) ((A : (Type 0))) ((n : ℕ)) (Type 0)
+  (nil (target zero))
+  (cons (n : ℕ) (_ : A) (_ : (Vec n)) (target (suc n))))
+
+(define (plain)
+  (->
+    ((A : (Type 0))
+     (f : (-> ((_ : ℕ)) A))
+     (z : (path A (f zero) (f zero)))
+     (s
+       :
+       (-> ((n : ℕ) (_ : (path A (f n) (f n))))
+         (path A (f (suc n)) (f (suc n)))))
+     (n : ℕ))
+    (path
+      A
+      (at ((eliminator ℕ 0) (lambda (n) (path A (f n) (f n))) z s n) 0)
+      (f n)))
+  (lambda (A f z s n) (cube (_) (f n))))
+
+(define (indexed)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (f : (-> ((n : ℕ) (_ : (Vec A n))) B))
+     (z : (path B (f zero nil) (f zero nil)))
+     (s
+       :
+       (-> ((n : ℕ) (a : A) (v : (Vec A n)) (_ : (path B (f n v) (f n v))))
+         (path B (f (suc n) (cons n a v)) (f (suc n) (cons n a v)))))
+     (n : ℕ)
+     (v : (Vec A n)))
+    (path
+      B
+      (at
+        ((eliminator Vec 0) A (lambda (n v) (path B (f n v) (f n v))) z s n v)
+        1)
+      (f n v)))
+  (lambda (A B f z s n v) (cube (_) (f n v))))
+
+;; an induction hypothesis is applied at a dimension: the method's body, at a constructor and at a variable
+(define (cong-suc)
+  (-> ((n : ℕ)) (path ℕ n n))
+  (lambda (n)
+    ((eliminator ℕ 0)
+     (lambda (n) (path ℕ n n))
+     (cube (_) zero)
+     (lambda (n h) (cube (i) (suc (at h i))))
+     n)))
+
+(define (at-two)
+  (path
+    (path ℕ (suc (suc zero)) (suc (suc zero)))
+    (cong-suc (suc (suc zero)))
+    (cube (_) (suc (suc zero))))
+  (cube (_) (cube (_) (suc (suc zero)))))
+
+(define (at-a-successor)
+  (-> ((n : ℕ) (i : dim))
+    (path ℕ (at (cong-suc (suc n)) i) (suc (at (cong-suc n) i))))
+  (lambda (n (i : dim)) (cube (_) (suc (at (cong-suc n) i)))))
+
+(define (at-its-end)
+  (-> ((n : ℕ)) (path ℕ (at (cong-suc n) 0) n))
+  (lambda (n) (cube (_) n)))

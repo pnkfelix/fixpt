@@ -1,0 +1,12 @@
+;; expect: accept
+;; stage: K1
+;; theory: J5.i, J5.e, J5.β, J9.s4
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row J5: abstraction over a proof, application to * where φ is true, and
+;; β.
+
+(define (row)
+  (-> ((φ : cof) (A : (Type 0)) (a : A) (holds φ))
+    (path A ((the (-> ((holds φ)) A) (lambda ((holds φ)) a)) holds) a))
+  (lambda ((φ : cof) A a (holds φ)) (cube (_) a)))

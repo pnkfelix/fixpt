@@ -1,0 +1,16 @@
+;; expect: reject TypeMismatch bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; each split component is checked at the split's type under its face
+(define (bad)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (a : A)
+     (b : B)
+     (i : dim)
+     (holds (or (= i 0) (= i 1))))
+    A)
+  (lambda (A B a b (i : dim) (holds (or (= i 0) (= i 1))))
+    (system ((= i 0) a) ((= i 1) b))))

@@ -1,0 +1,10 @@
+;; expect: reject ExpectedPath t
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Only an element of an extension type is applied at dimensions (docs/kernel/extension-types.md, "2. Introduction,
+;; elimination, equations"). `a` is an element of a variable type.
+
+(define (t)
+  (-> ((A : (Type 0)) (_ : A) (_ : dim)) A)
+  (lambda (A a (i : dim)) (at a i)))

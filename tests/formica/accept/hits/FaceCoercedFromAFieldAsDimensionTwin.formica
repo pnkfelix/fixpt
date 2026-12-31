@@ -1,0 +1,13 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; From the endpoint 0.
+
+(data (Two) () () (Type 0) (a) (b))
+
+(data (Ix) () ((x : Two)) (Type 0)
+  (mk (target a))
+  (ln (x : Two) (i : dim) (target a) ((= i 0) (fcoe 0 1 (z) (Ix a) mk))))
+
+(define (use) (Ix a) mk)

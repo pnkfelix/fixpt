@@ -1,0 +1,18 @@
+;; expect: reject TypeMismatch claim
+;; stage: K1
+;; theory: J8.c3
+;; twin: accept/theory/J8CongruenceAtALine.core.antt; broken: the second codomain is on φ ∨ j = 1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J8 (c) at J3 asks the codomains equal under the binder, and so i = 0 ∨ φ
+;; equal to φ ∨ i = 1 at a generic i. No other rule of J8 applies.
+
+(define (claim)
+  (->
+    ((φ : cof)
+     (A : (-> ((_ : dim)) (Type 0)))
+     (_ : (-> ((i : dim) (holds (or (= i 0) φ))) (A i)))
+     (j : dim)
+     (holds (or φ (= j 1))))
+    (A j))
+  (lambda ((φ : cof) A l) l))

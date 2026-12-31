@@ -1,0 +1,18 @@
+;; expect: reject TypeMismatch row
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Two applications of a path constructor are equal at equal dimensions, the first too (docs/kernel/theory.md, J9).
+;; twin: accept/hits/PathConstructorAtTwoFirstDimensionsTwin.core.antt; broken: the first dimension
+
+(data (T) () () (Type 0) (b) (sq (i : dim) (j : dim)))
+
+(define (row)
+  (->
+    ((i : dim)
+     (j : dim)
+     (k : dim)
+     (P : (-> ((_ : T)) (Type 0)))
+     (_ : (P (sq i k))))
+    (P (sq j k)))
+  (lambda ((i : dim) (j : dim) (k : dim) P x) x))

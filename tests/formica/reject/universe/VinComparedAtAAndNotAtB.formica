@@ -1,0 +1,21 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; vin's premise compares `e.0 u` with `v` under r = 0 at B, as B is there (docs/kernel/universe.md).
+;; Here B is `P @ i`, which is `Bool` where i = 0, and `e.0 x` and the variable c are different Bools. Compared at A, which is
+;; `One`, a type of one element, they would agree.
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(record (One) () (Type 0))
+
+(define (bad)
+  (->
+    ((P : (path (Type 0) Bool One))
+     (e : ((inst equiv 0) One Bool))
+     (x : One)
+     (i : dim)
+     (c : (at P i)))
+    (V i One (at P i) e))
+  (lambda (P e x (i : dim) c) (vin i One (at P i) e x c)))

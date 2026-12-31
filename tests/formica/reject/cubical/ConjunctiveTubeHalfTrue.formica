@@ -1,0 +1,27 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; With only i = 0 of the
+;; tube's i = 0 ∧ j = 1 true, the composite is not its tube
+(define (conjTube)
+  (->
+    ((A : (Type 0))
+     (p : (-> ((_ : dim)) A))
+     (i : dim)
+     (j : dim)
+     (_ : (sub A ((and (= i 0) (= j 1)) (p 0)))))
+    A)
+  (lambda (A p (i : dim) (j : dim) b)
+    (hcom 0 1 A (((and (= i 0) (= j 1)) (z) (p z))) (out-sub b))))
+
+(define (bad)
+  (->
+    ((A : (Type 0))
+     (p : (-> ((_ : dim)) A))
+     (i : dim)
+     (j : dim)
+     (b : (sub A ((and (= i 0) (= j 1)) (p 0))))
+     (holds (= i 0)))
+    (path A (conjTube A p i j b) (p 1)))
+  (lambda (A p (i : dim) (j : dim) b (holds (= i 0))) (cube (_) (p 1))))

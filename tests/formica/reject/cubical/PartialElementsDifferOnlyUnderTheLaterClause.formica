@@ -1,0 +1,26 @@
+;; expect: reject TypeMismatch bad
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Partial elements on φ, here i = 0 ∨ i = 1, are compared under φ (part of
+;; "Glued evaluation and type-directed conversion"), once per clause (docs/kernel/cubical.md,
+;; "Entailment and the shape of the context"): these agree under i = 0 and differ under i = 1, true
+;; against false, so H at one is not H at the other.
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (H)
+  (-> ((_ : (-> ((i : dim) (holds (or (= i 0) (= i 1)))) Bool))) (Type 0))
+  (lambda (u) (path Bool (u 0 holds) (u 1 holds))))
+
+(define (r)
+  (H (lambda ((i : dim) (holds (or (= i 0) (= i 1)))) true))
+  (cube (_) true))
+
+(define (bad)
+  (H
+    (lambda ((i : dim) (holds (or (= i 0) (= i 1))))
+      (system ((= i 0) true) ((= i 1) false))))
+  r)
+
+;; what it would give (nothing reads past the refusal):
+(define (boom) (path Bool true false) bad)

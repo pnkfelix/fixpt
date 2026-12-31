@@ -1,0 +1,8 @@
+;; expect: reject TypeMismatch bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A level-polymorphic definition instantiated at a level that makes its type demand Type 0 : Type 0.
+(define (up α) (Type (+ α 1)) (Type α))
+
+(define (bad) (Type 0) (inst up 0))

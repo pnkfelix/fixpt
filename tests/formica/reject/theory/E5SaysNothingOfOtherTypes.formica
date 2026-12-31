@@ -1,0 +1,14 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K2a
+;; theory: E5
+;; twin: accept/theory/E5UnderTheEliminator.core.antt; broken: the other side is no eliminator
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; An element of an empty type in the context makes no other terms equal.
+
+(data (Void) () () (Type 0))
+
+(define (claim)
+  (-> ((A : (Type 0)) (y : Void) (a : A))
+    (path A ((eliminator Void 0) (lambda (_) A) y) a))
+  (lambda (A y a) (cube (_) a)))

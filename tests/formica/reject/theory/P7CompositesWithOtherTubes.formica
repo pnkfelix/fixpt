@@ -1,0 +1,42 @@
+;; expect: reject TypeMismatch claim
+;; stage: K3
+;; theory: P7.f, J8.b
+;; twin: accept/theory/P7CongruenceAtAComposite.core.antt; broken: on the right the tube is another variable v, over the same cap
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row P7: the tubes are part of the type.
+
+(define (claim α)
+  (->
+    ((A : (Type α))
+     (φ : cof)
+     (ψ : cof)
+     (u : (path (Type α) A A))
+     (v : (path (Type α) A A))
+     (C : (sub (Type α) ((or φ ψ) A)))
+     (i : dim)
+     (j : dim)
+     (r : dim)
+     (holds (= i j))
+     (holds (= r 0))
+     (_ : (hcom 0 i (Type α) (((and φ ψ) (k) (at u k))) (out-sub C))))
+    (hcom
+      r
+      j
+      (Type α)
+      (((and ψ φ) (k) (at (the (path (Type α) A A) v) k)))
+      (the (Type α) (out-sub C))))
+  (lambda
+    (A
+      (φ : cof)
+      (ψ : cof)
+      u
+      v
+      C
+      (i : dim)
+      (j : dim)
+      (r : dim)
+      (holds (= i j))
+      (holds (= r 0))
+      t)
+    t))

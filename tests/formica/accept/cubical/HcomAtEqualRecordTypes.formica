@@ -1,0 +1,322 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Two STRUCTURAL record types that conversion accepts as one type must compose alike. The product
+;; `{fst : A; snd : B}` and the Σ type `{fst : A; snd : F fst}` at the constant family `F := λ _. B`
+;; are equal types (record types are compared field by field, each field's type by conversion:
+;; docs/kernel/core.md "records"). So `hcom` at the one and at the other must be equal elements.
+;; Otherwise the decided equality is not an equivalence relation and typing is not preserved by
+;; unfolding (docs/soundness-ledger.md I6).
+;; The rule (docs/kernel/cubical.md, the record rule; docs/kernel/kan-data.md "Records"): at a
+;; structural record type the first field is composed by `hcom` at its type and EVERY later field
+;; by `com` along the earlier fields' fillers, whatever the field's type says. That is the Σ rule
+;; of the literature (ABCFHL §2.8; cooltt, redtt, cctt; cubical Agda uses `com` even for the first
+;; field): every later component by `com`, and no test on the type. It reads only the field's
+;; position, so the type's spelling plays no part. A rule that composed a later field by
+;; plain `hcom` when its type as written mentions no earlier field would accept `tyEq`, `ab`, `bc`,
+;; `typedFolded`, `atVariableHead`, `instantiated`, `chTyEq` and `chainBd` below and refuse `ac`,
+;; `direct`, `typedUnfolded`, `atNormalForm`, `h1IsH2`, `sndIsCom`, `threeY`, `closed`, `chainY`,
+;; `chainZ`, `chainEq` and `chainT`: three terms
+;; a ≡ b ≡ c with a ≢ c, and a term accepted at a type at which its own β-normal form is refused.
+;; The second field carries the coercion along the constant line `z. B`, which only regularity would
+;; remove: the twin under reject/, HcomRecordLaterFieldByPlainHcom, pins that the plain `hcom` is
+;; NOT it.
+(define (g) (-> ((T : (Type 0)) (_ : T)) T) (lambda (T x) (hcom 0 1 T () x)))
+
+(define (Prod)
+  (-> ((A : (Type 0)) (B : (Type 0))) (Type 0))
+  (lambda (A B) (productof (fst A) (snd B))))
+
+(define (Sig)
+  (-> ((A : (Type 0)) (F : (-> ((_ : A)) (Type 0)))) (Type 0))
+  (lambda (A F) (productof (fst A) (snd (F fst)))))
+
+;; the two types are one type
+(define (tyEq)
+  (-> ((A : (Type 0)) (B : (Type 0)))
+    (path (Type 0) (Prod A B) (Sig A (lambda (_) B))))
+  (lambda (A B) (cube (_) (Prod A B))))
+
+;; c: what `hcom` at either spelling computes to, written out
+(define (c)
+  (-> ((A : (Type 0)) (B : (Type 0)) (_ : (Prod A B))) (Prod A B))
+  (lambda (A B t)
+    (product
+      (fst (hcom 0 1 A () (extract t fst)))
+      (snd (hcom 0 1 B () (coe 0 1 (z) B (extract t snd)))))))
+
+;; a ≡ b: one definition at the two types, compared by its arguments
+(define (ab)
+  (-> ((A : (Type 0)) (B : (Type 0)) (t : (Prod A B)))
+    (path (Prod A B) (g (Prod A B) t) (g (Sig A (lambda (_) B)) t)))
+  (lambda (A B t) (cube (_) (g (Prod A B) t))))
+
+;; b ≡ c: by unfolding at the Σ spelling
+(define (bc)
+  (-> ((A : (Type 0)) (B : (Type 0)) (t : (Prod A B)))
+    (path (Prod A B) (g (Sig A (lambda (_) B)) t) (c A B t)))
+  (lambda (A B t) (cube (_) (c A B t))))
+
+;; a ≡ c: by unfolding at the product spelling
+(define (ac)
+  (-> ((A : (Type 0)) (B : (Type 0)) (t : (Prod A B)))
+    (path (Prod A B) (g (Prod A B) t) (c A B t)))
+  (lambda (A B t) (cube (_) (c A B t))))
+
+;; and directly, with no definition between: hcom at the one type against hcom at the other
+(define (direct)
+  (-> ((A : (Type 0)) (B : (Type 0)) (t : (Prod A B)))
+    (path
+      (Prod A B)
+      (hcom 0 1 (Prod A B) () t)
+      (hcom 0 1 (Sig A (lambda (_) B)) () t)))
+  (lambda (A B t) (cube (_) (c A B t))))
+
+;; typing is preserved by unfolding: the identity at P a → P b, with g folded …
+(define (typedFolded)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (t : (Prod A B))
+     (P : (-> ((_ : (Prod A B))) (Type 0)))
+     (_ : (P (g (Prod A B) t))))
+    (P (g (Sig A (lambda (_) B)) t)))
+  (lambda (A B t P x) x))
+
+;; … with g's two calls replaced by g's body at its arguments …
+(define (typedUnfolded)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (t : (Prod A B))
+     (P : (-> ((_ : (Prod A B))) (Type 0)))
+     (_ : (P (hcom 0 1 (Prod A B) () t))))
+    (P (hcom 0 1 (Sig A (lambda (_) B)) () t)))
+  (lambda (A B t P x) x))
+
+;; … and at the normal form
+(define (atNormalForm)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (t : (Prod A B))
+     (P : (-> ((_ : (Prod A B))) (Type 0)))
+     (_ : (P (g (Prod A B) t))))
+    (P (c A B t)))
+  (lambda (A B t P x) x))
+
+;; with tubes: the same composition problem at the two types
+(define (h1)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (k : dim)
+     (t : (Prod A B))
+     (p : (path (Prod A B) t t)))
+    (Prod A B))
+  (lambda (A B (k : dim) t p)
+    (hcom 0 1 (Prod A B) (((= k 0) (j) (at p j)) ((= k 1) (j) t)) t)))
+
+(define (h2)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (k : dim)
+     (t : (Prod A B))
+     (p : (path (Prod A B) t t)))
+    (Prod A B))
+  (lambda (A B (k : dim) t p)
+    (hcom
+      0
+      1
+      (Sig A (lambda (_) B))
+      (((= k 0) (j) (at p j)) ((= k 1) (j) t))
+      t)))
+
+(define (h1IsH2)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (k : dim)
+     (t : (Prod A B))
+     (p : (path (Prod A B) t t)))
+    (path (Prod A B) (h1 A B k t p) (h2 A B k t p)))
+  (lambda (A B (k : dim) t p) (cube (_) (h1 A B k t p))))
+
+;; the later field is com along its constant line, tubes and cap coerced (ABCFHL's com, written out)
+(define (sndIsCom)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (k : dim)
+     (t : (Prod A B))
+     (p : (path (Prod A B) t t)))
+    (path
+      B
+      (extract (h1 A B k t p) snd)
+      (hcom
+        0
+        1
+        B
+        (((= k 0) (j) (coe j 1 (z) B (extract (at p j) snd)))
+         ((= k 1) (j) (coe j 1 (z) B (extract t snd))))
+        (coe 0 1 (z) B (extract t snd)))))
+  (lambda (A B (k : dim) t p) (cube (_) (extract (h1 A B k t p) snd))))
+
+;; three fields, the third depending on the first only: the second and the third both by com
+(define (Three)
+  (-> ((A : (Type 0)) (B : (Type 0)) (C : (-> ((_ : A)) (Type 0)))) (Type 0))
+  (lambda (A B C) (productof (x A) (y B) (z (C x)))))
+
+(define (threeY)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (C : (-> ((_ : A)) (Type 0)))
+     (t : (Three A B C)))
+    (path
+      B
+      (extract (hcom 0 1 (Three A B C) () t) y)
+      (hcom 0 1 B () (coe 0 1 (w) B (extract t y)))))
+  (lambda (A B C t) (cube (_) (extract (hcom 0 1 (Three A B C) () t) y))))
+
+;; subject reduction in the plain sense, with no definition compared folded: the congruence rule
+;; for an application of a VARIABLE h at equal arguments gives atVariableHead; instantiating h
+;; keeps the type, which is typedUnfolded's word for word, and the instance's β-normal form is
+;; typedUnfolded's body
+(define (atVariableHead)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (t : (Prod A B))
+     (P : (-> ((_ : (Prod A B))) (Type 0)))
+     (h : (-> ((T : (Type 0)) (_ : T)) T))
+     (_ : (P (h (Prod A B) t))))
+    (P (h (Sig A (lambda (_) B)) t)))
+  (lambda (A B t P h x) x))
+
+(define (instantiated)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (t : (Prod A B))
+     (P : (-> ((_ : (Prod A B))) (Type 0)))
+     (_ : (P (hcom 0 1 (Prod A B) () t))))
+    (P (hcom 0 1 (Sig A (lambda (_) B)) () t)))
+  (lambda (A B t P) (atVariableHead A B t P (lambda (T x) (hcom 0 1 T () x)))))
+
+;; a closed instance: no hypotheses; the fields' type is a Π type over a bound type variable, at
+;; which coercion along a constant line is stuck
+(define (Endo) (Type 1) (-> ((X : (Type 0)) (_ : X)) X))
+
+(define (Prod1) (Type 1) (productof (fst Endo) (snd Endo)))
+
+(define (Sig1)
+  (Type 1)
+  (productof
+    (fst Endo)
+    (snd ((the (-> ((_ : Endo)) (Type 1)) (lambda (_) Endo)) fst))))
+
+(define (t0) Prod1 (product (fst (lambda (X x) x)) (snd (lambda (X x) x))))
+
+(define (closed)
+  (path Prod1 (hcom 0 1 Prod1 () t0) (hcom 0 1 Sig1 () t0))
+  (cube (_) (hcom 0 1 Prod1 () t0)))
+
+;; a chain: the third field depends on the SECOND, which depends on nothing. The second field's
+;; filler, a `com` along a constant line, then runs through the third field's line (chainY, chainZ).
+;; chainEq: the same at a respelling whose later fields mention the first through constant families;
+;; chainT: with tubes; chainBd: the composite has the boundary the tubes prescribe
+(define (Chain)
+  (-> ((A : (Type 0)) (B : (Type 0)) (C : (-> ((_ : B)) (Type 0)))) (Type 0))
+  (lambda (A B C) (productof (x A) (y B) (z (C y)))))
+
+(define (Chain2)
+  (-> ((A : (Type 0)) (B : (Type 0)) (C : (-> ((_ : B)) (Type 0)))) (Type 0))
+  (lambda (A B C)
+    (productof
+      (x A)
+      (y ((the (-> ((_ : A)) (Type 0)) (lambda (_) B)) x))
+      (z ((the (-> ((_ : A) (_ : B)) (Type 0)) (lambda (_ b) (C b))) x y)))))
+
+(define (chTyEq)
+  (-> ((A : (Type 0)) (B : (Type 0)) (C : (-> ((_ : B)) (Type 0))))
+    (path (Type 0) (Chain A B C) (Chain2 A B C)))
+  (lambda (A B C) (cube (_) (Chain A B C))))
+
+(define (chainY)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (C : (-> ((_ : B)) (Type 0)))
+     (t : (Chain A B C)))
+    (path
+      B
+      (extract (hcom 0 1 (Chain A B C) () t) y)
+      (hcom 0 1 B () (coe 0 1 (v) B (extract t y)))))
+  (lambda (A B C t) (cube (_) (extract (hcom 0 1 (Chain A B C) () t) y))))
+
+(define (chainZ)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (C : (-> ((_ : B)) (Type 0)))
+     (t : (Chain A B C)))
+    (path
+      (C (hcom 0 1 B () (coe 0 1 (v) B (extract t y))))
+      (extract (hcom 0 1 (Chain A B C) () t) z)
+      (hcom
+        0
+        1
+        (C (hcom 0 1 B () (coe 0 1 (v) B (extract t y))))
+        ()
+        (coe
+          0
+          1
+          (w)
+          (C (hcom 0 w B () (coe 0 w (v) B (extract t y))))
+          (extract t z)))))
+  (lambda (A B C t) (cube (_) (extract (hcom 0 1 (Chain A B C) () t) z))))
+
+(define (chainEq)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (C : (-> ((_ : B)) (Type 0)))
+     (t : (Chain A B C)))
+    (path
+      (Chain A B C)
+      (hcom 0 1 (Chain A B C) () t)
+      (hcom 0 1 (Chain2 A B C) () t)))
+  (lambda (A B C t) (cube (_) (hcom 0 1 (Chain A B C) () t))))
+
+(define (chainT)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (C : (-> ((_ : B)) (Type 0)))
+     (k : dim)
+     (t : (Chain A B C))
+     (p : (path (Chain A B C) t t)))
+    (path
+      (Chain A B C)
+      (hcom 0 1 (Chain A B C) (((= k 0) (j) (at p j)) ((= k 1) (j) t)) t)
+      (hcom 0 1 (Chain2 A B C) (((= k 0) (j) (at p j)) ((= k 1) (j) t)) t)))
+  (lambda (A B C (k : dim) t p)
+    (cube
+      (_)
+      (hcom 0 1 (Chain A B C) (((= k 0) (j) (at p j)) ((= k 1) (j) t)) t))))
+
+(define (chainBd)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (C : (-> ((_ : B)) (Type 0)))
+     (t : (Chain A B C))
+     (p : (path (Chain A B C) t t)))
+    (path (Chain A B C) t t))
+  (lambda (A B C t p)
+    (cube
+      (k)
+      (hcom 0 1 (Chain A B C) (((= k 0) (j) (at p j)) ((= k 1) (j) t)) t))))

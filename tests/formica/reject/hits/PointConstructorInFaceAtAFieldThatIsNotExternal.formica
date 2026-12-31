@@ -1,0 +1,13 @@
+;; expect: reject InvalidSignature T
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; In a face, an earlier point constructor's external field takes an external term: one that
+;; mentions neither a recursive field nor the declaration's own sort (docs/kernel/signatures.md,
+;; R1 and R2). leaf's argument computes to zero, but its `let` holds T and t.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (T) () () (Type 0)
+  (leaf (_ : ℕ))
+  (glue (t : T) (i : dim) ((= i 0) (leaf (let ((u : T t)) zero))) ((= i 1) t)))

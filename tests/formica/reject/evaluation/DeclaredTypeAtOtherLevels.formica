@@ -1,0 +1,21 @@
+;; expect: reject TypeMismatch thm
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A data type's declared type is kept by the constant AND ITS LEVELS. At the type that was kept for level 0, p is a path from U {0},
+;; and D {1} (λ p. p @ 0) would be found equal to D {1} (λ p. U {0}).
+;; twin: accept/evaluation/DeclaredTypeAtOtherLevelsTwin.core.antt; broken: the result names U {0} for U {1}.
+(data (U α) () () (Type 0) (u))
+
+(data (D α)
+  ((f : (-> ((_ : (path (Type 0) (inst U α) (inst U α)))) (Type 0))))
+  ()
+  (Type 0)
+  (d))
+
+(define (thm)
+  (->
+    ((_ : ((inst D 0) (lambda (p) (at p 0))))
+     (_ : ((inst D 1) (lambda (p) (at p 0)))))
+    ((inst D 1) (lambda (p) (inst U 0))))
+  (lambda (x y) (let ((first : ((inst D 0) (lambda (p) (inst U 0))) x)) y)))

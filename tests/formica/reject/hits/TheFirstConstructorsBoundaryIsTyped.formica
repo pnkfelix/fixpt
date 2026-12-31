@@ -1,0 +1,10 @@
+;; expect: reject TypeMismatch T
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The boundary of the first constructor is typed like that of any other.
+
+(data (B) () () (Type 0) (tt) (ff))
+
+(data (T) () ((_ : B)) (Type 0)
+  (sq (x : (T tt)) (y : (T ff)) (i : dim) (target tt) ((= i 0) x) ((= i 1) y)))

@@ -1,0 +1,44 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; As RecursiveArgumentsBesideCheckableOnes, with checkable arguments that mention the face's own dimensions, in
+;; the recursive arguments too (docs/kernel/hits.md, "External arguments are bound").
+;; (The derivation binds no argument of an earlier path constructor: its method takes each as it is given.)
+(data (K) ((A : (Type 0))) () (Type 0)
+  (pt (_ : A))
+  (nd (_ : K))
+  (sup (_ : (-> ((_ : A)) K)))
+  (ln
+    (h : (-> ((_ : A)) A))
+    (u : K)
+    (g : (-> ((_ : A)) K))
+    (a : A)
+    (x : dim)
+    ((= x 0) (nd u))
+    ((= x 1) (g (h a))))
+  (sq
+    (a : A)
+    (p : (path A a a))
+    (u : K)
+    (x : dim)
+    (y : dim)
+    ((= y 0)
+     (ln
+       (system (#t (lambda (b) (at p x))))
+       (ln
+         (system (#t (lambda (b) (at p y))))
+         u
+         (lambda (c) (pt (at p x)))
+         (system (#t (at p x)))
+         1)
+       (lambda (c)
+         (ln
+           (system (#t (lambda (b) c)))
+           u
+           (lambda (d) (pt c))
+           (system (#t (at p x)))
+           x))
+       a
+       x))
+    ((= y 1) (nd u))))

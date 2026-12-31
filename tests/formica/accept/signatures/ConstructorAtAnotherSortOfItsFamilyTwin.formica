@@ -1,0 +1,15 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The same constructor at its own sort, and the other sort reached through its own constructor.
+;; Twin of reject/signatures/ConstructorAtAnotherSortOfItsFamily.core.antt.
+
+(data-group () () (Type 0) ((Even) (Odd))
+  (ezero (target Even))
+  (esuc (_ : Odd) (target Even))
+  (osuc (_ : Even) (target Odd)))
+
+(define (ok) Even ezero)
+
+(define (one) Odd (osuc ezero))

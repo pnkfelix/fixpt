@@ -1,0 +1,23 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A tcoe on a variable is stuck, "a head of the neutral" (docs/kernel/kan-data.md), and neutrals are compared "by head
+;; and then frame by frame". The two heads differ only in their arguments xs, ys.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Vec) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (vnil (target zero))
+  (vcons (m : ℕ) (_ : A) (_ : (Vec m)) (target (suc m))))
+
+(define (bad)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (xs : (Vec (A 0) zero))
+     (ys : (Vec (A 0) zero)))
+    (path
+      (Vec (A 1) zero)
+      (tcoe 0 1 (z) (Vec (A z)) (zero) xs)
+      (tcoe 0 1 (z) (Vec (A z)) (zero) ys)))
+  (lambda (A xs ys) (cube (_) (tcoe 0 1 (z) (Vec (A z)) (zero) xs))))

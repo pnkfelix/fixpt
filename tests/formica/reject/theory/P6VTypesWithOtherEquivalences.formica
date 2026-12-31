@@ -1,0 +1,27 @@
+;; expect: reject TypeMismatch claim
+;; stage: K3
+;; theory: P6.f, J8.b
+;; twin: accept/theory/P6CongruenceAtV.core.antt; broken: on the right the equivalence is another variable f, between the same two types
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row P6, and theory-data.md, K10: were the two V types equal, the two vproj
+;; would be equated, and under r = 0 they are e.0(t) and f.0(t).
+
+(define (claim α)
+  (->
+    ((A : (Type α))
+     (B : (Type α))
+     (C : (Type α))
+     (Y : (path (Type α) B C))
+     (e : ((inst equiv α) A B))
+     (f : ((inst equiv α) A B))
+     (i : dim)
+     (j : dim)
+     (holds (= i j))
+     (_ : (V i A (at Y i) e)))
+    (V
+      j
+      (the (Type α) A)
+      (at (the (path (Type α) B C) Y) j)
+      (the ((inst equiv α) A B) f)))
+  (lambda (A B C Y e f (i : dim) (j : dim) (holds (= i j)) t) t))

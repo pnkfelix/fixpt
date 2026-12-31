@@ -1,0 +1,76 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A path constructor's term is a CONSTANT `c{ℓ̄}` of type `(ps : Γ_P) → (x̄ : fields) → (i : 𝕀) →
+;; X ps ē`, applied by ordinary application — "Being a constant of that type it is inferable and may
+;; be partially applied" (docs/kernel/hits.md "This stage"; docs/kernel/signatures.md R3). So
+;; `loop : 𝕀 → S¹` and `seg A h : 𝕀 → L A` stand on their own: η against the λ-abstraction
+;; `λ (i : 𝕀). loop i` holds both ways (docs/kernel/core.md, η for Π), the partially applied
+;; constant applied LATER at an endpoint still computes to its face (`apply loop ≡ base`,
+;; `seg A h 1 ≡ pt (h @ 1)`), and the constant can be passed as a higher-order argument. All
+;; by refl.
+;; A line `𝕀 → S¹` is a pretype, so it cannot be the argument of Path: each η equation is observed
+;; through an arbitrary function from the lines into a type B. The field `h` of `seg` must be a
+;; type, so it is the extension type with no faces.
+
+(data (S¹) () () (Type 0)
+  (base)
+  (loop (i : dim) ((= i 0) base) ((= i 1) base)))
+
+(data (L) ((A : (Type 0))) () (Type 0)
+  (pt (_ : A))
+  (seg
+    (h : (ext (j) A))
+    (i : dim)
+    ((= i 0) (pt (at h i)))
+    ((= i 1) (pt (at h i)))))
+
+(define (l1) (-> ((_ : dim)) S¹) loop)
+
+(define (l2) (-> ((_ : dim)) S¹) (lambda ((i : dim)) (loop i)))
+
+(define (eta)
+  (-> ((B : (Type 0)) (k : (-> ((_ : (-> ((_ : dim)) S¹))) B)))
+    (path B (k l1) (k l2)))
+  (lambda (B k) (cube (_) (k loop))))
+
+(define (etaRev)
+  (-> ((B : (Type 0)) (k : (-> ((_ : (-> ((_ : dim)) S¹))) B)))
+    (path B (k (lambda ((i : dim)) (loop i))) (k loop)))
+  (lambda (B k) (cube (_) (k loop))))
+
+(define (apply) (-> ((f : (-> ((_ : dim)) S¹))) S¹) (lambda (f) (f 0)))
+
+(define (atZero) (path S¹ (apply loop) base) (cube (_) base))
+
+(define (segPartial)
+  (-> ((A : (Type 0)) (h : (ext (j) A)) (_ : dim)) (L A))
+  (lambda (A h) (seg A h)))
+
+(define (segEnd)
+  (-> ((A : (Type 0)) (h : (ext (j) A)))
+    (path (L A) (segPartial A h 1) (pt (at h 1))))
+  (lambda (A h) (cube (_) (pt (at h 1)))))
+
+;; applied to the parameter only
+(define (segA)
+  (-> ((A : (Type 0)) (_ : (ext (j) A)) (_ : dim)) (L A))
+  (lambda (A) (seg A)))
+
+(define (segAEta)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (k : (-> ((_ : (-> ((_ : (ext (j) A)) (_ : dim)) (L A)))) B)))
+    (path B (k (segA A)) (k (lambda (h (i : dim)) (seg A h i)))))
+  (lambda (A B k) (cube (_) (k (seg A)))))
+
+;; the constant applied at a variable j that the context equates with i and then with 0: the face
+;; equation fires through the context's cofibration (docs/kernel/cubical.md, "Entailment and the
+;; shape of the context"), giving `base`
+(define (diagFace)
+  (-> ((i : dim) (j : dim) (holds (= j i)) (holds (= i 0)))
+    (path S¹ (loop j) base))
+  (lambda ((i : dim) (j : dim) (holds (= j i)) (holds (= i 0)))
+    (cube (_) base)))

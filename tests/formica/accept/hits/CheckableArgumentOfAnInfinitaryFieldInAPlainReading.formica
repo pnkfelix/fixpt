@@ -1,0 +1,21 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; As CheckableArgumentOfAnInfinitaryField, with the application under a point constructor, so that its
+;; PLAIN reading is kept, as a method's argument. It is bound there too:
+;; `nd (let φ : A → A = [⊤ ↦ λ c. c] in leaf (φ a))` (docs/kernel/hits.md, "External arguments are bound").
+(data (T) ((A : (Type 0)) (a : A)) () (Type 0)
+  (leaf (_ : A))
+  (nd (_ : T))
+  (sup (_ : (-> ((_ : (-> ((_ : A)) A))) T)))
+  (c1
+    (g : (-> ((_ : (-> ((_ : A)) A))) T))
+    (x : dim)
+    ((= x 0) (sup g))
+    ((= x 1) (nd (g (system (#t (lambda (c) c)))))))
+  (c2
+    (x : dim)
+    (w : dim)
+    ((= w 0) (c1 (lambda (φ) (leaf (φ a))) x))
+    ((= w 1) (c1 (lambda (φ) (leaf (φ a))) x))))

@@ -1,0 +1,14 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The nearby text that is well typed.
+
+(data (N) () () (Type 0) (z) (s (_ : N)))
+
+(axiom (p) (path N z z))
+
+(data (D) () () (Type 0)
+  (c (_ : N))
+  (q (j : dim) (i : dim) ((= i 0) (c (at p j))))
+  (d (n : N) (i : dim) ((= i 0) (c n))))

@@ -1,0 +1,16 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The same face, its disjuncts written the other way round, with the same component (docs/kernel/theory.md, P4.q).
+;; Twin of reject/cubical/ExtensionTypesDifferUnderTheSecondDisjunctOfAFace.core.antt.
+
+(define (good)
+  (->
+    ((A : (Type 0))
+     (x : A)
+     (p : (path A x x))
+     (q : (path A x x))
+     (_ : (ext (i j) A ((or (= i 0) (= j 0)) (at p i)))))
+    (ext (i j) A ((or (= j 0) (= i 0)) (at p i))))
+  (lambda (A x p q e) e))

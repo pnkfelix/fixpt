@@ -1,0 +1,57 @@
+;; expect: accept
+;; stage: K3
+;; nf: throughAndBack
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Coercion along a line of formal composite types (docs/kernel/universe.md; Angiuli App. B p.164,
+;; the rule redtt and cooltt implement). H j := hcom 0 1 (Type 0) [j = 0 ↦ z. Bool] Bool is a
+;; composite of types that is Bool on its face j = 0 and a genuine composite elsewhere; coercing
+;; the box of `true` along x. H x from a face into the composite and projecting its cap must give
+;; a boolean again, and on closed input it reaches the constructor (`throughAndBack` ≡ true);
+;; along a line whose composite has a tube on the line's own variable (K), the target type IS
+;; Bool and the coercion lands on a value directly (`alongOwnFace`).
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (H)
+  (-> ((_ : dim)) (Type 0))
+  (lambda ((j : dim)) (hcom 0 1 (Type 0) (((= j 0) (z) Bool)) Bool)))
+
+;; a box in H j: cap true, side true (coe along the constant tube is the identity at a closed sort)
+(define (bx)
+  (-> ((j : dim)) (H j))
+  (lambda ((j : dim)) (box 0 1 Bool (((= j 0) (z) Bool true)) true)))
+
+;; coercing a box along the constant line x. H j is a box again; its cap is a boolean
+(define (alongConstant)
+  (-> ((j : dim)) (H j))
+  (lambda ((j : dim)) (coe 0 1 (x) (H j) (bx j))))
+
+(define (throughAndBack)
+  (-> ((_ : dim)) Bool)
+  (lambda ((j : dim)) (cap 0 1 Bool (((= j 0) (z) Bool)) (alongConstant j))))
+
+;; K k has its tube on the line variable itself: at x = k the tube k = k is true, so K k ≡ Bool
+(define (K)
+  (-> ((_ : dim) (_ : dim)) (Type 0))
+  (lambda ((k : dim) (x : dim)) (hcom 0 1 (Type 0) (((= x k) (z) Bool)) Bool)))
+
+(define (alongOwnFace)
+  (-> ((k : dim)) Bool)
+  (lambda ((k : dim))
+    (coe 0 k (x) (K k x) (box 0 1 Bool (((= 0 k) (z) Bool true)) true))))
+
+(define (alongOwnFaceIsTrue)
+  (-> ((k : dim)) (path Bool (alongOwnFace k) true))
+  (lambda ((k : dim)) (cube (_) true)))
+
+;; hcom IN a composite type re-boxes
+(define (hcomInH)
+  (-> ((j : dim) (k : dim)) (H j))
+  (lambda ((j : dim) (k : dim))
+    (hcom 0 1 (H j) (((= k 0) (y) (bx j))) (bx j))))
+
+(define (capOfHcomInH)
+  (-> ((j : dim) (k : dim))
+    (path Bool (cap 0 1 Bool (((= j 0) (z) Bool)) (hcomInH j k)) true))
+  (lambda ((j : dim) (k : dim)) (cube (_) true)))

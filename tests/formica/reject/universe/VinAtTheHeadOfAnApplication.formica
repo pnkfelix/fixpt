@@ -1,0 +1,18 @@
+;; expect: reject CannotInfer probe
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Introductions are checked and eliminations inferred (docs/kernel/core.md, "𝕀, 𝔽 and [φ] are binder sorts, not types"), and a `vin` is an
+;; introduction, though it carries its type's data (docs/kernel/universe.md, "Unstable formers as input"). The head of an
+;; application is inferred. Under `the` it is accepted: accept/universe/VinUnderAnAscriptionIsEliminated.
+
+(define (probe)
+  (->
+    ((X : (Type 0))
+     (Y : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) (-> ((_ : X)) Y) B))
+     (f : (-> ((_ : X)) Y))
+     (a : X))
+    Y)
+  (lambda (X Y B e f a) ((vin 0 (-> ((_ : X)) Y) B e f ((extract e 0) f)) a)))

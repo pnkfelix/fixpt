@@ -1,0 +1,26 @@
+;; expect: reject TypeMismatch bad
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Coercions that are stuck are equal when start, end, line and argument agree ("neutrals by
+;; head"). The lines p, q run between the same two types, so the two coercions have one type, but p and q are distinct.
+;; Twin: accept/indexed-families/StuckTcoesAlongTwoDifferentLinesTwin.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Vec) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (vnil (target zero))
+  (vcons (m : ℕ) (_ : A) (_ : (Vec m)) (target (suc m))))
+
+(define (bad)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (p : (path (Type 0) A B))
+     (q : (path (Type 0) A B))
+     (n : ℕ)
+     (x : (Vec A n))
+     (Q : (-> ((_ : (Vec B n))) (Type 0)))
+     (_ : (Q (tcoe 0 1 (z) (Vec (at p z)) (n) x))))
+    (Q (tcoe 0 1 (z) (Vec (at q z)) (n) x)))
+  (lambda (A B p q n x Q u) u))

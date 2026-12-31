@@ -1,0 +1,23 @@
+;; expect: reject CofibrationNotEntailed bad
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A tcoe's line is "a parameter line `Γ,z ⊢ ps(z)`" (docs/kernel/kan-data.md, "Coercion"), with nothing assumed of z. A
+;; split wants "a context that entails `φ₁ ∨ … ∨ φₙ`" (docs/kernel/cubical.md, "The judgmental layer").
+;; Twin: accept/indexed-families/TcoeAlongAnUncoveredSplitTwin.
+
+(data (Unit) () () (Type 0) (tt))
+
+(data (Wrap) ((P : (-> ((_ : (productof))) (Type 0)))) ((_ : (productof)))
+  (Type 0)
+  (wrap (_ : (P (product))) (target (product))))
+
+(define (bad)
+  (Wrap (lambda (_) Unit) (product))
+  (tcoe
+    0
+    1
+    (z)
+    (Wrap (lambda (_) (system ((= z 0) Unit) ((= z 1) Unit))))
+    ((product))
+    (wrap tt)))

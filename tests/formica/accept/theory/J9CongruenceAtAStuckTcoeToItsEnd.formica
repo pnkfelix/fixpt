@@ -1,0 +1,29 @@
+;; expect: accept
+;; stage: K2b
+;; theory: J9.q, N6
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J9: equals for equals. On the right the end of the coercion is 0 by a
+;; hypothesis (C4). P is a loop of types, so the result is in Vec X m at the end 0 and at the end 1.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Vec) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (vnil (target zero))
+  (vcons (m : ℕ) (_ : A) (_ : (Vec m)) (target (suc m))))
+
+(define (row)
+  (->
+    ((X : (Type 0))
+     (P : (path (Type 0) X X))
+     (m : ℕ)
+     (i : dim)
+     (j : dim)
+     (v : (Vec (at P i) m))
+     (holds (= j 0)))
+    (path
+      (Vec X m)
+      (tcoe i 0 (k) (Vec (at P k)) (m) v)
+      (tcoe i j (k) (Vec (at P k)) (m) v)))
+  (lambda (X P m (i : dim) (j : dim) v (holds (= j 0)))
+    (cube (_) (tcoe i 0 (k) (Vec (at P k)) (m) v))))

@@ -1,0 +1,19 @@
+;; expect: reject TypeMismatch claim
+;; stage: K1
+;; theory: J0.7b, C3.1
+;; twin: accept/theory/J0FromTwoEndsOfOneDimensionAnything.core.antt; broken: the second equation is on another dimension, j = 1, so ⊥ does not follow
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J0's seventh rule, second half, asks ⊥. i = 0 ∧ j = 1 can hold, so it does
+;; not entail χ, and the two forms of partial elements differ.
+
+(define (claim)
+  (->
+    ((i : dim)
+     (j : dim)
+     (χ : cof)
+     (A : (Type 0))
+     (_ : (-> ((holds χ)) A))
+     (holds (or (and (= i 0) (= j 1)) χ)))
+    A)
+  (lambda ((i : dim) (j : dim) (χ : cof) A u) u))

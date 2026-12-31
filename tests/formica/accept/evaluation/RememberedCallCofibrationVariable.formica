@@ -1,0 +1,45 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The branch is part of a call's key.
+;; Here no interval variable is in scope but α is. Under [α] the argument x is pa *, outside it is stuck. What f gave under [α] (three times) must not be given outside:
+;; there f x is the stuck eliminator on out_s sa, as g x is. With the branch out of the key this file is refused.
+(data (T) () () (Type 0) (lf) (nd (_ : T) (_ : T)))
+
+(define (f)
+  (-> ((_ : T)) T)
+  (lambda (t)
+    ((eliminator T 0) (lambda (_) T) lf (lambda (_ a _ b) (nd b a)) t)))
+
+(define (g)
+  (-> ((_ : T)) T)
+  (lambda (t)
+    ((eliminator T 0) (lambda (_) T) lf (lambda (_ a _ b) (nd b a)) t)))
+
+(define (h)
+  (->
+    ((α : cof)
+     (pa : (-> ((holds α)) T))
+     (sa : (sub T (α (pa holds))))
+     (Q : (-> ((_ : T)) (Type 0)))
+     (qq : (-> ((x : T)) (Q x))))
+    (Q (g (out-sub sa))))
+  (lambda ((α : cof) pa sa Q qq)
+    (let ((x : T (out-sub sa)))
+      (let
+        ((w1
+           :
+           (-> ((holds α)) (Q (g (pa holds))))
+           (lambda ((holds α)) (qq (f x)))))
+        (let
+          ((w2
+             :
+             (-> ((holds α)) (Q (g (pa holds))))
+             (lambda ((holds α)) (qq (f x)))))
+          (let
+            ((w3
+               :
+               (-> ((holds α)) (Q (g (pa holds))))
+               (lambda ((holds α)) (qq (f x)))))
+            (qq (f x))))))))

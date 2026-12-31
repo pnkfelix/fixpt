@@ -1,0 +1,44 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Scoping of an infinitary DOMAIN that mentions an earlier external field across an intervening
+;; recursive field and a later external of the same type: mk : (a : A) → D → (a' : A) → (B a → D) → D.
+;; docs/kernel/signatures.md R1 (an infinitary domain is checked in Γ_P extended by the EARLIER
+;; external fields) and eliminators.md (the method takes each field and, after a recursive field, its
+;; hypothesis over the same domain): `e`'s declared method type says f's domain is B a — not B a' —
+;; and its hypothesis is (y : B a) → P (f y), and is checked by conversion against the derived
+;; eliminator type. `coeD` only pins that coercion through this interleaved telescope is accepted.
+(data (D) ((A : (Type 0)) (B : (-> ((_ : A)) (Type 0)))) () (Type 0)
+  (base)
+  (mk (a : A) (_ : D) (a* : A) (_ : (-> ((_ : (B a))) D))))
+
+(define (e)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : A)) (Type 0)))
+     (P : (-> ((_ : (D A B))) (Type 0)))
+     (_ : (P base))
+     (_
+       :
+       (->
+         ((a : A)
+          (r : (D A B))
+          (rh : (P r))
+          (a* : A)
+          (f : (-> ((_ : (B a))) (D A B)))
+          (fh : (-> ((y : (B a))) (P (f y)))))
+         (P (mk a r a* f))))
+     (x : (D A B)))
+    (P x))
+  (lambda (A B P pb pm x) ((eliminator D 0) A B P pb pm x)))
+
+(define (coeD)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (B : (-> ((i : dim) (_ : (A i))) (Type 0)))
+     (a : (A 0))
+     (a* : (A 0))
+     (f : (-> ((_ : (B 0 a))) (D (A 0) (B 0)))))
+    (D (A 1) (B 1)))
+  (lambda (A B a a* f) (coe 0 1 (z) (D (A z) (B z)) (mk a base a* f))))

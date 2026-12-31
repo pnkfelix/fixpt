@@ -1,0 +1,38 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; g same head → Try; inside the Flex attempt, k same head fails at its second
+;; frame AFTER staging (two, two') in a later step: run() must clear pending and backtrack.
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (add)
+  (-> ((_ : ℕ) (_ : ℕ)) ℕ)
+  (lambda (m n)
+    ((eliminator ℕ 0) (lambda (_) ℕ) n (lambda (k ih) (suc ih)) m)))
+
+(define (two) ℕ (suc (suc zero)))
+
+(define (two*) ℕ (add (suc zero) (suc zero)))
+
+(define (three) ℕ (suc two))
+
+;; constant in its dimension argument
+(define (k) (-> ((_ : ℕ) (_ : dim)) ℕ) (lambda (x (i : dim)) x))
+
+(define (f) (-> ((_ : ℕ)) ℕ) (lambda (x) x))
+
+(define (g) (-> ((_ : ℕ)) ℕ) (lambda (x) (suc x)))
+
+(define (EqN)
+  (-> ((_ : ℕ) (_ : ℕ)) (Type 1))
+  (lambda (m n) (-> ((P : (-> ((_ : ℕ)) (Type 0))) (_ : (P m))) (P n))))
+
+(define (t2) (EqN (g (k two 0)) (g (k two* 1))) (lambda (P p) p))
+
+(define (t3) (EqN (g (f two)) (g (f two*))) (lambda (P p) p))
+
+;; three levels of same-head glued nodes, innermost differs only by unfolding
+(define (t4)
+  (EqN (g (g (f (k two 0)))) (g (g (f (k two* 1)))))
+  (lambda (P p) p))

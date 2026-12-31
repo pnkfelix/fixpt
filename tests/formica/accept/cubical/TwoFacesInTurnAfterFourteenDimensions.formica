@@ -1,0 +1,200 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Under i = 0 and then j = 1, with fourteen dimensions bound before them, a deep term f i j that was compared once already is f 0 1.
+
+(axiom (A) (Type 0))
+
+(axiom (s) (-> ((_ : A)) A))
+
+(axiom (f) (-> ((i : dim) (j : dim)) A))
+
+(axiom (P) (-> ((_ : A)) (Type 0)))
+
+(define (ida) (-> ((_ : A)) A) (lambda (x) x))
+
+(define (U) (Type 0) (productof))
+
+(define (t)
+  (->
+    ((d0 : dim)
+     (d1 : dim)
+     (d2 : dim)
+     (d3 : dim)
+     (d4 : dim)
+     (d5 : dim)
+     (d6 : dim)
+     (d7 : dim)
+     (d8 : dim)
+     (d9 : dim)
+     (d10 : dim)
+     (d11 : dim)
+     (d12 : dim)
+     (d13 : dim)
+     (i : dim)
+     (j : dim)
+     (_
+       :
+       (P
+         (s
+           (s
+             (s
+               (s
+                 (s
+                   (s
+                     (s
+                       (s
+                         (s
+                           (s
+                             (s
+                               (s
+                                 (s
+                                   (s
+                                     (s
+                                       (s
+                                         (s
+                                           (s
+                                             (s
+                                               (s
+                                                 (s
+                                                   (s
+                                                     (s
+                                                       (s
+                                                         (s
+                                                           (s
+                                                             (s
+                                                               (s
+                                                                 (s
+                                                                   (s
+                                                                     (s
+                                                                       (s
+                                                                         (s
+                                                                           (s
+                                                                             (s
+                                                                               (s
+                                                                                 (s
+                                                                                   (s
+                                                                                     (s
+                                                                                       (s
+                                                                                         (f
+                                                                                           i
+                                                                                           j))))))))))))))))))))))))))))))))))))))))))))
+    U)
+  (lambda
+    ((d0 : dim)
+     (d1 : dim)
+     (d2 : dim)
+     (d3 : dim)
+     (d4 : dim)
+     (d5 : dim)
+     (d6 : dim)
+     (d7 : dim)
+     (d8 : dim)
+     (d9 : dim)
+     (d10 : dim)
+     (d11 : dim)
+     (d12 : dim)
+     (d13 : dim)
+     (i : dim)
+     (j : dim)
+     x)
+    (let
+      ((y
+         :
+         (P
+           (s
+             (s
+               (s
+                 (s
+                   (s
+                     (s
+                       (s
+                         (s
+                           (s
+                             (s
+                               (s
+                                 (s
+                                   (s
+                                     (s
+                                       (s
+                                         (s
+                                           (s
+                                             (s
+                                               (s
+                                                 (s
+                                                   (s
+                                                     (s
+                                                       (s
+                                                         (s
+                                                           (s
+                                                             (s
+                                                               (s
+                                                                 (s
+                                                                   (s
+                                                                     (s
+                                                                       (s
+                                                                         (s
+                                                                           (s
+                                                                             (s
+                                                                               (s
+                                                                                 (s
+                                                                                   (s
+                                                                                     (s
+                                                                                       (s
+                                                                                         (s
+                                                                                           (ida
+                                                                                             (f
+                                                                                               i
+                                                                                               j)))))))))))))))))))))))))))))))))))))))))))
+         x))
+      (let
+        ((z
+           :
+           (-> ((holds (= i 0)) (holds (= j 1)))
+             (P
+               (s
+                 (s
+                   (s
+                     (s
+                       (s
+                         (s
+                           (s
+                             (s
+                               (s
+                                 (s
+                                   (s
+                                     (s
+                                       (s
+                                         (s
+                                           (s
+                                             (s
+                                               (s
+                                                 (s
+                                                   (s
+                                                     (s
+                                                       (s
+                                                         (s
+                                                           (s
+                                                             (s
+                                                               (s
+                                                                 (s
+                                                                   (s
+                                                                     (s
+                                                                       (s
+                                                                         (s
+                                                                           (s
+                                                                             (s
+                                                                               (s
+                                                                                 (s
+                                                                                   (s
+                                                                                     (s
+                                                                                       (s
+                                                                                         (s
+                                                                                           (s
+                                                                                             (s
+                                                                                               (f
+                                                                                                 0
+                                                                                                 1)))))))))))))))))))))))))))))))))))))))))))
+           (lambda ((holds (= i 0)) (holds (= j 1))) x)))
+        (product)))))

@@ -1,0 +1,258 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The record rule for hcom (docs/kernel/cubical.md, per-former rules: "the first field by hcom,
+;; every later field by com along the earlier fields' fillers"; docs/kernel/kan-data.md
+;; "Records") at a THREE-field telescope `{x : A; l : Ext (m. B x) [];
+;; e : Path (B x) (l @ 0) (l @ 1)}` in a configuration the other record fixtures (HcomRecordAgree,
+;; RecordKan, RecordKanStructural) do not reach: the middle field has the extension type with no
+;; faces (the type of lines), the last field
+;; depends on BOTH earlier fields through the middle field applied at its endpoints, and the composition
+;; runs from a VARIABLE `r = i` that is also the tube variable (a diagonal: under i = 0 the tube
+;; fires and r = 0 at once) to a variable `k`. The kernel's composite `hcomR … i k` must be, field by
+;; field, the hand-written ABCFHL terms `xComp` / `lComp` / `eComp` below — each later field along
+;; the earlier fields' fillers, `com` expanded as hcom ∘ coe as cubical.md defines it — must be its
+;; cap on the diagonal k = i and its tube under i = ε (docs/kernel/cubical.md, hcom's two
+;; equations), also after projection. Each `agree*` is a reflexivity path whose TYPE already needs
+;; the earlier fields to agree.
+
+(define (R)
+  (-> ((A : (Type 0)) (B : (-> ((_ : A)) (Type 0)))) (Type 0))
+  (lambda (A B)
+    (productof (x A) (l (ext (m) (B x))) (e (path (B x) (at l 0) (at l 1))))))
+
+;; the data of a composition problem: two tubes and a cap joining t0 0 to t1 1 (r = i)
+(define (hcomR)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : A)) (Type 0)))
+     (t0 : (-> ((_ : dim)) (R A B)))
+     (t1 : (-> ((_ : dim)) (R A B)))
+     (c : (path (R A B) (t0 0) (t1 1)))
+     (i : dim)
+     (k : dim))
+    (R A B))
+  (lambda (A B t0 t1 c (i : dim) (k : dim))
+    (hcom i k (R A B) (((= i 0) (j) (t0 j)) ((= i 1) (j) (t1 j))) (at c i))))
+
+;; field x, independent: plain hcom at A
+(define (xComp)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : A)) (Type 0)))
+     (t0 : (-> ((_ : dim)) (R A B)))
+     (t1 : (-> ((_ : dim)) (R A B)))
+     (c : (path (R A B) (t0 0) (t1 1)))
+     (i : dim)
+     (k : dim))
+    A)
+  (lambda (A B t0 t1 c (i : dim) (k : dim))
+    (hcom
+      i
+      k
+      A
+      (((= i 0) (j) (extract (t0 j) x)) ((= i 1) (j) (extract (t1 j) x)))
+      (extract (at c i) x))))
+
+;; field l, dependent on x: com i k along z. Ext (m. B (xComp … i z)) [] — the FILLER of x (k := z) — with
+;; com expanded as hcom at the end type of the coerced tube over the coerced cap (docs/kernel/cubical.md)
+(define (lComp)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : A)) (Type 0)))
+     (t0 : (-> ((_ : dim)) (R A B)))
+     (t1 : (-> ((_ : dim)) (R A B)))
+     (c : (path (R A B) (t0 0) (t1 1)))
+     (i : dim)
+     (k : dim))
+    (ext (m) (B (xComp A B t0 t1 c i k))))
+  (lambda (A B t0 t1 c (i : dim) (k : dim))
+    (hcom
+      i
+      k
+      (ext (m) (B (xComp A B t0 t1 c i k)))
+      (((= i 0)
+        (j)
+        (coe j k (z) (ext (m) (B (xComp A B t0 t1 c i z))) (extract (t0 j) l)))
+       ((= i 1)
+        (j)
+        (coe j k (z) (ext (m) (B (xComp A B t0 t1 c i z))) (extract (t1 j) l))))
+      (coe i k (z) (ext (m) (B (xComp A B t0 t1 c i z))) (extract (at c i) l)))))
+
+;; field e, dependent on both: com i k along z. Path (B (xComp … i z)) (lComp … i z @ 0) (lComp … i z @ 1) —
+;; the fillers of x AND l
+(define (eComp)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : A)) (Type 0)))
+     (t0 : (-> ((_ : dim)) (R A B)))
+     (t1 : (-> ((_ : dim)) (R A B)))
+     (c : (path (R A B) (t0 0) (t1 1)))
+     (i : dim)
+     (k : dim))
+    (path
+      (B (xComp A B t0 t1 c i k))
+      (at (lComp A B t0 t1 c i k) 0)
+      (at (lComp A B t0 t1 c i k) 1)))
+  (lambda (A B t0 t1 c (i : dim) (k : dim))
+    (hcom
+      i
+      k
+      (path
+        (B (xComp A B t0 t1 c i k))
+        (at (lComp A B t0 t1 c i k) 0)
+        (at (lComp A B t0 t1 c i k) 1))
+      (((= i 0)
+        (j)
+        (coe
+          j
+          k
+          (z)
+          (path
+            (B (xComp A B t0 t1 c i z))
+            (at (lComp A B t0 t1 c i z) 0)
+            (at (lComp A B t0 t1 c i z) 1))
+          (extract (t0 j) e)))
+       ((= i 1)
+        (j)
+        (coe
+          j
+          k
+          (z)
+          (path
+            (B (xComp A B t0 t1 c i z))
+            (at (lComp A B t0 t1 c i z) 0)
+            (at (lComp A B t0 t1 c i z) 1))
+          (extract (t1 j) e))))
+      (coe
+        i
+        k
+        (z)
+        (path
+          (B (xComp A B t0 t1 c i z))
+          (at (lComp A B t0 t1 c i z) 0)
+          (at (lComp A B t0 t1 c i z) 1))
+        (extract (at c i) e)))))
+
+(define (agreeX)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : A)) (Type 0)))
+     (t0 : (-> ((_ : dim)) (R A B)))
+     (t1 : (-> ((_ : dim)) (R A B)))
+     (c : (path (R A B) (t0 0) (t1 1)))
+     (i : dim)
+     (k : dim))
+    (path A (extract (hcomR A B t0 t1 c i k) x) (xComp A B t0 t1 c i k)))
+  (lambda (A B t0 t1 c (i : dim) (k : dim))
+    (cube (_) (xComp A B t0 t1 c i k))))
+
+(define (agreeL)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : A)) (Type 0)))
+     (t0 : (-> ((_ : dim)) (R A B)))
+     (t1 : (-> ((_ : dim)) (R A B)))
+     (c : (path (R A B) (t0 0) (t1 1)))
+     (i : dim)
+     (k : dim))
+    (path
+      (ext (m) (B (xComp A B t0 t1 c i k)))
+      (extract (hcomR A B t0 t1 c i k) l)
+      (lComp A B t0 t1 c i k)))
+  (lambda (A B t0 t1 c (i : dim) (k : dim))
+    (cube (_) (lComp A B t0 t1 c i k))))
+
+(define (agreeE)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : A)) (Type 0)))
+     (t0 : (-> ((_ : dim)) (R A B)))
+     (t1 : (-> ((_ : dim)) (R A B)))
+     (c : (path (R A B) (t0 0) (t1 1)))
+     (i : dim)
+     (k : dim))
+    (path
+      (path
+        (B (xComp A B t0 t1 c i k))
+        (at (lComp A B t0 t1 c i k) 0)
+        (at (lComp A B t0 t1 c i k) 1))
+      (extract (hcomR A B t0 t1 c i k) e)
+      (eComp A B t0 t1 c i k)))
+  (lambda (A B t0 t1 c (i : dim) (k : dim))
+    (cube (_) (eComp A B t0 t1 c i k))))
+
+;; the diagonal k = i: the composite is its cap
+(define (diag)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : A)) (Type 0)))
+     (t0 : (-> ((_ : dim)) (R A B)))
+     (t1 : (-> ((_ : dim)) (R A B)))
+     (c : (path (R A B) (t0 0) (t1 1)))
+     (i : dim))
+    (path (R A B) (hcomR A B t0 t1 c i i) (at c i)))
+  (lambda (A B t0 t1 c (i : dim)) (cube (_) (at c i))))
+
+;; the faces: under i = 0 the composite is the tube at k (and r = 0 there — consistent)
+(define (face0)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : A)) (Type 0)))
+     (t0 : (-> ((_ : dim)) (R A B)))
+     (t1 : (-> ((_ : dim)) (R A B)))
+     (c : (path (R A B) (t0 0) (t1 1)))
+     (i : dim)
+     (k : dim)
+     (holds (= i 0)))
+    (path (R A B) (hcomR A B t0 t1 c i k) (t0 k)))
+  (lambda (A B t0 t1 c (i : dim) (k : dim) (holds (= i 0))) (cube (_) (t0 k))))
+
+(define (face1)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : A)) (Type 0)))
+     (t0 : (-> ((_ : dim)) (R A B)))
+     (t1 : (-> ((_ : dim)) (R A B)))
+     (c : (path (R A B) (t0 0) (t1 1)))
+     (i : dim)
+     (k : dim)
+     (holds (= i 1)))
+    (path (R A B) (hcomR A B t0 t1 c i k) (t1 k)))
+  (lambda (A B t0 t1 c (i : dim) (k : dim) (holds (= i 1))) (cube (_) (t1 k))))
+
+;; the projections taken FIRST and the face after: (hcomR i k).e under i = 1 is (t1 k).e
+(define (projFace)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : A)) (Type 0)))
+     (t0 : (-> ((_ : dim)) (R A B)))
+     (t1 : (-> ((_ : dim)) (R A B)))
+     (c : (path (R A B) (t0 0) (t1 1)))
+     (i : dim)
+     (k : dim)
+     (u
+       :
+       (path
+         (B (extract (hcomR A B t0 t1 c i k) x))
+         (at (extract (hcomR A B t0 t1 c i k) l) 0)
+         (at (extract (hcomR A B t0 t1 c i k) l) 1)))
+     (_
+       :
+       (path
+         (path
+           (B (extract (hcomR A B t0 t1 c i k) x))
+           (at (extract (hcomR A B t0 t1 c i k) l) 0)
+           (at (extract (hcomR A B t0 t1 c i k) l) 1))
+         u
+         (extract (hcomR A B t0 t1 c i k) e)))
+     (holds (= i 1)))
+    (path
+      (path
+        (B (extract (t1 k) x))
+        (at (extract (t1 k) l) 0)
+        (at (extract (t1 k) l) 1))
+      u
+      (extract (t1 k) e)))
+  (lambda (A B t0 t1 c (i : dim) (k : dim) u α (holds (= i 1))) α))

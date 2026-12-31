@@ -1,0 +1,16 @@
+;; expect: accept
+;; stage: K2b
+;; theory: B2
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row B2: at an external field of the earlier constructor stands an
+;; external term. This one is a β-redex over Two alone.
+
+(data (Two) () () (Type 0) (a) (b))
+
+(data (D) () () (Type 0)
+  (c0)
+  (c1 (_ : Two))
+  (c2 (i : dim) ((= i 0) (c1 ((the (-> ((_ : Two)) Two) (lambda (_) a)) b)))))
+
+(define (row) (path D (c2 0) (c1 a)) (cube (_) (c1 a)))

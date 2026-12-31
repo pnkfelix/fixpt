@@ -1,0 +1,16 @@
+;; expect: reject BoundaryMismatch notId
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; coe along a CONSTANT line of a record type is accepted (accept/cubical/CoeRecordConstantLineTwin.core.antt)
+;; but is NOT definitionally the identity — that would be regularity, which docs/kernel/cubical.md
+;; lists under "Not definitional"; so the reflexive path below has the wrong endpoints.
+(define (coeK)
+  (-> ((A : (Type 0)) (t : (productof (fst A) (snd A))))
+    (productof (fst A) (snd A)))
+  (lambda (A t) (coe 0 1 (_) (productof (fst A) (snd A)) t)))
+
+(define (notId)
+  (-> ((A : (Type 0)) (t : (productof (fst A) (snd A))))
+    (path (productof (fst A) (snd A)) (coeK A t) t))
+  (lambda (A t) (cube (k) t)))

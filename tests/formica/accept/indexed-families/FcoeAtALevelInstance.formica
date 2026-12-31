@@ -1,0 +1,43 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A definition used at level arguments is its body with those levels put for its parameters
+;; (docs/kernel/theory.md, row Δ1). Asked of an fcoe written in a definition's body: its line and its argument
+;; (docs/kernel/theory-data.md, row N5). The ends are variables, so it does not compute.
+
+(data (Fam u) ((A : (Type u)) (B : (-> ((_ : A)) (Type u))))
+  ((x : A) (y : (B x)))
+  (Type u)
+  (mk (a : A) (b : (B a)) (target a b)))
+
+(define (viaFcoe u)
+  (->
+    ((B : (-> ((_ : (Type u))) (Type (+ u 1))))
+     (r : dim)
+     (s : dim)
+     (e : (-> ((_ : dim)) (Type u)))
+     (g : (-> ((z : dim)) (B (e z))))
+     (t
+       :
+       (-> ((X : (Type (+ u 1)))) ((inst Fam (+ u 1)) (Type u) B (e r) (g r)))))
+    ((inst Fam (+ u 1)) (Type u) B (e s) (g s)))
+  (lambda (B (r : dim) (s : dim) e g t)
+    (fcoe r s (z) ((inst Fam (+ u 1)) (Type u) B (e z) (g z)) (t (Type u)))))
+
+(define (sameFcoe)
+  (->
+    ((B : (-> ((_ : (Type 5))) (Type 6)))
+     (r : dim)
+     (s : dim)
+     (e : (-> ((_ : dim)) (Type 5)))
+     (g : (-> ((z : dim)) (B (e z))))
+     (t : (-> ((X : (Type 6))) ((inst Fam 6) (Type 5) B (e r) (g r)))))
+    (path
+      ((inst Fam 6) (Type 5) B (e s) (g s))
+      ((inst viaFcoe 5) B r s e g t)
+      (fcoe r s (z) ((inst Fam 6) (Type 5) B (e z) (g z)) (t (Type 5)))))
+  (lambda (B (r : dim) (s : dim) e g t)
+    (cube
+      (_)
+      (fcoe r s (z) ((inst Fam 6) (Type 5) B (e z) (g z)) (t (Type 5))))))

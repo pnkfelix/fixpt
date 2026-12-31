@@ -1,0 +1,6 @@
+;; expect: reject TypeMismatch U
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Type-in-Type through let: the let's declared type is checked, and the body at it.
+(define (U) (Type 0) (let ((T : (Type 1) (Type 0))) T))

@@ -1,0 +1,15 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Two evaluations of the text in environments that hold equal values.
+;; Twin of reject/cubical/OneExtensionTypeTextInTwoEnvironments.core.antt.
+
+(define (Loop)
+  (-> ((A : (Type 0)) (_ : A)) (Type 0))
+  (lambda (A x) (path A x x)))
+
+(define (ok)
+  (-> ((A : (Type 0)) (a : A) (_ : (Loop A a)))
+    (Loop A ((the (-> ((_ : A)) A) (lambda (x) x)) a)))
+  (lambda (A a p) p))

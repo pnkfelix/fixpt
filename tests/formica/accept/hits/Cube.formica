@@ -1,0 +1,98 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Three dimensions: `cell` is a cube all of whose six faces are the point — the 3-sphere as a
+;; cube with its boundary collapsed. The method is ONE element of the extension type over the
+;; cube whose six faces are the point's method (docs/kernel/extension-types.md §7), stated by
+;; hand in `ind`; ι at variables i, j, k is one application at the three dimensions. The twelve
+;; pairwise corner agreements are all pt ≡ pt.
+
+(data (S³) () () (Type 0)
+  (pt)
+  (cell
+    (i : dim)
+    (j : dim)
+    (k : dim)
+    ((= i 0) pt)
+    ((= i 1) pt)
+    ((= j 0) pt)
+    ((= j 1) pt)
+    ((= k 0) pt)
+    ((= k 1) pt)))
+
+(define (ind)
+  (->
+    ((P : (-> ((_ : S³)) (Type 0)))
+     (m : (P pt))
+     (mc
+       :
+       (ext
+         (i j k)
+         (P (cell i j k))
+         ((= i 0) m)
+         ((= i 1) m)
+         ((= j 0) m)
+         ((= j 1) m)
+         ((= k 0) m)
+         ((= k 1) m)))
+     (x : S³))
+    (P x))
+  (lambda (P m mc x) ((eliminator S³ 0) P m mc x)))
+
+(define (ind-cell)
+  (->
+    ((P : (-> ((_ : S³)) (Type 0)))
+     (m : (P pt))
+     (mc
+       :
+       (ext
+         (i j k)
+         (P (cell i j k))
+         ((= i 0) m)
+         ((= i 1) m)
+         ((= j 0) m)
+         ((= j 1) m)
+         ((= k 0) m)
+         ((= k 1) m)))
+     (i : dim)
+     (j : dim)
+     (k : dim))
+    (path (P (cell i j k)) (ind P m mc (cell i j k)) (at mc i j k)))
+  (lambda (P m mc (i : dim) (j : dim) (k : dim)) (cube (_) (at mc i j k))))
+
+;; the same cube as an element of the triply NESTED path type (a different type; both exist)
+(define (nested)
+  (->
+    ((P : (-> ((_ : S³)) (Type 0)))
+     (m : (P pt))
+     (_
+       :
+       (ext
+         (i j k)
+         (P (cell i j k))
+         ((= i 0) m)
+         ((= i 1) m)
+         ((= j 0) m)
+         ((= j 1) m)
+         ((= k 0) m)
+         ((= k 1) m))))
+    (path-over
+      (i)
+      (path-over
+        (j)
+        (path-over (k) (P (cell i j k)) m m)
+        (cube (k) m)
+        (cube (k) m))
+      (cube (j) (cube (k) m))
+      (cube (j) (cube (k) m))))
+  (lambda (P m mc) (cube (i) (cube (j) (cube (k) (at mc i j k))))))
+
+;; an edge and a face of the cube are the point
+(define (edge)
+  (-> ((k : dim)) (path S³ (cell 0 1 k) pt))
+  (lambda ((k : dim)) (cube (_) pt)))
+
+(define (face)
+  (-> ((j : dim) (k : dim)) (path S³ (cell 1 j k) pt))
+  (lambda ((j : dim) (k : dim)) (cube (_) pt)))

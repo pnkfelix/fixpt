@@ -1,0 +1,18 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/interface.md, `add_assumed_definition`: the variable rule. So η at its type applies as to any neutral: two axioms at the record
+;; type with no field are equal, and an axiom at a function type is its own η-expansion.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(axiom (a) (productof))
+
+(axiom (b) (productof))
+
+(define (one) (path (productof) a b) (cube (_) a))
+
+(axiom (f) (-> ((_ : ℕ)) ℕ))
+
+(define (eta) (path (-> ((_ : ℕ)) ℕ) f (lambda (n) (f n))) (cube (_) f))

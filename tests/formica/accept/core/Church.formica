@@ -1,0 +1,53 @@
+;; expect: accept
+;; stage: K1
+;; nf: ten
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Church numerals over glued top-level definitions. Checking
+;; `hundred` and the η-equations below compares glued definitions by name and spine first
+;; (glued evaluation); the normal form of `ten` pins β.
+
+(define (Nat) (Type 1) (-> ((N : (Type 0)) (_ : (-> ((_ : N)) N)) (_ : N)) N))
+
+(define (zero) Nat (lambda (N s z) z))
+
+(define (suc) (-> ((_ : Nat)) Nat) (lambda (n N s z) (s (n N s z))))
+
+(define (five) Nat (suc (suc (suc (suc (suc zero))))))
+
+(define (add)
+  (-> ((_ : Nat) (_ : Nat)) Nat)
+  (lambda (m n N s z) (m N s (n N s z))))
+
+(define (mul)
+  (-> ((_ : Nat) (_ : Nat)) Nat)
+  (lambda (m n N s z) (m N (n N s) z)))
+
+(define (ten) Nat (add five five))
+
+(define (hundred) Nat (mul ten ten))
+
+(define (thousand) Nat (mul ten hundred))
+
+;; η for Π, decided against a glued head without unfolding it: λ x. add x ≡ add.
+;; EqNat f g is inhabited by  λ P p. p  exactly when f ≡ g definitionally.
+(define (EqNat)
+  (->
+    ((_ : (-> ((_ : Nat) (_ : Nat)) Nat))
+     (_ : (-> ((_ : Nat) (_ : Nat)) Nat)))
+    (Type 1))
+  (lambda (f g)
+    (->
+      ((P : (-> ((_ : (-> ((_ : Nat) (_ : Nat)) Nat))) (Type 0))) (_ : (P f)))
+      (P g))))
+
+(define (eta) (EqNat (lambda (x) (add x)) add) (lambda (P p) p))
+
+(define (eta2) (EqNat (lambda (x y) (mul x y)) mul) (lambda (P p) p))
+
+;; and a definitional computation through the glued layer: mul ten hundred ≡ thousand
+(define (EqN)
+  (-> ((_ : Nat) (_ : Nat)) (Type 1))
+  (lambda (m n) (-> ((P : (-> ((_ : Nat)) (Type 0))) (_ : (P m))) (P n))))
+
+(define (thousandOk) (EqN (mul ten hundred) thousand) (lambda (P p) p))

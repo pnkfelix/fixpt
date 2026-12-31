@@ -1,0 +1,111 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A DECLARED record is its field telescope under a name and composes as that telescope does
+;; (docs/kernel/signatures.md "Record declarations"; docs/kernel/kan-data.md "Records"): the first field by `hcom` at its type and every
+;; later field by `com` along the earlier fields' fillers, whatever its declared type says. That is
+;; what every reference does for records (docs/kernel/kan-data.md "Records" names them; cubical
+;; Agda's Σ is a declared record). So the second field of a composite at `RP A B`, whose declared
+;; type `B` mentions no earlier field, carries the coercion along the constant line `z. B`, exactly
+;; as at the structural `{fst : A; snd : B}` and as at `RS A F` (declared with `snd : F fst`) at
+;; the constant family. The twin under reject/, HcomDeclaredRecordLaterFieldByPlainHcom, pins that
+;; the plain composite is NOT it. A per-declaration test ("does the declared type mention an earlier
+;; field?") would be stable here — two declared record types are equal only at one declaration —
+;; but it is in no reference, and it would make `RP` and the structural product compose differently.
+(record (RP) ((A : (Type 0)) (B : (Type 0))) (Type 0) (fst A) (snd B))
+
+(record (RS) ((A : (Type 0)) (F : (-> ((_ : A)) (Type 0)))) (Type 0)
+  (fst A)
+  (snd (F fst)))
+
+(record (W) ((X : (Type 0))) (Type 0) (un X))
+
+(define (Prod)
+  (-> ((A : (Type 0)) (B : (Type 0))) (Type 0))
+  (lambda (A B) (productof (fst A) (snd B))))
+
+(define (Sig)
+  (-> ((A : (Type 0)) (F : (-> ((_ : A)) (Type 0)))) (Type 0))
+  (lambda (A F) (productof (fst A) (snd (F fst)))))
+
+;; the later field, written out
+(define (sndIsCom)
+  (-> ((A : (Type 0)) (B : (Type 0)) (t : (RP A B)))
+    (path
+      B
+      (extract (hcom 0 1 (RP A B) () t) snd)
+      (hcom 0 1 B () (coe 0 1 (z) B (extract t snd)))))
+  (lambda (A B t) (cube (_) (extract (hcom 0 1 (RP A B) () t) snd))))
+
+(define (fstIsHcom)
+  (-> ((A : (Type 0)) (B : (Type 0)) (t : (RP A B)))
+    (path
+      A
+      (extract (hcom 0 1 (RP A B) () t) fst)
+      (hcom 0 1 A () (extract t fst))))
+  (lambda (A B t) (cube (_) (extract (hcom 0 1 (RP A B) () t) fst))))
+
+;; with tubes: com coerces each tube from its stage to the end, and the cap from the start
+(define (sndIsComTubes)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (k : dim)
+     (t : (RP A B))
+     (p : (path (RP A B) t t)))
+    (path
+      B
+      (extract
+        (hcom 0 1 (RP A B) (((= k 0) (j) (at p j)) ((= k 1) (j) t)) t)
+        snd)
+      (hcom
+        0
+        1
+        B
+        (((= k 0) (j) (coe j 1 (z) B (extract (at p j) snd)))
+         ((= k 1) (j) (coe j 1 (z) B (extract t snd))))
+        (coe 0 1 (z) B (extract t snd)))))
+  (lambda (A B (k : dim) t p)
+    (cube
+      (_)
+      (extract
+        (hcom 0 1 (RP A B) (((= k 0) (j) (at p j)) ((= k 1) (j) t)) t)
+        snd))))
+
+;; the declared record and the structural record type with the same fields compose field by field alike
+(define (toProd)
+  (-> ((A : (Type 0)) (B : (Type 0)) (_ : (RP A B))) (Prod A B))
+  (lambda (A B t) (product (fst (extract t fst)) (snd (extract t snd)))))
+
+(define (agreeSnd)
+  (-> ((A : (Type 0)) (B : (Type 0)) (t : (RP A B)))
+    (path
+      B
+      (extract (hcom 0 1 (RP A B) () t) snd)
+      (extract (hcom 0 1 (Prod A B) () (toProd A B t)) snd)))
+  (lambda (A B t) (cube (_) (extract (hcom 0 1 (RP A B) () t) snd))))
+
+;; the record declared with a dependent second field, at the constant family, composes the same field
+(define (rsSnd)
+  (-> ((A : (Type 0)) (B : (Type 0)) (t : (RS A (lambda (_) B))))
+    (path
+      B
+      (extract (hcom 0 1 (RS A (lambda (_) B)) () t) snd)
+      (hcom 0 1 B () (coe 0 1 (z) B (extract t snd)))))
+  (lambda (A B t)
+    (cube (_) (extract (hcom 0 1 (RS A (lambda (_) B)) () t) snd))))
+
+;; a declared record OVER two spellings of one structural type in its parameter: one type, one composite
+(define (overTyEq)
+  (-> ((A : (Type 0)) (B : (Type 0)))
+    (path (Type 0) (W (Prod A B)) (W (Sig A (lambda (_) B)))))
+  (lambda (A B) (cube (_) (W (Prod A B)))))
+
+(define (overParameter)
+  (-> ((A : (Type 0)) (B : (Type 0)) (t : (W (Prod A B))))
+    (path
+      (W (Prod A B))
+      (hcom 0 1 (W (Prod A B)) () t)
+      (hcom 0 1 (W (Sig A (lambda (_) B))) () t)))
+  (lambda (A B t) (cube (_) (hcom 0 1 (W (Prod A B)) () t))))

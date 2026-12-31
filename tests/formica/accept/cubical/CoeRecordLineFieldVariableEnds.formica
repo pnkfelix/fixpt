@@ -1,0 +1,157 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Coercion of the telescope `{x : A; l : Ext (i. B x) []; e : Path (B x) (l @ 0) (l @ 1)}`
+;; along a line in BOTH
+;; parameters, from a VARIABLE `r` to a variable `s` (docs/kernel/cubical.md record rule: "field-wise
+;; left to right, each field along its type instantiated at the earlier fields' fillers coe r z
+;; (…)"): the structural former must agree with the hand-written fillers `xCoe` / `lCoe` / `eCoe` —
+;; the field `l` along `z. Ext (i. B z (xCoe … r z v)) []`, the path field along `z. Path (B z (xCoe … r z
+;; v)) (lCoe … r z v @ 0) (lCoe … r z v @ 1)` — and the DECLARED record and the plain parameterized DATA
+;; type (docs/kernel/kan-data.md "Coercion": at an empty index telescope, "coerce the fields,
+;; rebuild the constructor") must agree with the structural former; `coe r r` is the identity on all
+;; of them (cubical.md; on a variable of the data type it is fixtures/accept/kan-data/CoeRRDataNeutral.core.antt).
+;; (fixtures/accept/cubical/RecordKan.core.antt and CoeRecordThreeDependent.core.antt coerce three dependent
+;; fields from 0 to 1; this adds the variable endpoints, the field whose type is the extension type
+;; with no faces, and the data type.)
+
+(define (R)
+  (-> ((A : (Type 0)) (B : (-> ((_ : A)) (Type 0)))) (Type 0))
+  (lambda (A B)
+    (productof (x A) (l (ext (i) (B x))) (e (path (B x) (at l 0) (at l 1))))))
+
+(record (RN) ((A : (Type 0)) (B : (-> ((_ : A)) (Type 0)))) (Type 0)
+  (x A)
+  (l (ext (i) (B x)))
+  (e (path (B x) (at l 0) (at l 1))))
+
+(data (D) ((A : (Type 0)) (B : (-> ((_ : A)) (Type 0)))) () (Type 0)
+  (mk (x : A) (l : (ext (i) (B x))) (_ : (path (B x) (at l 0) (at l 1)))))
+
+(define (toR)
+  (-> ((A : (Type 0)) (B : (-> ((_ : A)) (Type 0))) (_ : (RN A B))) (R A B))
+  (lambda (A B n)
+    (product (x (extract n x)) (l (extract n l)) (e (extract n e)))))
+
+(define (dToR)
+  (-> ((A : (Type 0)) (B : (-> ((_ : A)) (Type 0))) (_ : (D A B))) (R A B))
+  (lambda (A B d)
+    ((eliminator D 0)
+     A
+     B
+     (lambda (_) (R A B))
+     (lambda (x l e) (product (x x) (l l) (e e)))
+     d)))
+
+(define (coeR)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (B : (-> ((z : dim) (_ : (A z))) (Type 0)))
+     (r : dim)
+     (s : dim)
+     (_ : (R (A r) (B r))))
+    (R (A s) (B s)))
+  (lambda (A B (r : dim) (s : dim) v) (coe r s (z) (R (A z) (B z)) v)))
+
+;; hand-written: x along A; l along z. Ext (i. B z (fill_x z)) []; e along z. Path (B z (fill_x z)) (fill_l z @ 0) (fill_l z @ 1)
+(define (xCoe)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (B : (-> ((z : dim) (_ : (A z))) (Type 0)))
+     (r : dim)
+     (s : dim)
+     (_ : (R (A r) (B r))))
+    (A s))
+  (lambda (A B (r : dim) (s : dim) v) (coe r s (z) (A z) (extract v x))))
+
+(define (lCoe)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (B : (-> ((z : dim) (_ : (A z))) (Type 0)))
+     (r : dim)
+     (s : dim)
+     (v : (R (A r) (B r))))
+    (ext (i) (B s (xCoe A B r s v))))
+  (lambda (A B (r : dim) (s : dim) v)
+    (coe r s (z) (ext (i) (B z (xCoe A B r z v))) (extract v l))))
+
+(define (eCoe)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (B : (-> ((z : dim) (_ : (A z))) (Type 0)))
+     (r : dim)
+     (s : dim)
+     (v : (R (A r) (B r))))
+    (path
+      (B s (xCoe A B r s v))
+      (at (lCoe A B r s v) 0)
+      (at (lCoe A B r s v) 1)))
+  (lambda (A B (r : dim) (s : dim) v)
+    (coe
+      r
+      s
+      (z)
+      (path
+        (B z (xCoe A B r z v))
+        (at (lCoe A B r z v) 0)
+        (at (lCoe A B r z v) 1))
+      (extract v e))))
+
+(define (agree)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (B : (-> ((z : dim) (_ : (A z))) (Type 0)))
+     (r : dim)
+     (s : dim)
+     (v : (R (A r) (B r))))
+    (path
+      (R (A s) (B s))
+      (coeR A B r s v)
+      (product (x (xCoe A B r s v)) (l (lCoe A B r s v)) (e (eCoe A B r s v)))))
+  (lambda (A B (r : dim) (s : dim) v) (cube (_) (coeR A B r s v))))
+
+(define (agreeN)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (B : (-> ((z : dim) (_ : (A z))) (Type 0)))
+     (r : dim)
+     (s : dim)
+     (n : (RN (A r) (B r))))
+    (path
+      (R (A s) (B s))
+      (toR (A s) (B s) (coe r s (z) (RN (A z) (B z)) n))
+      (coeR A B r s (toR (A r) (B r) n))))
+  (lambda (A B (r : dim) (s : dim) n)
+    (cube (_) (coeR A B r s (toR (A r) (B r) n)))))
+
+(define (agreeD)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (B : (-> ((z : dim) (_ : (A z))) (Type 0)))
+     (r : dim)
+     (s : dim)
+     (n : (RN (A r) (B r))))
+    (path
+      (R (A s) (B s))
+      (dToR
+        (A s)
+        (B s)
+        (coe
+          r
+          s
+          (z)
+          (D (A z) (B z))
+          (mk (extract n x) (extract n l) (extract n e))))
+      (coeR A B r s (toR (A r) (B r) n))))
+  (lambda (A B (r : dim) (s : dim) n)
+    (cube (_) (coeR A B r s (toR (A r) (B r) n)))))
+
+(define (coeRR)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (B : (-> ((z : dim) (_ : (A z))) (Type 0)))
+     (r : dim)
+     (n : (RN (A r) (B r))))
+    (path (RN (A r) (B r)) (coe r r (z) (RN (A z) (B z)) n) n))
+  (lambda (A B (r : dim) n) (cube (_) n)))

@@ -1,0 +1,297 @@
+;; expect: reject IllSorted t
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A term variable far out cannot stand for a dimension, though the same text stands rightly beside it, in a context of the same length.
+
+(data (N) () () (Type 0) (z) (s (_ : N)))
+
+(define (add)
+  (-> ((_ : N) (_ : N)) N)
+  (lambda (m n) ((eliminator N 0) (lambda (_) N) n (lambda (_ h) (s h)) m)))
+
+(axiom (p) (path N z z))
+
+(axiom (k)
+  (->
+    ((_
+       :
+       (->
+         ((j : dim)
+          (i : dim)
+          (y0 : N)
+          (y1 : N)
+          (y2 : N)
+          (y3 : N)
+          (y4 : N)
+          (y5 : N)
+          (y6 : N)
+          (y7 : N)
+          (y8 : N)
+          (y9 : N)
+          (y10 : N)
+          (y11 : N)
+          (y12 : N)
+          (y13 : N)
+          (y14 : N)
+          (y15 : N)
+          (y16 : N)
+          (y17 : N)
+          (y18 : N)
+          (y19 : N)
+          (y20 : N)
+          (y21 : N)
+          (y22 : N)
+          (y23 : N)
+          (y24 : N)
+          (y25 : N)
+          (y26 : N)
+          (y27 : N)
+          (y28 : N)
+          (y29 : N)
+          (y30 : N)
+          (y31 : N)
+          (y32 : N)
+          (y33 : N)
+          (y34 : N)
+          (y35 : N)
+          (y36 : N)
+          (y37 : N)
+          (y38 : N)
+          (y39 : N)
+          (y40 : N)
+          (y41 : N)
+          (y42 : N)
+          (y43 : N)
+          (y44 : N)
+          (y45 : N)
+          (y46 : N)
+          (y47 : N)
+          (y48 : N)
+          (y49 : N)
+          (y50 : N)
+          (y51 : N)
+          (y52 : N)
+          (y53 : N)
+          (y54 : N)
+          (y55 : N)
+          (y56 : N)
+          (y57 : N)
+          (y58 : N)
+          (y59 : N)
+          (y60 : N)
+          (y61 : N)
+          (y62 : N)
+          (y63 : N))
+         N))
+     (_
+       :
+       (->
+         ((j : dim)
+          (i : N)
+          (y0 : N)
+          (y1 : N)
+          (y2 : N)
+          (y3 : N)
+          (y4 : N)
+          (y5 : N)
+          (y6 : N)
+          (y7 : N)
+          (y8 : N)
+          (y9 : N)
+          (y10 : N)
+          (y11 : N)
+          (y12 : N)
+          (y13 : N)
+          (y14 : N)
+          (y15 : N)
+          (y16 : N)
+          (y17 : N)
+          (y18 : N)
+          (y19 : N)
+          (y20 : N)
+          (y21 : N)
+          (y22 : N)
+          (y23 : N)
+          (y24 : N)
+          (y25 : N)
+          (y26 : N)
+          (y27 : N)
+          (y28 : N)
+          (y29 : N)
+          (y30 : N)
+          (y31 : N)
+          (y32 : N)
+          (y33 : N)
+          (y34 : N)
+          (y35 : N)
+          (y36 : N)
+          (y37 : N)
+          (y38 : N)
+          (y39 : N)
+          (y40 : N)
+          (y41 : N)
+          (y42 : N)
+          (y43 : N)
+          (y44 : N)
+          (y45 : N)
+          (y46 : N)
+          (y47 : N)
+          (y48 : N)
+          (y49 : N)
+          (y50 : N)
+          (y51 : N)
+          (y52 : N)
+          (y53 : N)
+          (y54 : N)
+          (y55 : N)
+          (y56 : N)
+          (y57 : N)
+          (y58 : N)
+          (y59 : N)
+          (y60 : N)
+          (y61 : N)
+          (y62 : N)
+          (y63 : N))
+         N)))
+    N))
+
+(define (t)
+  N
+  (k
+    (lambda
+      ((j : dim)
+       (i : dim)
+       y0
+       y1
+       y2
+       y3
+       y4
+       y5
+       y6
+       y7
+       y8
+       y9
+       y10
+       y11
+       y12
+       y13
+       y14
+       y15
+       y16
+       y17
+       y18
+       y19
+       y20
+       y21
+       y22
+       y23
+       y24
+       y25
+       y26
+       y27
+       y28
+       y29
+       y30
+       y31
+       y32
+       y33
+       y34
+       y35
+       y36
+       y37
+       y38
+       y39
+       y40
+       y41
+       y42
+       y43
+       y44
+       y45
+       y46
+       y47
+       y48
+       y49
+       y50
+       y51
+       y52
+       y53
+       y54
+       y55
+       y56
+       y57
+       y58
+       y59
+       y60
+       y61
+       y62
+       y63)
+      (add (at p i) (at p j)))
+    (lambda
+      ((j : dim)
+       i
+       y0
+       y1
+       y2
+       y3
+       y4
+       y5
+       y6
+       y7
+       y8
+       y9
+       y10
+       y11
+       y12
+       y13
+       y14
+       y15
+       y16
+       y17
+       y18
+       y19
+       y20
+       y21
+       y22
+       y23
+       y24
+       y25
+       y26
+       y27
+       y28
+       y29
+       y30
+       y31
+       y32
+       y33
+       y34
+       y35
+       y36
+       y37
+       y38
+       y39
+       y40
+       y41
+       y42
+       y43
+       y44
+       y45
+       y46
+       y47
+       y48
+       y49
+       y50
+       y51
+       y52
+       y53
+       y54
+       y55
+       y56
+       y57
+       y58
+       y59
+       y60
+       y61
+       y62
+       y63)
+      (add (at p i) (at p j)))))

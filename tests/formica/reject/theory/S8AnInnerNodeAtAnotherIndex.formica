@@ -1,0 +1,20 @@
+;; expect: reject IndexMismatch F
+;; stage: K2b
+;; theory: S8, BT2
+;; twin: accept/theory/S8AnInnerNodeFitsItsPosition.core.antt; broken: the inner constructor is base (suc n), which lands at suc n where up's field asks n
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, 17.4, BT2: the indices at which a constructor lands equal the
+;; position's, at EVERY node. The outer node still fits.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (F) () ((_ : ℕ)) (Type 0)
+  (base (n : ℕ) (target n))
+  (up (n : ℕ) (_ : (F n)) (target (suc n)))
+  (ln
+    (n : ℕ)
+    (i : dim)
+    (target (suc n))
+    ((= i 0) (up n (base (suc n))))
+    ((= i 1) (base (suc n)))))

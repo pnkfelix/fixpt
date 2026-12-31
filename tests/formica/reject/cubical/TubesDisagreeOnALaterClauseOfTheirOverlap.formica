@@ -1,0 +1,24 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Two tubes of an hcom agree wherever both their faces hold: Γ, φₖ ∧ φₗ, x ⊢ tₖ ≡ tₗ
+;; (docs/kernel/cubical.md "The Kan operations"). A disjunctive hypothesis is assumed clause by
+;; clause ("The judgmental layer"), so the premise is owed under EVERY clause of (i = 0 ∨ i = 1)
+;; ∧ j = 0. The tubes agree under i = 0 ∧ j = 0 (both are a) and differ under i = 1 ∧ j = 0 (p @ k
+;; against a, k generic). Both meet the cap at k = 0 and the first tube's two components never
+;; overlap, so no other premise fails: a checker that ran an agreement premise under the first
+;; clause only would accept this.
+;; Twin: accept/cubical/TubesDisagreeOnALaterClauseOfTheirOverlapTwin.core.antt.
+
+(define (bad)
+  (-> ((A : (Type 0)) (a : A) (b : A) (p : (path A a b)) (i : dim) (j : dim))
+    A)
+  (lambda (A a b p (i : dim) (j : dim))
+    (hcom
+      0
+      1
+      A
+      (((or (= i 0) (= i 1)) (k) (system ((= i 0) a) ((= i 1) (at p k))))
+       ((= j 0) (k) a))
+      a)))

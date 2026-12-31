@@ -1,0 +1,95 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; hcom at a composite type is a box whose side, read on the type's face, is hcom from r to r′.
+
+(data (B) () () (Type 0) (tt) (ff))
+
+(axiom (A) (Type 0))
+
+(axiom (s) (-> ((_ : A)) A))
+
+(define (U) (Type 0) (productof))
+
+(axiom (Q) (-> ((T : (Type 0)) (_ : T)) (Type 0)))
+
+(data (T1) () () (Type 0)
+  (base)
+  (one (_ : B))
+  (loop (i : dim) ((= i 0) base) ((= i 1) base)))
+
+(data (W) () () (Type 0) (w (_ : T1)))
+
+(define (id) (-> ((X : (Type 0)) (_ : X)) X) (lambda (X x) x))
+
+(define (t)
+  (->
+    ((r : dim)
+     (r* : dim)
+     (s : dim)
+     (s* : dim)
+     (φ : cof)
+     (BB : (-> ((z : dim) (holds (or φ (= z s)))) (Type 0)))
+     (ψ : cof)
+     (M
+       :
+       (-> ((y : dim) (holds (or ψ (= y r))))
+         (hcom s s* (Type 0) ((φ (z) (BB z holds))) (BB s holds))))
+     (_
+       :
+       (Q
+         (hcom s s* (Type 0) ((φ (z) (BB z holds))) (BB s holds))
+         (id
+           (hcom s s* (Type 0) ((φ (z) (BB z holds))) (BB s holds))
+           (hcom
+             r
+             r*
+             (hcom s s* (Type 0) ((φ (z) (BB z holds))) (BB s holds))
+             ((ψ (y) (M y holds)))
+             (M r holds))))))
+    U)
+  (lambda
+    ((r : dim) (r* : dim) (s : dim) (s* : dim) (φ : cof) BB (ψ : cof) M x)
+    (let
+      ((y
+         :
+         (Q
+           (hcom s s* (Type 0) ((φ (z) (BB z holds))) (BB s holds))
+           (box
+             s
+             s*
+             (BB s holds)
+             ((φ
+                (z)
+                (BB z holds)
+                (hcom r r* (BB s* holds) ((ψ (y) (M y holds))) (M r holds))))
+             (hcom
+               r
+               r*
+               (BB s holds)
+               ((ψ
+                  (y)
+                  (cap s s* (BB s holds) ((φ (z) (BB z holds))) (M y holds)))
+                (φ
+                  (w)
+                  (coe
+                    s*
+                    s
+                    (z)
+                    (BB z holds)
+                    (hcom r w (BB s* holds) ((ψ (y) (M y holds))) (M r holds))))
+                ((= s s*)
+                 (w)
+                 (hcom r w (BB s holds) ((ψ (y) (M y holds))) (M r holds))))
+               (cap s s* (BB s holds) ((φ (z) (BB z holds))) (M r holds)))))
+         x))
+      (let
+        ((z
+           :
+           (-> ((holds (= r r*)))
+             (Q
+               (hcom s s* (Type 0) ((φ (z) (BB z holds))) (BB s holds))
+               (M r holds)))
+           (lambda ((holds (= r r*))) x)))
+        (product)))))

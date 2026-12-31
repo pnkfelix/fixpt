@@ -1,0 +1,16 @@
+;; expect: accept
+;; stage: K1
+;; theory: T5.5, T5.3, Δ1.1, Δ1.2
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, "Levels": (u + n)[ℓ/u] = ℓ + n, and substitution goes through ⊔. An
+;; instance of a definition has its form and its body at the level put for the parameter (Δ1).
+
+(define (U u v) (Type (max (+ u 2) (+ v 1))) (Type (max (+ u 1) v)))
+
+(define (row α β)
+  (path
+    (Type (max (+ α 2) (+ β 2)))
+    (inst U (max α β) (+ β 1))
+    (Type (max (+ α 1) (+ β 1))))
+  (cube (_) (inst U (max α β) (+ β 1))))

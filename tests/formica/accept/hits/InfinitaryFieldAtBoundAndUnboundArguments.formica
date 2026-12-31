@@ -1,0 +1,48 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; An infinitary field is applied to variables and to other terms, mixed, and the domains of
+;; the later arguments mention earlier ones of both kinds: `p : Path B b b` with `B` given a variable
+;; and `b` a term (docs/kernel/hits.md, "External arguments are bound").
+;; (The derivation binds nothing: what stands for a field, and its hypothesis, are variables, applied
+;; to the arguments as they are given.)
+(data (T) ((A : (Type 0)) (a : A)) () (Type 1)
+  (leaf (_ : A))
+  (c1
+    (g
+      :
+      (->
+        ((x : A)
+         (B : (Type 0))
+         (b : B)
+         (c : B)
+         (p : (path B b b))
+         (φ : (-> ((_ : B)) A)))
+        T))
+    (C : (Type 0))
+    (u : C)
+    (v : C)
+    (k : (-> ((_ : C)) A))
+    (i : dim)
+    ((= i 0)
+     (g
+       (system (#t a))
+       C
+       (system (#t u))
+       (system (#t v))
+       (system (#t (cube (_) u)))
+       (system (#t k))))
+    ((= i 1)
+     (g
+       a
+       C
+       (system (#t v))
+       u
+       (system (#t (cube (_) v)))
+       (system (#t (lambda (z) (k z)))))))
+  (c2
+    (i : dim)
+    (j : dim)
+    ((= j 0) (c1 (lambda (x B b c p φ) (leaf (φ c))) A a a (lambda (z) z) i))
+    ((= j 1) (c1 (lambda (x B b c p φ) (leaf (φ c))) A a a (lambda (z) z) i))))

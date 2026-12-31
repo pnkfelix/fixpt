@@ -1,0 +1,48 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A label of a record type, and a declared record's field, binds whatever its spelling, `_` too (docs/listing.md, "What a name means in core text"). So the
+;; type of z is the first field, and not the data type `_` that is declared above: that is `_@1` there. Everywhere else `_` binds nothing.
+;; The kernel's API makes such a record, and its print had no spelling.
+;; Twin: reject/core/AnUnderscoreLabelHidesTheItem.
+(data (__) () () (Type 0))
+
+(data (B) () () (Type 0) (b))
+
+(define (t) (Type 1) (productof (__ (Type 0)) (z __)))
+
+(define (z-is-of-the-first-field) t (product (__ B) (z b)))
+
+(define (past-the-label) (Type 1) (productof (__ _ (Type 0)) (z __)))
+
+(define (z-is-of-the-data-type)
+  (-> ((x : __)) past-the-label)
+  (lambda (x) (product (__ B) (z x))))
+
+(record (R) () (Type 1) (__ (Type 0)) (z __))
+
+(define (a-declared-field) R (product (__ B) (z b)))
+
+;; the nearer of two, and the outer one
+(define (two)
+  (Type 1)
+  (productof
+    (__ (Type 0))
+    (w (productof (__ __~1 (Type 0)) (near __~1) (far __)))))
+
+(define (of-two)
+  two
+  (product (__ B) (w (product (__ (productof)) (near (product)) (far b)))))
+
+;; no other binder counts: under each of these `_` is still the label
+(define (under-binders)
+  (Type 1)
+  (productof
+    (__ (Type 0))
+    (z
+      (-> ((_ : B) (_ : B)) ((the (-> ((_ : B)) (Type 0)) (lambda (_) __)) b)))))
+
+(define (of-under-binders)
+  under-binders
+  (product (__ B) (z (lambda (_ y) y))))

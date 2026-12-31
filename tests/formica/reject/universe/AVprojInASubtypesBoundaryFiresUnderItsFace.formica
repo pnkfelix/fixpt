@@ -1,0 +1,24 @@
+;; expect: reject BoundaryMismatch x
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; On the firing discipline (docs/soundness-ledger.md, I6, (F)).
+;; Where the type a `vproj` eliminates has computed, here under `i = 0`, the equivalence it carries
+;; is free: typing asks only that it be an equivalence from `A` to `B`. So two `vproj`s on one
+;; principal, with different equivalences, are both well typed there, and they are not equal. The
+;; kernel's conversion does not read the equivalence of a stuck `vproj`, so it must never meet the
+;; two stuck: under that face each has to fire first.
+;; Here one stands in a subtype's boundary and the other, let-bound where `i` is free and so stuck, under
+;; `in_s`, and the two meet in `in_s`'s premise.
+
+(define (x)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e1 : ((inst equiv 0) A B))
+     (e2 : ((inst equiv 0) A B))
+     (i : dim)
+     (t : (V i A B e1)))
+    (sub B ((= i 0) (vproj i A B e2 t))))
+  (lambda (A B e1 e2 (i : dim) t)
+    (let ((v : B (vproj i A B e1 t))) (in-sub v))))

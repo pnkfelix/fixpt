@@ -1,0 +1,25 @@
+;; expect: accept
+;; stage: K2a
+;; theory: G8, G5, M4
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row G8 at a declaration with two level parameters, at their ⊔.
+
+(data (Two u v) ((A : (Type u)) (B : (-> ((_ : A)) (Type v)))) ()
+  (Type (max u v))
+  (two (a : A) (_ : (B a))))
+
+(define (row u v)
+  (->
+    ((A : (-> ((_ : dim)) (Type u)))
+     (B : (-> ((z : dim) (_ : (A z))) (Type v)))
+     (r : dim)
+     (s : dim)
+     (a : (A r))
+     (b : (B r a)))
+    (path
+      ((inst Two u v) (A s) (B s))
+      (coe r s (z) ((inst Two u v) (A z) (B z)) (two a b))
+      (two (coe r s (z) (A z) a) (coe r s (z) (B z (coe r z (w) (A w) a)) b))))
+  (lambda (A B (r : dim) (s : dim) a b)
+    (cube (_) (coe r s (z) ((inst Two u v) (A z) (B z)) (two a b)))))

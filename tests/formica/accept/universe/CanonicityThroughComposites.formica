@@ -1,0 +1,137 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Closed booleans obtained by coercing `true` through lines of formal composite types whose tubes
+;; are L, the univalence line of the IDENTITY equivalence on Bool with the contractibility of its
+;; fibers written out (a connection square from two hcoms, as accept/universe/Ua.core.antt), so that coe
+;; along L computes in both directions — forward by uaβ, backward through the center of
+;; contraction (docs/kernel/universe.md "Coercion at V"). Every Kan operation involved is
+;; semantically the identity, so each definition of type Bool below is a closed term that must
+;; normalize to the constructor true: canonicity for the V/formal-composite universe (universe.md "What is covered
+;; by what, first") — a stuck closed boolean would be an incompleteness, `false` an unsoundness. The
+;; orientations are those of the hand-written coe at formal composites (universe.md "Formal
+;; composite types", App. B p.164; universe.rs coe_fcom) beyond accept/universe/CoeComposite.core.antt,
+;; whose line-variable tube holds at the TARGET so the result is simply the box's side: here the
+;; tube on the line variable x holds at the SOURCE (Cx is Bool at x = 0) and the coercion runs out
+;; into the tubeless composite at x = 1, and back out of an empty box (intoTubeless, outOfTubeless;
+;; the …Down ones the same with Dx, the composite running 1 ⇝ 0); there and back again
+;; (thereAndBack, thereAndBackDown); and along the DIAGONAL j = k = y of a two-tube composite
+;; (diagonalIn, diagonalOut). Each value is asserted in-file by a reflexivity path.
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (idfun) (-> ((A : (Type 0)) (_ : A)) A) (lambda (A x) x))
+
+;; contractibility of the identity's fibers, written out (a connection square from two hcoms, as
+;; accept/universe/Ua.core.antt) so that coercion along the univalence line computes in both directions
+(define (idIsContr)
+  (-> ((A : (Type 0)) (b : A))
+    ((inst is-contr 0) ((inst fiber 0) A A (idfun A) b)))
+  (lambda (A b)
+    (product
+      (0 (product (0 b) (1 (cube (_) b))))
+      (1
+        (lambda (f)
+          (let
+            ((W
+               :
+               (-> ((_ : dim) (_ : dim)) A)
+               (lambda ((l : dim) (m : dim))
+                 (hcom
+                   1
+                   l
+                   A
+                   (((= m 0) (n) b) ((= m 1) (n) (at (extract f 1) n)))
+                   b))))
+            (let
+              ((S
+                 :
+                 (-> ((_ : dim) (_ : dim)) A)
+                 (lambda ((k : dim) (l : dim))
+                   (hcom
+                     0
+                     1
+                     A
+                     (((= k 0) (m) (W l m)) ((= k 1) (m) b) ((= l 1) (m) b))
+                     b))))
+              (cube (k) (product (0 (S k 0)) (1 (cube (l) (S k l))))))))))))
+
+(define (idEquiv)
+  (-> ((A : (Type 0))) ((inst equiv 0) A A))
+  (lambda (A) (product (0 (idfun A)) (1 (lambda (b) (idIsContr A b))))))
+
+;; the univalence line of the identity equivalence on Bool
+(define (L)
+  (-> ((_ : dim)) (Type 0))
+  (lambda ((z : dim)) (V z Bool Bool (idEquiv Bool))))
+
+;; tube on the line variable: Cx runs from Bool (x = 0) to the tubeless composite (x = 1); Dx likewise, 1 ⇝ 0
+(define (Cx)
+  (-> ((_ : dim)) (Type 0))
+  (lambda ((x : dim)) (hcom 0 1 (Type 0) (((= x 0) (z) (L z))) Bool)))
+
+(define (Dx)
+  (-> ((_ : dim)) (Type 0))
+  (lambda ((x : dim)) (hcom 1 0 (Type 0) (((= x 0) (z) (L z))) Bool)))
+
+(define (intoTubeless) Bool (cap 0 1 Bool () (coe 0 1 (x) (Cx x) true)))
+
+(define (outOfTubeless) Bool (coe 1 0 (x) (Cx x) (box 0 1 Bool () true)))
+
+(define (intoTubelessDown) Bool (cap 1 0 Bool () (coe 0 1 (x) (Dx x) true)))
+
+(define (outOfTubelessDown) Bool (coe 1 0 (x) (Dx x) (box 1 0 Bool () true)))
+
+;; there and back
+(define (thereAndBack) Bool (coe 1 0 (x) (Cx x) (coe 0 1 (x) (Cx x) true)))
+
+(define (thereAndBackDown)
+  Bool
+  (coe 1 0 (x) (Dx x) (coe 0 1 (x) (Dx x) true)))
+
+;; two tubes on different variables
+(define (F2)
+  (-> ((_ : dim) (_ : dim)) (Type 0))
+  (lambda ((j : dim) (k : dim))
+    (hcom 0 1 (Type 0) (((= j 0) (z) (L z)) ((= k 0) (z) (L z))) Bool)))
+
+(define (bf2)
+  (-> ((j : dim) (k : dim) (_ : Bool)) (F2 j k))
+  (lambda ((j : dim) (k : dim) b)
+    (box
+      0
+      1
+      Bool
+      (((= j 0) (z) (L z) b) ((= k 0) (z) (L z) b))
+      (coe 1 0 (z) (L z) b))))
+
+;; along the diagonal j = k = y
+(define (diagonalIn)
+  Bool
+  (cap 0 1 Bool () (coe 0 1 (y) (F2 y y) (bf2 0 0 true))))
+
+(define (diagonalOut) Bool (coe 1 0 (y) (F2 y y) (bf2 1 1 true)))
+
+;; each is the constructor true
+(define (intoTubelessIsTrue) (path Bool intoTubeless true) (cube (_) true))
+
+(define (outOfTubelessIsTrue) (path Bool outOfTubeless true) (cube (_) true))
+
+(define (intoTubelessDownIsTrue)
+  (path Bool intoTubelessDown true)
+  (cube (_) true))
+
+(define (outOfTubelessDownIsTrue)
+  (path Bool outOfTubelessDown true)
+  (cube (_) true))
+
+(define (thereAndBackIsTrue) (path Bool thereAndBack true) (cube (_) true))
+
+(define (thereAndBackDownIsTrue)
+  (path Bool thereAndBackDown true)
+  (cube (_) true))
+
+(define (diagonalInIsTrue) (path Bool diagonalIn true) (cube (_) true))
+
+(define (diagonalOutIsTrue) (path Bool diagonalOut true) (cube (_) true))

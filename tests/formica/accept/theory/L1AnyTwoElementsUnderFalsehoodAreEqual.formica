@@ -1,0 +1,16 @@
+;; expect: accept
+;; stage: K1
+;; theory: L1, L6
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, rows L1 and L6: a form X is ⊥-connected when {⊥}X ≅ 1, and every form is.
+;; So any two partial elements on ⊥ are equal.
+
+(define (row)
+  (->
+    ((P : (-> ((_ : (-> ((holds #f)) (system)))) (Type 0)))
+     (u : (-> ((holds #f)) (system)))
+     (v : (-> ((holds #f)) (system)))
+     (_ : (P u)))
+    (P v))
+  (lambda (P u v x) x))

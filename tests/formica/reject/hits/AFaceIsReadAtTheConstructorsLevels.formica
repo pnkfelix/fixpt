@@ -1,0 +1,17 @@
+;; expect: reject BoundaryMismatch t
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The face of a path constructor is read at the constructor's level arguments.
+
+(data (N) () () (Type 0) (z) (s (_ : N)))
+
+(axiom (g a) N)
+
+(data (D a) () () (Type 0) (c (_ : N)) (q (i : dim) ((= i 0) (c (inst g a)))))
+
+(define (f a) (-> ((i : dim)) (inst D a)) (lambda ((i : dim)) ((inst q a) i)))
+
+(define (t a)
+  (path (inst D 1) ((inst f 1) 0) (c (inst g a)))
+  (cube (i) (c (inst g a))))

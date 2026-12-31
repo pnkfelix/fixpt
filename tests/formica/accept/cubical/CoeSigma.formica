@@ -1,0 +1,82 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; coe at the structural record former computes field-wise along the earlier fields' fillers
+;; (cubical.md, record rule): coe r s (z.{fst:A z; snd:B z fst}) p
+;;   ≡ record{fst = coe r s (z.A z) p.fst; snd = coe r s (z. B z (coe r z (z.A z) p.fst)) p.snd}
+
+(define (S)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (B : (-> ((i : dim) (_ : (A i))) (Type 0)))
+     (_ : dim))
+    (Type 0))
+  (lambda (A B (i : dim)) (productof (fst (A i)) (snd (B i fst)))))
+
+(define (lhs)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (B : (-> ((i : dim) (_ : (A i))) (Type 0)))
+     (_ : (S A B 0)))
+    (S A B 1))
+  (lambda (A B p) (coe 0 1 (z) (S A B z) p)))
+
+(define (rhs)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (B : (-> ((i : dim) (_ : (A i))) (Type 0)))
+     (_ : (S A B 0)))
+    (S A B 1))
+  (lambda (A B p)
+    (product
+      (fst (coe 0 1 (z) (A z) (extract p fst)))
+      (snd
+        (coe
+          0
+          1
+          (z)
+          (B z (coe 0 z (z) (A z) (extract p fst)))
+          (extract p snd))))))
+
+(define (same)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (B : (-> ((i : dim) (_ : (A i))) (Type 0)))
+     (p : (S A B 0)))
+    (path (S A B 1) (lhs A B p) (rhs A B p)))
+  (lambda (A B p) (cube (_) (lhs A B p))))
+
+;; and backward 1 → 0
+(define (lhsB)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (B : (-> ((i : dim) (_ : (A i))) (Type 0)))
+     (_ : (S A B 1)))
+    (S A B 0))
+  (lambda (A B p) (coe 1 0 (z) (S A B z) p)))
+
+(define (rhsB)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (B : (-> ((i : dim) (_ : (A i))) (Type 0)))
+     (_ : (S A B 1)))
+    (S A B 0))
+  (lambda (A B p)
+    (product
+      (fst (coe 1 0 (z) (A z) (extract p fst)))
+      (snd
+        (coe
+          1
+          0
+          (z)
+          (B z (coe 1 z (z) (A z) (extract p fst)))
+          (extract p snd))))))
+
+(define (sameB)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (B : (-> ((i : dim) (_ : (A i))) (Type 0)))
+     (p : (S A B 1)))
+    (path (S A B 0) (lhsB A B p) (rhsB A B p)))
+  (lambda (A B p) (cube (_) (lhsB A B p))))

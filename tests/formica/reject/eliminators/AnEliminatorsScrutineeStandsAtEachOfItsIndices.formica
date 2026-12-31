@@ -1,0 +1,42 @@
+;; expect: reject IndexMismatch zero-is-one
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; An eliminator takes its scrutinee at the family's generic indices: `(a b : ℕ) → (x : Eq2 a b) → P
+;; a b x`. So `rf zero`, which is an `Eq2 zero zero`, cannot be eliminated at `zero` and `suc zero`.
+;; A checker whose eliminator took `x : Eq2 a a` and still concluded `P a b x` would admit this
+;; whole file, which ends in a closed term of `Empty`.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Empty) () () (Type 0))
+
+(data (Unit) () () (Type 0) (tt))
+
+(data (Id) ((A : (Type 0)) (a : A)) ((_ : A)) (Type 0) (refl (target a)))
+
+(data (Eq2) () ((_ : ℕ) (_ : ℕ)) (Type 0) (rf (n : ℕ) (target n n)))
+
+(define (zero-is-one)
+  (Id ℕ zero (suc zero))
+  ((eliminator Eq2 0)
+   (lambda (a b _) (Id ℕ a b))
+   (lambda (n) refl)
+   zero
+   (suc zero)
+   (rf zero)))
+
+(define (IsZero)
+  (-> ((_ : ℕ)) (Type 0))
+  (lambda (k)
+    ((eliminator ℕ 1) (lambda (_) (Type 0)) Unit (lambda (_ _) Empty) k)))
+
+(define (boom)
+  Empty
+  ((eliminator Id 0)
+   ℕ
+   zero
+   (lambda (b _) (IsZero b))
+   tt
+   (suc zero)
+   zero-is-one))

@@ -1,0 +1,107 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A later field's type binds a dimension (a tube u. a) over an earlier field. Its line z. B[fill z] has to be
+;; evaluated UNDER z: an evaluator one dimension short gives u the level of z, and the tube becomes u. fill u.
+;; No other core fixture's verdict sees that slip, at coe or at hcom.
+(define (K)
+  (-> ((ψ : cof) (A : (Type 0)) (P : (-> ((_ : A)) (Type 0)))) (Type 0))
+  (lambda ((ψ : cof) A P)
+    (productof (a A) (b (P (hcom 0 1 A ((ψ (u) a)) a))))))
+
+(define (fa)
+  (-> ((A : (Type 0)) (_ : A) (_ : dim)) A)
+  (lambda (A x (w : dim)) (hcom 0 w A () x)))
+
+(define (second)
+  (->
+    ((ψ : cof)
+     (A : (Type 0))
+     (P : (-> ((_ : A)) (Type 0)))
+     (t : (K ψ A P))
+     (Q
+       :
+       (->
+         ((_
+            :
+            (P
+              (hcom
+                0
+                1
+                A
+                ((ψ (u) (fa A (extract t a) 1)))
+                (fa A (extract t a) 1)))))
+         (Type 0)))
+     (_ : (Q (extract (hcom 0 1 (K ψ A P) () t) b))))
+    (Q
+      (hcom
+        0
+        1
+        (P
+          (hcom 0 1 A ((ψ (u) (fa A (extract t a) 1))) (fa A (extract t a) 1)))
+        ()
+        (coe
+          0
+          1
+          (v)
+          (P
+            (hcom
+              0
+              1
+              A
+              ((ψ (u) (fa A (extract t a) v)))
+              (fa A (extract t a) v)))
+          (extract t b)))))
+  (lambda ((ψ : cof) A P t Q x) x))
+
+(define (KI)
+  (->
+    ((ψ : cof)
+     (A : (-> ((_ : dim)) (Type 0)))
+     (P : (-> ((i : dim) (_ : (A i))) (Type 0)))
+     (i : dim))
+    (Type 0))
+  (lambda ((ψ : cof) A P (i : dim))
+    (productof (a (A i)) (b (P i (hcom 0 1 (A i) ((ψ (u) a)) a))))))
+
+(define (ga)
+  (-> ((A : (-> ((_ : dim)) (Type 0))) (_ : (A 0)) (w : dim)) (A w))
+  (lambda (A x (w : dim)) (coe 0 w (v) (A v) x)))
+
+(define (secondCoe)
+  (->
+    ((ψ : cof)
+     (A : (-> ((_ : dim)) (Type 0)))
+     (P : (-> ((i : dim) (_ : (A i))) (Type 0)))
+     (t : (KI ψ A P 0))
+     (Q
+       :
+       (->
+         ((_
+            :
+            (P
+              1
+              (hcom
+                0
+                1
+                (A 1)
+                ((ψ (u) (ga A (extract t a) 1)))
+                (ga A (extract t a) 1)))))
+         (Type 0)))
+     (_ : (Q (extract (coe 0 1 (i) (KI ψ A P i) t) b))))
+    (Q
+      (coe
+        0
+        1
+        (v)
+        (P
+          v
+          (hcom
+            0
+            1
+            (A v)
+            ((ψ (u) (ga A (extract t a) v)))
+            (ga A (extract t a) v)))
+        (extract t b))))
+  (lambda ((ψ : cof) A P t Q x) x))

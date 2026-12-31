@@ -1,0 +1,42 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; tcoe of a constructor whose target index names a level is taken at the sort's level.
+
+(data (B) () () (Type 0) (tt) (ff))
+
+(data (T1) () () (Type 0)
+  (base)
+  (one (_ : B))
+  (loop (i : dim) ((= i 0) base) ((= i 1) base)))
+
+(data (W) () () (Type 0) (w (_ : T1)))
+
+(axiom (idl α) (-> ((X : (Type α)) (_ : X)) X))
+
+(data (Fl α) ((X : (Type α))) ((x : X)) (Type α)
+  (pl (x : X) (target ((inst idl α) X x))))
+
+(define (t)
+  (->
+    ((C : (-> ((_ : dim)) (Type 1)))
+     (Q1 : (-> ((T : (Type 1)) (_ : T)) (Type 0)))
+     (x : (C 0))
+     (x2 : (C 0))
+     (_
+       :
+       (Q1
+         ((inst Fl 1) (C 1) (coe 0 1 (w) (C w) ((inst idl 1) (C 0) x)))
+         (tcoe 0 1 (z) ((inst Fl 1) (C z)) (((inst idl 1) (C 0) x)) (pl x)))))
+    (Q1
+      ((inst Fl 1) (C 1) (coe 0 1 (w) (C w) ((inst idl 1) (C 0) x)))
+      (fcoe
+        1
+        0
+        (z)
+        ((inst Fl 1)
+         (C 1)
+         (coe z 1 (w) (C w) ((inst idl 1) (C z) (coe 0 z (w) (C w) x))))
+        (pl (coe 0 1 (w) (C w) x)))))
+  (lambda (C Q1 x x2 y) y))

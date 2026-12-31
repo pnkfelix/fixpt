@@ -1,0 +1,12 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Twin of reject/signatures/ParameterIs{ALine, AFunctionFromALine, AFunctionIntoALine}.core.antt:
+;; the same three programs with the type of lines, the extension type with no faces `Ext (i. A) []`
+;; (docs/kernel/extension-types.md §6), where those have a function from 𝕀.
+(data (X1) ((A : (Type 0)) (f : (ext (i) A))) () (Type 0) (c1))
+
+(data (X2) ((A : (Type 0)) (f : (-> ((_ : (ext (i) A))) A))) () (Type 0) (c2))
+
+(data (X3) ((A : (Type 0)) (f : (-> ((_ : A)) (ext (i) A)))) () (Type 0) (c3))

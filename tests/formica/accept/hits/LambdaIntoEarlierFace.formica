@@ -1,0 +1,55 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A later face may apply an earlier constructor to a λ at an external of function type. The
+;; earlier constructor's own faces apply that external (`h a`), and
+;; the derived terms must pass the installation self-check (docs/kernel/hits.md,
+;; "External arguments are bound"). `sq`'s y-faces apply `ln` to the identity; `W`'s
+;; 2-cell applies its infinitary 1-cell to a reindexed λ inside a composite face.
+;; The first shape guards against a refusal with an internal error.
+;; (The derivation binds no argument of an earlier path constructor: its method takes each as it is given.)
+
+(data (K) ((A : (Type 0))) () (Type 0)
+  (pt (_ : A))
+  (ln
+    (h : (-> ((_ : A)) A))
+    (a : A)
+    (x : dim)
+    ((= x 0) (pt (h a)))
+    ((= x 1) (pt a)))
+  (sq
+    (a : A)
+    (x : dim)
+    (y : dim)
+    ((= x 0) (pt a))
+    ((= x 1) (pt a))
+    ((= y 0) (ln (lambda (b) b) a x))
+    ((= y 1) (ln (lambda (b) b) a x))))
+
+(data (W) ((A : (Type 0)) (σ : (-> ((_ : A)) A))) () (Type 0)
+  (sup (f : (-> ((_ : A)) W)))
+  (wl
+    (f : (-> ((_ : A)) W))
+    (x : dim)
+    ((= x 0) (sup f))
+    ((= x 1) (sup (lambda (y) (f (σ y))))))
+  (wq
+    (f : (-> ((_ : A)) W))
+    (x : dim)
+    (y : dim)
+    ((= x 0) (sup f))
+    ((= x 1) (sup (lambda (a) (f (σ a)))))
+    ((= y 0)
+     (hcom
+       0
+       1
+       W
+       (((= x 0) (z) (sup (lambda (a) (f a))))
+        ((= x 1) (z) (wl (lambda (a) (f (σ a))) 0)))
+       (wl f x)))
+    ((= y 1) (wl f x))))
+
+(define (corner)
+  (-> ((A : (Type 0)) (a : A)) (path (K A) (sq A a 0 0) (pt a)))
+  (lambda (A a) (cube (_) (pt a))))

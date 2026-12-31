@@ -1,0 +1,18 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The components of a system of types agree PAIRWISE on every overlap, not only with their
+;; neighbor (docs/kernel/cubical.md, "a system of types"). The first and the second never meet, the
+;; second and the third are both Empty, and the first and the third, {} and Empty, meet on i = 0.
+
+(data (Empty) () () (Type 0))
+
+(define (bad)
+  Empty
+  (coe
+    0
+    1
+    (i)
+    (system ((= i 0) (productof)) ((= i 1) Empty) (#t Empty))
+    (product)))

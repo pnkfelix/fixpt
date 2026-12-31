@@ -1,0 +1,20 @@
+;; expect: accept
+;; stage: K1
+;; theory: J8.c7, X1-ext
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J8 (c) at J7: two splits over the same faces whose components are equal,
+;; each under its face, are equal. χ ∧ χ is χ (C3).
+
+(define (row)
+  (->
+    ((χ : cof)
+     (A : (Type 0))
+     (i : dim)
+     (_
+       :
+       (-> ((holds (or (= i 0) (= i 1))))
+         (system ((= i 0) (-> ((holds χ)) A)) ((= i 1) (-> ((_ : dim)) A)))))
+     (holds (or (= i 0) (= i 1))))
+    (system ((= i 0) (-> ((holds (and χ χ))) A)) ((= i 1) (-> ((_ : dim)) A))))
+  (lambda ((χ : cof) A (i : dim) u) u))

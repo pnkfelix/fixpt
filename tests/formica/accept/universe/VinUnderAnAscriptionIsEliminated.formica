@@ -1,0 +1,46 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; `the A t` is the one way to use a merely checkable term where a type must be inferred (docs/kernel/core.md, "𝕀, 𝔽 and [φ] are
+;; binder sorts, not types"). At 0 the type that a `vin` carries has computed to its A (docs/kernel/universe.md, "V types"), so it is
+;; ascribed A and then eliminated. Without `the`: reject/universe/VinAtTheHeadOfAnApplication, VinBeforeAProjection, VinBeforeADimension.
+
+(define (applied)
+  (->
+    ((X : (Type 0))
+     (Y : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) (-> ((_ : X)) Y) B))
+     (f : (-> ((_ : X)) Y))
+     (a : X))
+    Y)
+  (lambda (X Y B e f a)
+    ((the (-> ((_ : X)) Y) (vin 0 (-> ((_ : X)) Y) B e f ((extract e 0) f)))
+     a)))
+
+(define (projected)
+  (->
+    ((X : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) (productof (x X)) B))
+     (r : (productof (x X))))
+    X)
+  (lambda (X B e r)
+    (extract
+      (the
+        (productof (x X))
+        (vin 0 (productof (x X)) B e r ((extract e 0) r)))
+      x)))
+
+(define (at_)
+  (->
+    ((X : (Type 0))
+     (B : (Type 0))
+     (a : X)
+     (e : ((inst equiv 0) (path X a a) B))
+     (p : (path X a a))
+     (i : dim))
+    X)
+  (lambda (X B a e p (i : dim))
+    (at (the (path X a a) (vin 0 (path X a a) B e p ((extract e 0) p))) i)))

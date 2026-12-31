@@ -1,0 +1,50 @@
+;; expect: accept
+;; stage: K3
+;; theory: HU2, 16.2
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-universe.md, row HU2 with 16.2: ∀x.(x = x) is ⊤. Where both ends of the
+;; composite are the line's own variable the line equals x ↦ A(x), and the row's right side, with
+;; the face for the two ends kept, is coe along that.
+
+(define (row α)
+  (->
+    ((r : dim)
+     (r* : dim)
+     (b : (-> ((x : dim) (z : dim) (holds (= z x))) (Type α)))
+     (m : (hcom r r (Type α) () (b r r holds))))
+    (path
+      (hcom r* r* (Type α) () (b r* r* holds))
+      (coe r r* (x) (hcom x x (Type α) () (b x x holds)) m)
+      (box
+        r*
+        r*
+        (b r* r* holds)
+        ()
+        (hcom
+          r*
+          r*
+          (b r* r* holds)
+          (((= r r*)
+            (v3)
+            (hcom r v3 (b r r holds) () (cap r r (b r r holds) () m))))
+          (hcom
+            r
+            r*
+            (b r* r* holds)
+            ((#t
+               (x3)
+               (coe
+                 x3
+                 r*
+                 (x2)
+                 (b x2 x2 holds)
+                 (coe r x3 (x4) (b x4 x4 holds) m))))
+            (coe
+              r
+              r*
+              (x2)
+              (b x2 x2 holds)
+              (hcom r r (b r r holds) () (cap r r (b r r holds) () m))))))))
+  (lambda ((r : dim) (r* : dim) b m)
+    (cube (_) (coe r r* (x) (hcom x x (Type α) () (b x x holds)) m))))

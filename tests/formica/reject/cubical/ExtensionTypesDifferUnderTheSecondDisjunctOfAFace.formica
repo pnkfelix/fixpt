@@ -1,0 +1,17 @@
+;; expect: reject TypeMismatch bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Two extension types are equal only if their components are, wherever the face holds (docs/kernel/theory.md, P4). The
+;; face is a disjunction. Under i = 0 both components are x; under j = 0 they are p @ i and q @ i.
+;; Accepted with p on both: accept/cubical/ExtensionTypesDifferUnderTheSecondDisjunctOfAFaceTwin.core.antt.
+
+(define (bad)
+  (->
+    ((A : (Type 0))
+     (x : A)
+     (p : (path A x x))
+     (q : (path A x x))
+     (_ : (ext (i j) A ((or (= i 0) (= j 0)) (at p i)))))
+    (ext (i j) A ((or (= i 0) (= j 0)) (at q i))))
+  (lambda (A x p q e) e))

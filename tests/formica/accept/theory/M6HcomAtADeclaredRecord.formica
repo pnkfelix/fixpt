@@ -1,0 +1,32 @@
+;; expect: accept
+;; stage: K1
+;; theory: M6, Δ4a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, rows M6 and Δ4a: hcom at a declared record. The second field goes by
+;; com though its type mentions no earlier field.
+
+(record (R) ((A : (Type 0)) (C : (Type 0))) (Type 0) (a A) (c C))
+
+(define (row)
+  (->
+    ((A : (Type 0))
+     (C : (Type 0))
+     (r : dim)
+     (s : dim)
+     (φ : cof)
+     (t : (-> ((_ : dim)) (R A C))))
+    (path
+      (R A C)
+      (hcom r s (R A C) ((φ (y) (t y))) (t r))
+      (product
+        (a (hcom r s A ((φ (y) (extract (t y) a))) (extract (t r) a)))
+        (c
+          (hcom
+            r
+            s
+            C
+            ((φ (y) (coe y s (_) C (extract (t y) c))))
+            (coe r s (_) C (extract (t r) c)))))))
+  (lambda (A C (r : dim) (s : dim) (φ : cof) t)
+    (cube (_) (hcom r s (R A C) ((φ (y) (t y))) (t r)))))

@@ -1,0 +1,36 @@
+;; expect: reject TypeMismatch claim
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Two recursive calls are equal as calls only if their eliminators are. Here the number, the argument and the
+;; code of the cases agree, but the cases hold f on the left and g on the right: at m = nil the two are cons (f zero) nil and cons (g zero) nil.
+;; Twin: accept/evaluation/RecursiveCallsWhoseCasesHoldTwoFunctionsTwin.core.antt.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (L) () () (Type 0) (nil) (cons (_ : ℕ) (_ : L)))
+
+(define (drop_to)
+  (-> ((_ : (-> ((_ : ℕ)) ℕ)) (_ : ℕ) (_ : L)) L)
+  (lambda (f n)
+    ((eliminator ℕ 0)
+     (lambda (_) (-> ((_ : L)) L))
+     (lambda (xs) xs)
+     (lambda (k ih xs)
+       ((eliminator L 0)
+        (lambda (_) L)
+        (cons (f zero) nil)
+        (lambda (x r _) (ih r))
+        xs))
+     n)))
+
+(define (claim)
+  (->
+    ((P : (-> ((_ : L)) (Type 0)))
+     (f : (-> ((_ : ℕ)) ℕ))
+     (g : (-> ((_ : ℕ)) ℕ))
+     (x : ℕ)
+     (m : L)
+     (_ : (P (drop_to f (suc (suc zero)) (cons x m)))))
+    (P (drop_to g (suc (suc zero)) (cons x m))))
+  (lambda (P f g x m h) h))

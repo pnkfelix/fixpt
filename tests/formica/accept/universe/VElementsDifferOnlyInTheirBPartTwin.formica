@@ -1,0 +1,20 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; At i = 0 both elements are u.
+
+(define (ok)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (u : A)
+     (i : dim)
+     (b : (sub B ((= i 0) ((extract e 0) u))))
+     (c : (sub B ((= i 0) ((extract e 0) u))))
+     (Q : (-> ((_ : (V i A B e))) (Type 0)))
+     (holds (= i 0))
+     (_ : (Q (vin i A B e u (out-sub b)))))
+    (Q (vin i A B e u (out-sub c))))
+  (lambda (A B e u (i : dim) b c Q (holds (= i 0)) q) q))

@@ -1,0 +1,65 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; An element of a subtype of partial elements, whose base stands under a let, is a function of the proof.
+
+(axiom (A) (Type 0))
+
+(axiom (a) A)
+
+(axiom (s) (-> ((_ : A)) A))
+
+(define (ka) A a)
+
+(define (t)
+  (-> ((φ : cof))
+    (sub
+      (let
+        ((z
+           :
+           A
+           (s
+             (s
+               (s
+                 (s
+                   (s
+                     (s
+                       (s
+                         (s
+                           (s
+                             (s
+                               (s
+                                 (s
+                                   (s
+                                     (s
+                                       (s
+                                         (s
+                                           (s
+                                             (s
+                                               (s
+                                                 (s
+                                                   (s
+                                                     (s
+                                                       (s
+                                                         (s
+                                                           (s
+                                                             (s
+                                                               (s
+                                                                 (s
+                                                                   (s
+                                                                     (s
+                                                                       (s
+                                                                         (s
+                                                                           (s
+                                                                             (s
+                                                                               (s
+                                                                                 (s
+                                                                                   (s
+                                                                                     (s
+                                                                                       (s
+                                                                                         (s
+                                                                                           ka))))))))))))))))))))))))))))))))))))))))))
+        (-> ((holds φ)) A))
+      (#f (lambda ((holds φ)) a))))
+  (lambda ((φ : cof)) (in-sub (lambda ((holds φ)) a))))

@@ -1,0 +1,21 @@
+;; expect: reject TypeMismatch t
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A path that is bound by a let under a let is applied to an endpoint.
+
+(axiom (A) (Type 0))
+
+(axiom (a) A)
+
+(axiom (b) A)
+
+(axiom (P) (-> ((_ : A)) (Type 0)))
+
+(define (U) (Type 0) (productof))
+
+(define (t)
+  (-> ((_ : (P a))) U)
+  (lambda (x)
+    (let ((p : (path A a a) (let ((q : A a)) (cube (_) q))))
+      (let ((y : (P (at p 0)) x)) (let ((z : (P b) y)) (product))))))

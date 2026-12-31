@@ -1,0 +1,26 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; As InfinitaryFieldAppliedInTwoSteps, with dependent domains in the second step
+;; (docs/kernel/hits.md, "External arguments are bound").
+;; (The derivation binds nothing: what stands for a field, and its hypothesis, are variables, applied
+;; to the arguments as they are given.)
+(data (T) ((A : (Type 0)) (a : A)) () (Type 1)
+  (leaf (_ : A))
+  (c1
+    (g : (-> ((B : (Type 0)) (b : B) (φ : (-> ((_ : B)) A))) T))
+    (i : dim)
+    ((= i 0) (g (system (#t A)) (system (#t a)) (system (#t (lambda (z) z)))))
+    ((= i 1) (g (system (#t A)) (system (#t a)) (system (#t (lambda (z) a))))))
+  (c2
+    (k
+      :
+      (->
+        ((_ : (-> ((_ : A)) A)) (B : (Type 0)) (b : B) (φ : (-> ((_ : B)) A)))
+        T))
+    (e : A)
+    (i : dim)
+    (j : dim)
+    ((= j 0) (c1 (k (system (#t (lambda (z) z)))) i))
+    ((= j 1) (c1 (lambda (B) (k (system (#t (lambda (z) e))) B)) i))))

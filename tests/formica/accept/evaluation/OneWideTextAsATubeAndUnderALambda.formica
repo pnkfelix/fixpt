@@ -1,0 +1,2059 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; One text with 200 free variables stands once as the tube of an hcom and once under a λ, and means the same in both.
+
+(data (B) () () (Type 0) (tt) (ff))
+
+(define (idb) (-> ((_ : B)) B) (lambda (x) x))
+
+(axiom (F)
+  (->
+    ((x0 : B)
+     (x1 : B)
+     (x2 : B)
+     (x3 : B)
+     (x4 : B)
+     (x5 : B)
+     (x6 : B)
+     (x7 : B)
+     (x8 : B)
+     (x9 : B)
+     (x10 : B)
+     (x11 : B)
+     (x12 : B)
+     (x13 : B)
+     (x14 : B)
+     (x15 : B)
+     (x16 : B)
+     (x17 : B)
+     (x18 : B)
+     (x19 : B)
+     (x20 : B)
+     (x21 : B)
+     (x22 : B)
+     (x23 : B)
+     (x24 : B)
+     (x25 : B)
+     (x26 : B)
+     (x27 : B)
+     (x28 : B)
+     (x29 : B)
+     (x30 : B)
+     (x31 : B)
+     (x32 : B)
+     (x33 : B)
+     (x34 : B)
+     (x35 : B)
+     (x36 : B)
+     (x37 : B)
+     (x38 : B)
+     (x39 : B)
+     (x40 : B)
+     (x41 : B)
+     (x42 : B)
+     (x43 : B)
+     (x44 : B)
+     (x45 : B)
+     (x46 : B)
+     (x47 : B)
+     (x48 : B)
+     (x49 : B)
+     (x50 : B)
+     (x51 : B)
+     (x52 : B)
+     (x53 : B)
+     (x54 : B)
+     (x55 : B)
+     (x56 : B)
+     (x57 : B)
+     (x58 : B)
+     (x59 : B)
+     (x60 : B)
+     (x61 : B)
+     (x62 : B)
+     (x63 : B)
+     (x64 : B)
+     (x65 : B)
+     (x66 : B)
+     (x67 : B)
+     (x68 : B)
+     (x69 : B)
+     (x70 : B)
+     (x71 : B)
+     (x72 : B)
+     (x73 : B)
+     (x74 : B)
+     (x75 : B)
+     (x76 : B)
+     (x77 : B)
+     (x78 : B)
+     (x79 : B)
+     (x80 : B)
+     (x81 : B)
+     (x82 : B)
+     (x83 : B)
+     (x84 : B)
+     (x85 : B)
+     (x86 : B)
+     (x87 : B)
+     (x88 : B)
+     (x89 : B)
+     (x90 : B)
+     (x91 : B)
+     (x92 : B)
+     (x93 : B)
+     (x94 : B)
+     (x95 : B)
+     (x96 : B)
+     (x97 : B)
+     (x98 : B)
+     (x99 : B)
+     (x100 : B)
+     (x101 : B)
+     (x102 : B)
+     (x103 : B)
+     (x104 : B)
+     (x105 : B)
+     (x106 : B)
+     (x107 : B)
+     (x108 : B)
+     (x109 : B)
+     (x110 : B)
+     (x111 : B)
+     (x112 : B)
+     (x113 : B)
+     (x114 : B)
+     (x115 : B)
+     (x116 : B)
+     (x117 : B)
+     (x118 : B)
+     (x119 : B)
+     (x120 : B)
+     (x121 : B)
+     (x122 : B)
+     (x123 : B)
+     (x124 : B)
+     (x125 : B)
+     (x126 : B)
+     (x127 : B)
+     (x128 : B)
+     (x129 : B)
+     (x130 : B)
+     (x131 : B)
+     (x132 : B)
+     (x133 : B)
+     (x134 : B)
+     (x135 : B)
+     (x136 : B)
+     (x137 : B)
+     (x138 : B)
+     (x139 : B)
+     (x140 : B)
+     (x141 : B)
+     (x142 : B)
+     (x143 : B)
+     (x144 : B)
+     (x145 : B)
+     (x146 : B)
+     (x147 : B)
+     (x148 : B)
+     (x149 : B)
+     (x150 : B)
+     (x151 : B)
+     (x152 : B)
+     (x153 : B)
+     (x154 : B)
+     (x155 : B)
+     (x156 : B)
+     (x157 : B)
+     (x158 : B)
+     (x159 : B)
+     (x160 : B)
+     (x161 : B)
+     (x162 : B)
+     (x163 : B)
+     (x164 : B)
+     (x165 : B)
+     (x166 : B)
+     (x167 : B)
+     (x168 : B)
+     (x169 : B)
+     (x170 : B)
+     (x171 : B)
+     (x172 : B)
+     (x173 : B)
+     (x174 : B)
+     (x175 : B)
+     (x176 : B)
+     (x177 : B)
+     (x178 : B)
+     (x179 : B)
+     (x180 : B)
+     (x181 : B)
+     (x182 : B)
+     (x183 : B)
+     (x184 : B)
+     (x185 : B)
+     (x186 : B)
+     (x187 : B)
+     (x188 : B)
+     (x189 : B)
+     (x190 : B)
+     (x191 : B)
+     (x192 : B)
+     (x193 : B)
+     (x194 : B)
+     (x195 : B)
+     (x196 : B)
+     (x197 : B)
+     (x198 : B)
+     (x199 : B))
+    B))
+
+(axiom (G) (-> ((_ : B) (_ : (-> ((_ : B)) B))) B))
+
+(define (f)
+  (->
+    ((x0 : B)
+     (x1 : B)
+     (x2 : B)
+     (x3 : B)
+     (x4 : B)
+     (x5 : B)
+     (x6 : B)
+     (x7 : B)
+     (x8 : B)
+     (x9 : B)
+     (x10 : B)
+     (x11 : B)
+     (x12 : B)
+     (x13 : B)
+     (x14 : B)
+     (x15 : B)
+     (x16 : B)
+     (x17 : B)
+     (x18 : B)
+     (x19 : B)
+     (x20 : B)
+     (x21 : B)
+     (x22 : B)
+     (x23 : B)
+     (x24 : B)
+     (x25 : B)
+     (x26 : B)
+     (x27 : B)
+     (x28 : B)
+     (x29 : B)
+     (x30 : B)
+     (x31 : B)
+     (x32 : B)
+     (x33 : B)
+     (x34 : B)
+     (x35 : B)
+     (x36 : B)
+     (x37 : B)
+     (x38 : B)
+     (x39 : B)
+     (x40 : B)
+     (x41 : B)
+     (x42 : B)
+     (x43 : B)
+     (x44 : B)
+     (x45 : B)
+     (x46 : B)
+     (x47 : B)
+     (x48 : B)
+     (x49 : B)
+     (x50 : B)
+     (x51 : B)
+     (x52 : B)
+     (x53 : B)
+     (x54 : B)
+     (x55 : B)
+     (x56 : B)
+     (x57 : B)
+     (x58 : B)
+     (x59 : B)
+     (x60 : B)
+     (x61 : B)
+     (x62 : B)
+     (x63 : B)
+     (x64 : B)
+     (x65 : B)
+     (x66 : B)
+     (x67 : B)
+     (x68 : B)
+     (x69 : B)
+     (x70 : B)
+     (x71 : B)
+     (x72 : B)
+     (x73 : B)
+     (x74 : B)
+     (x75 : B)
+     (x76 : B)
+     (x77 : B)
+     (x78 : B)
+     (x79 : B)
+     (x80 : B)
+     (x81 : B)
+     (x82 : B)
+     (x83 : B)
+     (x84 : B)
+     (x85 : B)
+     (x86 : B)
+     (x87 : B)
+     (x88 : B)
+     (x89 : B)
+     (x90 : B)
+     (x91 : B)
+     (x92 : B)
+     (x93 : B)
+     (x94 : B)
+     (x95 : B)
+     (x96 : B)
+     (x97 : B)
+     (x98 : B)
+     (x99 : B)
+     (x100 : B)
+     (x101 : B)
+     (x102 : B)
+     (x103 : B)
+     (x104 : B)
+     (x105 : B)
+     (x106 : B)
+     (x107 : B)
+     (x108 : B)
+     (x109 : B)
+     (x110 : B)
+     (x111 : B)
+     (x112 : B)
+     (x113 : B)
+     (x114 : B)
+     (x115 : B)
+     (x116 : B)
+     (x117 : B)
+     (x118 : B)
+     (x119 : B)
+     (x120 : B)
+     (x121 : B)
+     (x122 : B)
+     (x123 : B)
+     (x124 : B)
+     (x125 : B)
+     (x126 : B)
+     (x127 : B)
+     (x128 : B)
+     (x129 : B)
+     (x130 : B)
+     (x131 : B)
+     (x132 : B)
+     (x133 : B)
+     (x134 : B)
+     (x135 : B)
+     (x136 : B)
+     (x137 : B)
+     (x138 : B)
+     (x139 : B)
+     (x140 : B)
+     (x141 : B)
+     (x142 : B)
+     (x143 : B)
+     (x144 : B)
+     (x145 : B)
+     (x146 : B)
+     (x147 : B)
+     (x148 : B)
+     (x149 : B)
+     (x150 : B)
+     (x151 : B)
+     (x152 : B)
+     (x153 : B)
+     (x154 : B)
+     (x155 : B)
+     (x156 : B)
+     (x157 : B)
+     (x158 : B)
+     (x159 : B)
+     (x160 : B)
+     (x161 : B)
+     (x162 : B)
+     (x163 : B)
+     (x164 : B)
+     (x165 : B)
+     (x166 : B)
+     (x167 : B)
+     (x168 : B)
+     (x169 : B)
+     (x170 : B)
+     (x171 : B)
+     (x172 : B)
+     (x173 : B)
+     (x174 : B)
+     (x175 : B)
+     (x176 : B)
+     (x177 : B)
+     (x178 : B)
+     (x179 : B)
+     (x180 : B)
+     (x181 : B)
+     (x182 : B)
+     (x183 : B)
+     (x184 : B)
+     (x185 : B)
+     (x186 : B)
+     (x187 : B)
+     (x188 : B)
+     (x189 : B)
+     (x190 : B)
+     (x191 : B)
+     (x192 : B)
+     (x193 : B)
+     (x194 : B)
+     (x195 : B)
+     (x196 : B)
+     (x197 : B)
+     (x198 : B)
+     (x199 : B)
+     (j : dim))
+    B)
+  (lambda
+    (x0
+      x1
+      x2
+      x3
+      x4
+      x5
+      x6
+      x7
+      x8
+      x9
+      x10
+      x11
+      x12
+      x13
+      x14
+      x15
+      x16
+      x17
+      x18
+      x19
+      x20
+      x21
+      x22
+      x23
+      x24
+      x25
+      x26
+      x27
+      x28
+      x29
+      x30
+      x31
+      x32
+      x33
+      x34
+      x35
+      x36
+      x37
+      x38
+      x39
+      x40
+      x41
+      x42
+      x43
+      x44
+      x45
+      x46
+      x47
+      x48
+      x49
+      x50
+      x51
+      x52
+      x53
+      x54
+      x55
+      x56
+      x57
+      x58
+      x59
+      x60
+      x61
+      x62
+      x63
+      x64
+      x65
+      x66
+      x67
+      x68
+      x69
+      x70
+      x71
+      x72
+      x73
+      x74
+      x75
+      x76
+      x77
+      x78
+      x79
+      x80
+      x81
+      x82
+      x83
+      x84
+      x85
+      x86
+      x87
+      x88
+      x89
+      x90
+      x91
+      x92
+      x93
+      x94
+      x95
+      x96
+      x97
+      x98
+      x99
+      x100
+      x101
+      x102
+      x103
+      x104
+      x105
+      x106
+      x107
+      x108
+      x109
+      x110
+      x111
+      x112
+      x113
+      x114
+      x115
+      x116
+      x117
+      x118
+      x119
+      x120
+      x121
+      x122
+      x123
+      x124
+      x125
+      x126
+      x127
+      x128
+      x129
+      x130
+      x131
+      x132
+      x133
+      x134
+      x135
+      x136
+      x137
+      x138
+      x139
+      x140
+      x141
+      x142
+      x143
+      x144
+      x145
+      x146
+      x147
+      x148
+      x149
+      x150
+      x151
+      x152
+      x153
+      x154
+      x155
+      x156
+      x157
+      x158
+      x159
+      x160
+      x161
+      x162
+      x163
+      x164
+      x165
+      x166
+      x167
+      x168
+      x169
+      x170
+      x171
+      x172
+      x173
+      x174
+      x175
+      x176
+      x177
+      x178
+      x179
+      x180
+      x181
+      x182
+      x183
+      x184
+      x185
+      x186
+      x187
+      x188
+      x189
+      x190
+      x191
+      x192
+      x193
+      x194
+      x195
+      x196
+      x197
+      x198
+      x199
+      (j : dim))
+    (G
+      (hcom
+        0
+        1
+        B
+        (((= j 0)
+          (i)
+          (idb
+            (F
+              x0
+              x1
+              x2
+              x3
+              x4
+              x5
+              x6
+              x7
+              x8
+              x9
+              x10
+              x11
+              x12
+              x13
+              x14
+              x15
+              x16
+              x17
+              x18
+              x19
+              x20
+              x21
+              x22
+              x23
+              x24
+              x25
+              x26
+              x27
+              x28
+              x29
+              x30
+              x31
+              x32
+              x33
+              x34
+              x35
+              x36
+              x37
+              x38
+              x39
+              x40
+              x41
+              x42
+              x43
+              x44
+              x45
+              x46
+              x47
+              x48
+              x49
+              x50
+              x51
+              x52
+              x53
+              x54
+              x55
+              x56
+              x57
+              x58
+              x59
+              x60
+              x61
+              x62
+              x63
+              x64
+              x65
+              x66
+              x67
+              x68
+              x69
+              x70
+              x71
+              x72
+              x73
+              x74
+              x75
+              x76
+              x77
+              x78
+              x79
+              x80
+              x81
+              x82
+              x83
+              x84
+              x85
+              x86
+              x87
+              x88
+              x89
+              x90
+              x91
+              x92
+              x93
+              x94
+              x95
+              x96
+              x97
+              x98
+              x99
+              x100
+              x101
+              x102
+              x103
+              x104
+              x105
+              x106
+              x107
+              x108
+              x109
+              x110
+              x111
+              x112
+              x113
+              x114
+              x115
+              x116
+              x117
+              x118
+              x119
+              x120
+              x121
+              x122
+              x123
+              x124
+              x125
+              x126
+              x127
+              x128
+              x129
+              x130
+              x131
+              x132
+              x133
+              x134
+              x135
+              x136
+              x137
+              x138
+              x139
+              x140
+              x141
+              x142
+              x143
+              x144
+              x145
+              x146
+              x147
+              x148
+              x149
+              x150
+              x151
+              x152
+              x153
+              x154
+              x155
+              x156
+              x157
+              x158
+              x159
+              x160
+              x161
+              x162
+              x163
+              x164
+              x165
+              x166
+              x167
+              x168
+              x169
+              x170
+              x171
+              x172
+              x173
+              x174
+              x175
+              x176
+              x177
+              x178
+              x179
+              x180
+              x181
+              x182
+              x183
+              x184
+              x185
+              x186
+              x187
+              x188
+              x189
+              x190
+              x191
+              x192
+              x193
+              x194
+              x195
+              x196
+              x197
+              x198
+              x199))))
+        (F
+          x0
+          x1
+          x2
+          x3
+          x4
+          x5
+          x6
+          x7
+          x8
+          x9
+          x10
+          x11
+          x12
+          x13
+          x14
+          x15
+          x16
+          x17
+          x18
+          x19
+          x20
+          x21
+          x22
+          x23
+          x24
+          x25
+          x26
+          x27
+          x28
+          x29
+          x30
+          x31
+          x32
+          x33
+          x34
+          x35
+          x36
+          x37
+          x38
+          x39
+          x40
+          x41
+          x42
+          x43
+          x44
+          x45
+          x46
+          x47
+          x48
+          x49
+          x50
+          x51
+          x52
+          x53
+          x54
+          x55
+          x56
+          x57
+          x58
+          x59
+          x60
+          x61
+          x62
+          x63
+          x64
+          x65
+          x66
+          x67
+          x68
+          x69
+          x70
+          x71
+          x72
+          x73
+          x74
+          x75
+          x76
+          x77
+          x78
+          x79
+          x80
+          x81
+          x82
+          x83
+          x84
+          x85
+          x86
+          x87
+          x88
+          x89
+          x90
+          x91
+          x92
+          x93
+          x94
+          x95
+          x96
+          x97
+          x98
+          x99
+          x100
+          x101
+          x102
+          x103
+          x104
+          x105
+          x106
+          x107
+          x108
+          x109
+          x110
+          x111
+          x112
+          x113
+          x114
+          x115
+          x116
+          x117
+          x118
+          x119
+          x120
+          x121
+          x122
+          x123
+          x124
+          x125
+          x126
+          x127
+          x128
+          x129
+          x130
+          x131
+          x132
+          x133
+          x134
+          x135
+          x136
+          x137
+          x138
+          x139
+          x140
+          x141
+          x142
+          x143
+          x144
+          x145
+          x146
+          x147
+          x148
+          x149
+          x150
+          x151
+          x152
+          x153
+          x154
+          x155
+          x156
+          x157
+          x158
+          x159
+          x160
+          x161
+          x162
+          x163
+          x164
+          x165
+          x166
+          x167
+          x168
+          x169
+          x170
+          x171
+          x172
+          x173
+          x174
+          x175
+          x176
+          x177
+          x178
+          x179
+          x180
+          x181
+          x182
+          x183
+          x184
+          x185
+          x186
+          x187
+          x188
+          x189
+          x190
+          x191
+          x192
+          x193
+          x194
+          x195
+          x196
+          x197
+          x198
+          x199))
+      (lambda (i)
+        (idb
+          (idb
+            (F
+              x0
+              x1
+              x2
+              x3
+              x4
+              x5
+              x6
+              x7
+              x8
+              x9
+              x10
+              x11
+              x12
+              x13
+              x14
+              x15
+              x16
+              x17
+              x18
+              x19
+              x20
+              x21
+              x22
+              x23
+              x24
+              x25
+              x26
+              x27
+              x28
+              x29
+              x30
+              x31
+              x32
+              x33
+              x34
+              x35
+              x36
+              x37
+              x38
+              x39
+              x40
+              x41
+              x42
+              x43
+              x44
+              x45
+              x46
+              x47
+              x48
+              x49
+              x50
+              x51
+              x52
+              x53
+              x54
+              x55
+              x56
+              x57
+              x58
+              x59
+              x60
+              x61
+              x62
+              x63
+              x64
+              x65
+              x66
+              x67
+              x68
+              x69
+              x70
+              x71
+              x72
+              x73
+              x74
+              x75
+              x76
+              x77
+              x78
+              x79
+              x80
+              x81
+              x82
+              x83
+              x84
+              x85
+              x86
+              x87
+              x88
+              x89
+              x90
+              x91
+              x92
+              x93
+              x94
+              x95
+              x96
+              x97
+              x98
+              x99
+              x100
+              x101
+              x102
+              x103
+              x104
+              x105
+              x106
+              x107
+              x108
+              x109
+              x110
+              x111
+              x112
+              x113
+              x114
+              x115
+              x116
+              x117
+              x118
+              x119
+              x120
+              x121
+              x122
+              x123
+              x124
+              x125
+              x126
+              x127
+              x128
+              x129
+              x130
+              x131
+              x132
+              x133
+              x134
+              x135
+              x136
+              x137
+              x138
+              x139
+              x140
+              x141
+              x142
+              x143
+              x144
+              x145
+              x146
+              x147
+              x148
+              x149
+              x150
+              x151
+              x152
+              x153
+              x154
+              x155
+              x156
+              x157
+              x158
+              x159
+              x160
+              x161
+              x162
+              x163
+              x164
+              x165
+              x166
+              x167
+              x168
+              x169
+              x170
+              x171
+              x172
+              x173
+              x174
+              x175
+              x176
+              x177
+              x178
+              x179
+              x180
+              x181
+              x182
+              x183
+              x184
+              x185
+              x186
+              x187
+              x188
+              x189
+              x190
+              x191
+              x192
+              x193
+              x194
+              x195
+              x196
+              x197
+              x198
+              x199)))))))
+
+(define (t)
+  (->
+    ((j : dim)
+     (P : (-> ((_ : B)) (Type 0)))
+     (_
+       :
+       (P
+         (f
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           tt
+           ff
+           j))))
+    (P
+      (G
+        (hcom
+          0
+          1
+          B
+          (((= j 0)
+            (i)
+            (F
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              tt
+              ff)))
+          (F
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            ff))
+        (lambda (i)
+          (F
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            tt
+            ff)))))
+  (lambda ((j : dim) P p) p))

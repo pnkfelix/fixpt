@@ -1,0 +1,26 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Three sides, each of which coerces back to the cap (docs/kernel/theory.md, P7).
+;; Twin of reject/universe/BoxThirdSideOffTheCap.core.antt.
+
+(define (good)
+  (-> ((A : (Type 0)) (a : A) (b : A) (i : dim) (j : dim) (k : dim))
+    (hcom
+      0
+      1
+      (Type 0)
+      (((and (= i 0) (= k 1)) (_) A)
+       ((and (= j 0) (= k 1)) (_) A)
+       ((= k 0) (_) A))
+      A))
+  (lambda (A a b (i : dim) (j : dim) (k : dim))
+    (box
+      0
+      1
+      A
+      (((and (= i 0) (= k 1)) (_) A (coe 0 1 (_) A a))
+       ((and (= j 0) (= k 1)) (_) A (coe 0 1 (_) A a))
+       ((= k 0) (_) A (coe 0 1 (_) A a)))
+      (coe 1 0 (_) A (coe 0 1 (_) A a)))))

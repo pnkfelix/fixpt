@@ -1,0 +1,32 @@
+;; expect: reject TypeMismatch test
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The conversion machine deciding in place: same-head glued domains (G (K tt) / G (K ff)) whose
+;; unfoldings are compared after a refused optimistic attempt — in place or from the stack, as the
+;; budget allows —, then UNDER the codomain a spine whose first argument pair is such a pair again
+;; and whose third is typed by it (idf against rr at G (K tt)): the order must hold at both.
+(data (Bool) () () (Type 0) (tt) (ff))
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(record (R) () (Type 0) (fst ℕ) (snd ℕ))
+
+(define (G)
+  (-> ((_ : Bool)) (Type 0))
+  (lambda (b)
+    ((eliminator Bool 1) (lambda (_) (Type 0)) (-> ((_ : ℕ)) ℕ) R b)))
+
+(define (K) (-> ((_ : Bool)) Bool) (lambda (b) b))
+
+(define (idf) (-> ((_ : ℕ)) ℕ) (lambda (n) n))
+
+(define (rr) R (product (fst zero) (snd zero)))
+
+(define (test)
+  (->
+    ((Q : (-> ((b : Bool) (_ : (G b)) (_ : (G b))) (Type 0)))
+     (_ : (-> ((x : (G (K tt)))) (Q (K tt) x idf)))
+     (x : (G (K ff))))
+    (Q (K ff) x rr))
+  (lambda (Q a) a))

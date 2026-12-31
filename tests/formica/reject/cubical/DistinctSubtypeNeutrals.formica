@@ -1,0 +1,43 @@
+;; expect: reject BoundaryMismatch p
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Type-directed conversion compares two elements of A [φ ↦ u] through out_s with the type's
+;; boundary: under φ they are both u, but in a branch where φ does not hold two distinct neutrals
+;; y1, y2 stay distinct — the subtype is NOT a subsingleton outright. (The negative side of
+;; accept/cubical/SubtypeEqualityUnderItsFace.)
+(define (n1)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (i : dim)
+     (u : (-> ((holds (= i 0))) A))
+     (y1 : (sub A ((= i 0) (u holds))))
+     (y2 : (sub A ((= i 0) (u holds))))
+     (k : (-> ((_ : (sub A ((= i 0) (u holds))))) B)))
+    B)
+  (lambda (A B (i : dim) u y1 y2 k) (k y1)))
+
+(define (n2)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (i : dim)
+     (u : (-> ((holds (= i 0))) A))
+     (y1 : (sub A ((= i 0) (u holds))))
+     (y2 : (sub A ((= i 0) (u holds))))
+     (k : (-> ((_ : (sub A ((= i 0) (u holds))))) B)))
+    B)
+  (lambda (A B (i : dim) u y1 y2 k) (k y2)))
+
+(define (p)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (i : dim)
+     (u : (-> ((holds (= i 0))) A))
+     (y1 : (sub A ((= i 0) (u holds))))
+     (y2 : (sub A ((= i 0) (u holds))))
+     (k : (-> ((_ : (sub A ((= i 0) (u holds))))) B)))
+    (path B (n1 A B i u y1 y2 k) (n2 A B i u y1 y2 k)))
+  (lambda (A B (i : dim) u y1 y2 k) (cube (_) (n1 A B i u y1 y2 k))))

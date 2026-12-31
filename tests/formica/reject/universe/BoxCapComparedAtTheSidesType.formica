@@ -1,0 +1,16 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; box's premise compares the cap with each side coerced back along its tube, at the CAP's type (docs/kernel/universe.md
+;; "Formal composite types"). Here that is `Bool`, and the variable c and `coe 1 0 (z. Q @ z) x` are different
+;; Bools. Compared at the side's type, `One`, a type of one element, they would agree.
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(record (One) () (Type 0))
+
+(define (bad)
+  (-> ((Q : (path (Type 0) Bool One)) (x : One) (j : dim) (c : Bool))
+    (hcom 0 1 (Type 0) (((= j 0) (z) (at Q z))) Bool))
+  (lambda (Q x (j : dim) c) (box 0 1 Bool (((= j 0) (z) (at Q z) x)) c)))

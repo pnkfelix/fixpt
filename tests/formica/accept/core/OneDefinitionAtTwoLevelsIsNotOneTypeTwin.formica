@@ -1,0 +1,12 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Level arguments that are equal as levels, though spelled differently, do give one type.
+;; Twin of reject/core/OneDefinitionAtTwoLevelsIsNotOneType.core.antt.
+
+(define (N α) (Type (max (+ α 1) 2)) (-> ((X : (Type α))) (Type 1)))
+
+(define (ok)
+  (path (Type 2) (inst N 1) (inst N (max 0 1)))
+  (cube (_) (inst N 1)))

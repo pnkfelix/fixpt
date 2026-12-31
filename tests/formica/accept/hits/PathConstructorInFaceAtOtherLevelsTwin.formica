@@ -1,0 +1,14 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The declaration's own level parameters, in order.
+
+(data (T α β) ((A : (Type α)) (B : (Type β))) () (Type (max α β))
+  (pt)
+  (seg (i : dim) ((= i 0) pt) ((= i 1) pt))
+  (ln (i : dim) ((= i 0) (seg i))))
+
+(define (use α β)
+  (-> ((A : (Type α)) (B : (Type β))) ((inst T α β) A B))
+  (lambda (A B) pt))

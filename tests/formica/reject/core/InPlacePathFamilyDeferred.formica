@@ -1,0 +1,30 @@
+;; expect: reject TypeMismatch test
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The conversion machine deciding in place: a Path type whose family is a same-head glued pair
+;; (G (K tt) / G (K ff): the optimistic attempt refused, the unfoldings compared in place or from
+;; the stack as the budget allows) and whose endpoints are typed by it: the endpoint comparisons
+;; must not run before the family's.
+(data (Bool) () () (Type 0) (tt) (ff))
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(record (R) () (Type 0) (fst ℕ) (snd ℕ))
+
+(define (G)
+  (-> ((_ : Bool)) (Type 0))
+  (lambda (b)
+    ((eliminator Bool 1) (lambda (_) (Type 0)) (-> ((_ : ℕ)) ℕ) R b)))
+
+(define (K) (-> ((_ : Bool)) Bool) (lambda (b) b))
+
+(define (idf) (-> ((_ : ℕ)) ℕ) (lambda (n) n))
+
+(define (rr) R (product (fst zero) (snd zero)))
+
+(define (test)
+  (->
+    ((h : (-> ((_ : (Type 0))) (Type 0))) (_ : (h (path (G (K tt)) idf idf))))
+    (h (path (G (K ff)) rr rr)))
+  (lambda (h a) a))

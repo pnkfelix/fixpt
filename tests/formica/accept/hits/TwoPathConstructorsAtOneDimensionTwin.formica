@@ -1,0 +1,14 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The same constructor on both sides.
+
+(data (T) () () (Type 0)
+  (base)
+  (p (i : dim) ((= i 0) base) ((= i 1) base))
+  (q (i : dim) ((= i 0) base) ((= i 1) base)))
+
+(define (ok)
+  (-> ((i : dim)) (path T (q i) (q i)))
+  (lambda ((i : dim)) (cube (_) (q i))))

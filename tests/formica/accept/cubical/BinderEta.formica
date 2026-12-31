@@ -1,0 +1,68 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; η at the three binder sorts (term, 𝕀, 𝔽) and at [φ] (docs/kernel/core.md "Definitional, in one
+;; list": β/η for Π, lines; cubical.md's [φ]-binders),
+;; including against neutrals, and cofibration arguments compared by bi-entailment in spines.
+;; A line, like a Π over 𝔽 or over [φ], is a pretype, so each η is observed through a function h
+;; into a type B.
+
+(define (etaI)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (B : (Type 0))
+     (h : (-> ((_ : (-> ((i : dim)) (A i)))) B))
+     (g : (-> ((i : dim)) (A i))))
+    (path B (h g) (h (lambda ((i : dim)) (g i)))))
+  (lambda (A B h g) (cube (_) (h g))))
+
+(define (etaF)
+  (->
+    ((A : (-> ((_ : cof)) (Type 0)))
+     (B : (Type 0))
+     (h : (-> ((_ : (-> ((α : cof)) (A α)))) B))
+     (g : (-> ((α : cof)) (A α))))
+    (path B (h g) (h (lambda ((α : cof)) (g α)))))
+  (lambda (A B h g) (cube (_) (h g))))
+
+(define (etaP)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (φ : cof)
+     (h : (-> ((_ : (-> ((holds φ)) A))) B))
+     (u : (-> ((holds φ)) A)))
+    (path B (h u) (h (lambda ((holds φ)) (u holds)))))
+  (lambda (A B (φ : cof) h u) (cube (_) (h u))))
+
+;; spine arguments that are cofibrations: g (α ∨ β) ≡ g (β ∨ α ∨ (α ∧ β))
+(define (cofArg)
+  (->
+    ((A : (-> ((_ : cof)) (Type 0)))
+     (g : (-> ((φ : cof)) (A φ)))
+     (α : cof)
+     (β : cof))
+    (path (A (or α β)) (g (or α β)) (g (or β α (and α β)))))
+  (lambda (A g (α : cof) (β : cof)) (cube (_) (g (or α β)))))
+
+;; under a hypothesis, a cofibration argument equal to ⊤ there
+(define (cofArgTop)
+  (->
+    ((A : (-> ((_ : cof)) (Type 0)))
+     (g : (-> ((φ : cof)) (A φ)))
+     (α : cof)
+     (holds α))
+    (path (A #t) (g #t) (g α)))
+  (lambda (A g (α : cof) (holds α)) (cube (_) (g α))))
+
+;; dimension arguments identified by the branch
+(define (dimArg)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (g : (-> ((i : dim)) (A i)))
+     (i : dim)
+     (j : dim)
+     (holds (= i j)))
+    (path (A i) (g i) (g j)))
+  (lambda (A g (i : dim) (j : dim) (holds (= i j))) (cube (_) (g j))))

@@ -1,0 +1,47 @@
+;; expect: accept
+;; stage: K2b
+;; theory: G5, G6
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, the abbreviation G5 with G6: the declaration is not plain, since
+;; another sort has an index, so coe goes through hcom at the unindexed sort too.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data-group () ((A : (Type 0))) (Type 0) ((Tree) (Forest (_ : ℕ)))
+  (node (_ : A) (n : ℕ) (_ : (Forest n)) (target Tree))
+  (fnil (target Forest zero))
+  (fcons (n : ℕ) (_ : Tree) (_ : (Forest n)) (target Forest (suc n))))
+
+(define (row)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (r : dim)
+     (s : dim)
+     (a1 : dim)
+     (a2 : dim)
+     (ψ : cof)
+     (t : (-> ((_ : dim)) (Tree (A r)))))
+    (path
+      (Tree (A s))
+      (coe
+        r
+        s
+        (z)
+        (Tree (A z))
+        (hcom a1 a2 (Tree (A r)) ((ψ (y) (t y))) (t a1)))
+      (hcom
+        a1
+        a2
+        (Tree (A s))
+        ((ψ (y) (coe r s (z) (Tree (A z)) (t y))))
+        (coe r s (z) (Tree (A z)) (t a1)))))
+  (lambda (A (r : dim) (s : dim) (a1 : dim) (a2 : dim) (ψ : cof) t)
+    (cube
+      (_)
+      (coe
+        r
+        s
+        (z)
+        (Tree (A z))
+        (hcom a1 a2 (Tree (A r)) ((ψ (y) (t y))) (t a1))))))

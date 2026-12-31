@@ -1,0 +1,10 @@
+;; expect: reject InvalidSignature R
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; "within one record declaration no two parameters and no two fields share a name" (docs/kernel/signatures.md).
+;; Twin: accept/signatures/RecordFieldTwiceTwin.
+
+(data (Two) () () (Type 0) (a) (b))
+
+(record (R) () (Type 0) (f Two) (f Two))

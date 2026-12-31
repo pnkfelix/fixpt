@@ -1,0 +1,10 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The same two faces in the other order.
+
+(define (ok)
+  (-> ((A : (Type 0)) (a : A) (_ : (ext (i) A ((= i 0) a) ((= i 1) a))))
+    (ext (i) A ((= i 1) a) ((= i 0) a)))
+  (lambda (A a e) e))

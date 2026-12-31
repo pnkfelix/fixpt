@@ -1,0 +1,25 @@
+;; expect: accept
+;; stage: K1
+;; theory: M6, Δ4a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, rows M6 and Δ4a: coe at a declared record, along a line of its
+;; parameters.
+
+(record (R) ((A : (Type 0)) (C : (Type 0))) (Type 0) (a A) (c C))
+
+(define (row)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (C : (-> ((_ : dim)) (Type 0)))
+     (r : dim)
+     (s : dim)
+     (t : (R (A r) (C r))))
+    (path
+      (R (A s) (C s))
+      (coe r s (z) (R (A z) (C z)) t)
+      (product
+        (a (coe r s (z) (A z) (extract t a)))
+        (c (coe r s (z) (C z) (extract t c))))))
+  (lambda (A C (r : dim) (s : dim) t)
+    (cube (_) (coe r s (z) (R (A z) (C z)) t))))

@@ -1,0 +1,69 @@
+;; expect: reject TypeMismatch claim
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; At the left field's type any two second arguments are equal, and the right field has another type.
+;; Before each of the two calls stands a zero that is slow to compute, so that the fields are compared as functions.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (G) () () (Type 0) (leaf (_ : ℕ)) (node (_ : G) (_ : G)))
+
+(define (tip) G (leaf zero))
+
+(define (n10)
+  ℕ
+  (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))))
+
+(define (slow)
+  (-> ((_ : ℕ) (_ : G)) ℕ)
+  (lambda (n)
+    ((eliminator ℕ 0)
+     (lambda (_) (-> ((_ : G)) ℕ))
+     (lambda (g) zero)
+     (lambda (k h g)
+       ((eliminator ℕ 0)
+        (lambda (_) ℕ)
+        (h (node tip g))
+        (lambda (m h2) m)
+        (h (node g tip))))
+     n)))
+
+(define (apart)
+  (-> ((_ : ℕ) (_ : ℕ)) G)
+  (lambda (x y)
+    (node
+      (node (leaf (slow (suc (suc (suc (suc n10)))) tip)) (leaf x))
+      (node (leaf (slow n10 (leaf (suc zero)))) (leaf y)))))
+
+(define (apart*)
+  (-> ((_ : ℕ) (_ : ℕ)) G)
+  (lambda (x y) (node (node tip (leaf x)) (node tip (leaf y)))))
+
+(define (a0) ℕ zero)
+
+(define (a1) ℕ (suc zero))
+
+(define (r)
+  (-> ((_ : ℕ)) (productof (D (Type 0)) (code (-> ((_ : ℕ) (_ : D)) ℕ))))
+  (lambda (a)
+    (product
+      (D (ext (i) ℕ ((= 0 0) a)))
+      (code
+        (lambda (n p)
+          ((eliminator ℕ 0) (lambda (_) ℕ) zero (lambda (m h) (at p 0)) n))))))
+
+(define (claim)
+  (->
+    ((Q : (-> ((_ : G)) (Type 0)))
+     (_
+       :
+       (Q
+         (apart
+           ((extract (r a0) code) a0 (cube (_) a0))
+           ((extract (r a0) code) a1 (cube (_) a0))))))
+    (Q
+      (apart*
+        ((extract (r a1) code) a0 (cube (_) a1))
+        ((extract (r a1) code) a1 (cube (_) a1)))))
+  (lambda (Q x) x))

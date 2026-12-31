@@ -1,0 +1,37 @@
+;; expect: accept
+;; stage: K2b
+;; nf: tip
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A universe-polymorphic higher inductive type whose face mentions a LEVEL-POLYMORPHIC
+;; definition at the declaration's own level — `inj (id {ℓ} A a)`. A path constructor's term is
+;; the constant `seg {ℓ}` carrying the level arguments (as a data type's does) and the
+;; parameters, so its value evaluates its faces under the right levels (docs/kernel/hits.md,
+;; "This stage"). The cone on A: every point `inj a` joined to the apex `pt`.
+
+(define (id ℓ) (-> ((A : (Type ℓ)) (_ : A)) A) (lambda (A a) a))
+
+(data (Cone ℓ) ((A : (Type ℓ))) () (Type ℓ)
+  (inj (_ : A))
+  (pt)
+  (seg (a : A) (i : dim) ((= i 0) (inj ((inst id ℓ) A a))) ((= i 1) pt)))
+
+(define (contract ℓ)
+  (-> ((A : (Type ℓ)) (a : A)) (path ((inst Cone ℓ) A) (inj a) pt))
+  (lambda (A a) (cube (i) ((inst seg ℓ) A a i))))
+
+(data (Unit) () () (Type 0) (tt))
+
+;; into Unit-or-so: the recursor at level 1, with Type 0 as the parameter
+(define (squashCone)
+  (-> ((_ : ((inst Cone 1) (Type 0)))) Unit)
+  (lambda (c)
+    ((eliminator Cone 1 0)
+     (Type 0)
+     (lambda (_) Unit)
+     (lambda (_) tt)
+     tt
+     (lambda (a) (cube (_) tt))
+     c)))
+
+(define (tip) Unit (squashCone ((inst seg 1) (Type 0) Unit 0)))

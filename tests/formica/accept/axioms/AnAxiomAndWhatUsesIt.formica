@@ -1,0 +1,18 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/interface.md, `add_assumed_definition`; docs/kernel/theory.md, Δ5: an axiom is admitted by its type alone. What comes after
+;; it is typed against that type. A call of it is stuck, and is equal to itself at equal arguments.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(axiom (f) (-> ((_ : ℕ)) ℕ))
+
+(define (uses) ℕ (suc (f (f zero))))
+
+(define (same) (path ℕ (f zero) (f zero)) (cube (_) (f zero)))
+
+(define (under)
+  (-> ((n : ℕ)) (path ℕ (f (suc n)) (f (suc n))))
+  (lambda (n) (cube (_) (f (suc n)))))

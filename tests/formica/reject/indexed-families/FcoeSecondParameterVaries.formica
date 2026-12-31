@@ -1,0 +1,20 @@
+;; expect: reject TypeMismatch bad
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; An fcoe moves a value between INDICES; NONE of its parameters may vary along the line (docs/kernel/kan-data.md
+;; "Coercion"). The first parameter, A, does not. The second, p @ z, does.
+;; Accepted with the index moving: accept/indexed-families/FcoeSecondParameterVariesTwin.core.antt.
+
+(data (Eq) ((A : (Type 0)) (a : A)) ((_ : A)) (Type 0) (rfl (target a)))
+
+(define (bad)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (b : A)
+     (c : A)
+     (p : (path A a b))
+     (_ : (Eq A a c)))
+    (Eq A b c))
+  (lambda (A a b c p t) (fcoe 0 1 (z) (Eq A (at p z) c) t)))

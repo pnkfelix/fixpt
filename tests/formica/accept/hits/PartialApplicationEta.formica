@@ -1,0 +1,46 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A higher constructor applied past its parameters and fields but short of its dimensions is a
+;; FUNCTION of the remaining dimensions, not an injective head: with the torus, `surf 0` and `q`
+;; are the same line (`surf 0 j ≡ q j`), and `surf 0` and `surf 1` likewise. Conversion compares
+;; such a value by η over 𝕀 — apply both sides to a fresh dimension — exactly as it compares a
+;; λ over the interval (docs/kernel/hits.md "This stage": the constant may be partially applied;
+;; docs/kernel/core.md: η for functions). The three statements below must therefore all hold,
+;; directly and not only through an intermediate λ (conversion must be transitive).
+;; A line is a pretype and cannot be an argument of Path, so each statement observes the two lines
+;; through an arbitrary function h into a type B: `h f` and `h g` are convertible only if f and g are.
+
+(data (T²) () () (Type 0)
+  (pt)
+  (p (i : dim) ((= i 0) pt) ((= i 1) pt))
+  (q (j : dim) ((= j 0) pt) ((= j 1) pt))
+  (surf
+    (i : dim)
+    (j : dim)
+    ((= i 0) (q j))
+    ((= i 1) (q j))
+    ((= j 0) (p i))
+    ((= j 1) (p i))))
+
+(define (via-lam)
+  (-> ((B : (Type 0)) (h : (-> ((_ : (-> ((j : dim)) T²))) B)))
+    (path B (h (surf 0)) (h (lambda ((j : dim)) (q j)))))
+  (lambda (B h) (cube (_) (h (surf 0)))))
+
+(define (direct)
+  (-> ((B : (Type 0)) (h : (-> ((_ : (-> ((j : dim)) T²))) B)))
+    (path B (h (surf 0)) (h q)))
+  (lambda (B h) (cube (_) (h q))))
+
+(define (ends)
+  (-> ((B : (Type 0)) (h : (-> ((_ : (-> ((j : dim)) T²))) B)))
+    (path B (h (surf 0)) (h (surf 1))))
+  (lambda (B h) (cube (_) (h (surf 0)))))
+
+;; and a value short of TWO dimensions against an abstraction
+(define (whole)
+  (-> ((B : (Type 0)) (h : (-> ((_ : (-> ((i : dim) (j : dim)) T²))) B)))
+    (path B (h surf) (h (lambda ((i : dim) (j : dim)) (surf i j)))))
+  (lambda (B h) (cube (_) (h surf))))

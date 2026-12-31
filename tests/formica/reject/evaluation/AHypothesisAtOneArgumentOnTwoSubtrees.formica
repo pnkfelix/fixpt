@@ -1,0 +1,51 @@
+;; expect: reject TypeMismatch t
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A hypothesis applied to one argument gives different values at different subtrees.
+
+(data (B) () () (Type 0) (tt) (ff))
+
+(define (xor)
+  (-> ((_ : B) (_ : B)) B)
+  (lambda (a b)
+    ((eliminator B 0)
+     (lambda (_) B)
+     ((eliminator B 0) (lambda (_) B) ff tt b)
+     ((eliminator B 0) (lambda (_) B) tt ff b)
+     a)))
+
+(data (L) () () (Type 0) (nil) (cons (_ : B) (_ : L)))
+
+(data (Tr) () () (Type 0) (leaf (_ : B)) (node (_ : Tr) (_ : Tr)))
+
+(define (run)
+  (-> ((_ : Tr) (_ : L)) L)
+  (lambda (t z)
+    ((eliminator Tr 0)
+     (lambda (_) (-> ((_ : L)) L))
+     (lambda (b a) (cons b a))
+     (lambda (l hl r hr a) (hl (hr a)))
+     t
+     z)))
+
+(define (last)
+  (-> ((_ : L) (_ : B)) B)
+  (lambda (l d)
+    ((eliminator L 0)
+     (lambda (_) (-> ((_ : B)) B))
+     (lambda (d) d)
+     (lambda (b _ r d) (r b))
+     l
+     d)))
+
+(define (w)
+  (-> ((_ : B) (_ : B)) B)
+  (lambda (x y)
+    (xor
+      (last (run (node (node (leaf tt) (leaf tt)) (leaf x)) nil) tt)
+      (last (run (node (node (leaf tt) (leaf tt)) (leaf y)) nil) tt))))
+
+(define (t)
+  (-> ((P : (-> ((_ : B)) (Type 0))) (_ : (P (w tt ff)))) (P ff))
+  (lambda (P p) p))

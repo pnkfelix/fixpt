@@ -1,0 +1,62 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Univalence through a data type's PARAMETER: transport along x. List (ua not @ x) goes through
+;; the constructors — CH's total-space coercion at a sort with an empty index telescope is
+;; "coerce the fields, rebuild the constructor", each field along its declared type over the moving
+;; parameter (docs/kernel/kan-data.md "Coercion") — and so through
+;; coe at V for each Bool field, which computes to `not` under the abstract contractibility proof
+;; (docs/kernel/universe.md "Coercion at V": coe 0 1 (x. V x A B e) a ≡ coe 0 1 (_.B) (e.fun a),
+;; and coe at the closed sort Bool is the identity). A closed list of booleans comes out negated,
+;; definitionally (check); the same through a declared record's parameter, field by field (checkP;
+;; docs/kernel/cubical.md "Per-former rules", record coe).
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (not)
+  (-> ((_ : Bool)) Bool)
+  (lambda (b) ((eliminator Bool 0) (lambda (_) Bool) false true b)))
+
+(define (IsEquivNot)
+  (Type 0)
+  (-> ((b : Bool)) ((inst is-contr 0) ((inst fiber 0) Bool Bool not b))))
+
+(define (notEquiv)
+  (-> ((_ : IsEquivNot)) ((inst equiv 0) Bool Bool))
+  (lambda (c) (product (0 not) (1 c))))
+
+(define (uaNot)
+  (-> ((_ : IsEquivNot)) (path (Type 0) Bool Bool))
+  (lambda (c) (cube (x) (V x Bool Bool (notEquiv c)))))
+
+(data (List) ((A : (Type 0))) () (Type 0) (nil) (cons (_ : A) (_ : List)))
+
+(define (l) (List Bool) (cons true (cons false nil)))
+
+(define (moved)
+  (-> ((_ : IsEquivNot)) (List Bool))
+  (lambda (c) (coe 0 1 (x) (List (at (uaNot c) x)) l)))
+
+(define (check)
+  (-> ((c : IsEquivNot))
+    (path (List Bool) (moved c) (cons false (cons true nil))))
+  (lambda (c) (cube (_) (moved c))))
+
+;; and a declared record over the line
+(record (P) ((A : (Type 0))) (Type 0) (fst A) (snd A))
+
+(define (movedP)
+  (-> ((_ : IsEquivNot)) (P Bool))
+  (lambda (c)
+    (coe
+      0
+      1
+      (x)
+      (P (at (uaNot c) x))
+      (the (P Bool) (product (fst true) (snd true))))))
+
+(define (checkP)
+  (-> ((c : IsEquivNot))
+    (path (P Bool) (movedP c) (product (fst false) (snd false))))
+  (lambda (c) (cube (_) (movedP c))))

@@ -1,0 +1,27 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/extension-types.md §12, "The type of a stuck term", the rows `vproj r A B e t`: `B`, and `cap r s A […] t`: `A`.
+
+(define (projection)
+  (->
+    ((T : (Type 0))
+     (A : (Type 0))
+     (a : A)
+     (b : A)
+     (e : ((inst equiv 0) T (path A a b)))
+     (i : dim)
+     (x : (V i T (path A a b) e)))
+    (path A (at (vproj i T (path A a b) e x) 0) a))
+  (lambda (T A a b e (i : dim) x) (cube (_) a)))
+
+(define (the-cap)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (b : A)
+     (φ : cof)
+     (x : (hcom 0 1 (Type 0) ((φ (_) (path A a b))) (path A a b))))
+    (path A (at (cap 0 1 (path A a b) ((φ (_) (path A a b))) x) 1) b))
+  (lambda (A a b (φ : cof) x) (cube (_) b)))

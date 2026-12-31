@@ -1,0 +1,20 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; coe r s (z. X ps) (fhcom r' s' [ψ ↦ t] b) is fhcom r' s' [ψ ↦ coe t] (coe b): componentwise,
+;; the cap included (Cavallo–Harper Fig. 8, Lemma 6.7; docs/kernel/kan-data.md "Coercion"). At j =
+;; 0 the composite 0⇝j is its cap x, so the coercion computed at generic j and restricted to j = 0
+;; must be coe 0 1 x, an element of T (F 1). A cap left uncoerced would be x itself, which lives
+;; in T (F 0).
+
+(data (T) ((A : (Type 0))) () (Type 0)
+  (inc (_ : A))
+  (sq (x : T) (y : T) (i : dim) ((= i 0) x) ((= i 1) y)))
+
+(define (capCoerced)
+  (-> ((F : (-> ((_ : dim)) (Type 0))) (x : (T (F 0))) (j : dim))
+    (sub (T (F 1)) ((= j 0) (coe 0 1 (z) (T (F z)) x))))
+  (lambda (F x (j : dim))
+    (let ((v : (T (F 1)) (coe 0 1 (z) (T (F z)) (hcom 0 j (T (F 0)) () x))))
+      (in-sub v))))

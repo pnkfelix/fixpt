@@ -1,0 +1,39 @@
+;; expect: accept
+;; stage: K2b
+;; nf: coerced
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, rows G8 and G6: what the composites carry as their type, which the normal form shows.
+;; G8's correcting hcom s r is at the index that was asked for, f r a carried from r to s, and not at the rebuilt
+;; constructor's own index. The face is a composite too: by G6 the tube's tcoe from the stage y leaves it at f y of the
+;; field AT y, carried from y to s.
+
+(data (Q) ((A : (Type 0)) (C : (Type 0)) (f : (-> ((_ : A)) C))) ((_ : C))
+  (Type 0)
+  (pt (a : A) (target (f a)))
+  (lp
+    (a : A)
+    (x : (Q (f a)))
+    (i : dim)
+    (target (f a))
+    ((= i 0) (hcom 0 1 (Q (f a)) () x))))
+
+(define (coerced)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (C : (-> ((_ : dim)) (Type 0)))
+     (f : (-> ((z : dim) (_ : (A z))) (C z)))
+     (r : dim)
+     (s : dim)
+     (a : (A r))
+     (x : (Q (A r) (C r) (f r) (f r a)))
+     (i : dim))
+    (Q (A s) (C s) (f s) (coe r s (w) (C w) (f r a))))
+  (lambda (A C f (r : dim) (s : dim) a x (i : dim))
+    (tcoe
+      r
+      s
+      (z)
+      (Q (A z) (C z) (f z))
+      ((f r a))
+      (lp (A r) (C r) (f r) a x i))))

@@ -1,0 +1,125 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; theory/HU2CoeAtAComposite with the face written 0 = x: the line's variable occurs in it all the same, so ∀x drops it.
+
+(define (row α)
+  (->
+    ((r : dim)
+     (r* : dim)
+     (j : dim)
+     (k : dim)
+     (φ : cof)
+     (b
+       :
+       (-> ((x : dim) (z : dim) (holds (or (= z j) (or φ (= x 0))))) (Type α)))
+     (m
+       :
+       (hcom j k (Type α) (((or φ (= r 0)) (z) (b r z holds))) (b r j holds))))
+    (sub
+      (hcom
+        j
+        k
+        (Type α)
+        (((or φ (= r* 0)) (z) (b r* z holds)))
+        (b r* j holds))
+      (#t
+        (coe
+          r
+          r*
+          (x)
+          (hcom
+            j
+            k
+            (Type α)
+            (((or φ (= 0 x)) (z) (b x z holds)))
+            (b x j holds))
+          m))))
+  (lambda ((r : dim) (r* : dim) (j : dim) (k : dim) (φ : cof) b m)
+    (in-sub
+      (let
+        ((N
+           :
+           (-> ((w : dim) (z : dim) (holds φ)) (b w z holds))
+           (lambda ((w : dim) (z : dim) (holds φ))
+             (coe k z (z*) (b w z* holds) (coe r w (x) (b x k holds) m)))))
+        (let
+          ((O
+             :
+             (-> ((z : dim)) (b r j holds))
+             (lambda ((z : dim))
+               (hcom
+                 k
+                 z
+                 (b r j holds)
+                 (((or φ (= r 0))
+                   (v)
+                   (coe
+                     v
+                     j
+                     (z*)
+                     (b r z* holds)
+                     (coe k v (z*) (b r z* holds) m))))
+                 (cap
+                   j
+                   k
+                   (b r j holds)
+                   (((or φ (= r 0)) (z*) (b r z* holds)))
+                   m)))))
+          (let
+            ((P
+               :
+               (b r* j holds)
+               (hcom
+                 r
+                 r*
+                 (b r* j holds)
+                 ((φ (x) (coe x r* (x*) (b x* j holds) (N x j holds)))
+                  ((= j k)
+                   (x)
+                   (coe
+                     x
+                     r*
+                     (x*)
+                     (b x* j holds)
+                     (coe r x (x*) (b x* j holds) m))))
+                 (coe r r* (x*) (b x* j holds) (O j)))))
+            (let
+              ((Q
+                 :
+                 (-> ((z : dim) (holds (or φ (= r* 0)))) (b r* z holds))
+                 (lambda ((z : dim) (holds (or φ (= r* 0))))
+                   (hcom
+                     j
+                     z
+                     (b r* z holds)
+                     ((φ (v) (coe v z (z*) (b r* z* holds) (N r* v holds)))
+                      ((= r r*)
+                       (v)
+                       (coe
+                         v
+                         z
+                         (z*)
+                         (b r* z* holds)
+                         (coe k v (z*) (b r* z* holds) m))))
+                     (coe j z (z*) (b r* z* holds) P)))))
+              (let
+                ((H
+                   :
+                   (b r* j holds)
+                   (hcom
+                     j
+                     k
+                     (b r* j holds)
+                     (((or φ (= r* 0))
+                       (v)
+                       (coe v j (z*) (b r* z* holds) (Q v holds)))
+                      ((= r r*) (v) (O v)))
+                     P)))
+                (box
+                  j
+                  k
+                  (b r* j holds)
+                  (((or φ (= r* 0)) (z) (b r* z holds) (Q k holds)))
+                  H)))))))))

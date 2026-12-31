@@ -1,0 +1,24 @@
+;; expect: accept
+;; stage: K2a
+;; theory: E1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row E1 at a level parameter of the declaration and another for the
+;; motive (κ is any level).
+
+(data (L u) ((A : (Type u))) () (Type u) (nil) (cons (_ : A) (_ : L)))
+
+(define (row u k)
+  (->
+    ((A : (Type u))
+     (P : (-> ((_ : ((inst L u) A))) (Type k)))
+     (mn : (P nil))
+     (mc : (-> ((a : A) (l : ((inst L u) A)) (h : (P l))) (P (cons a l))))
+     (a : A)
+     (l : ((inst L u) A)))
+    (path
+      (P (cons a l))
+      ((eliminator L u k) A P mn mc (cons a l))
+      (mc a l ((eliminator L u k) A P mn mc l))))
+  (lambda (A P mn mc a l)
+    (cube (_) (mc a l ((eliminator L u k) A P mn mc l)))))

@@ -1,0 +1,13 @@
+;; expect: reject BoundaryMismatch probe
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The components of a system of types agree as types wherever two of their faces hold together (docs/kernel/cubical.md, "The
+;; judgmental layer", at "a system of types"): every two, and not each with the first alone. Here the second and the third both
+;; stand on i = 1, at A and at B, and the first, on i = 0, meets neither.
+
+(define (probe)
+  (-> ((A : (Type 0)) (B : (Type 0)) (i : dim) (holds (or (= i 0) (= i 1))))
+    (Type 0))
+  (lambda (A B (i : dim) (holds (or (= i 0) (= i 1))))
+    (productof (f (system ((= i 0) A) ((= i 1) A) ((= i 1) B))))))

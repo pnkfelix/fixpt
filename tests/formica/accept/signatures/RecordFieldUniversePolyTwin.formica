@@ -1,0 +1,10 @@
+;; expect: accept
+;; stage: K2a
+;; twin: at Type (α+1) it fits; and a Type-0 field fits a Type-α record (0 ⊔ α = α).
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(record (R α) () (Type (+ α 1)) (T (Type α)) (n ℕ))
+
+(record (S α) ((A : (Type α))) (Type α) (a A) (n ℕ))

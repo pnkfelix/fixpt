@@ -1,0 +1,33 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The honest twin of reject/evaluation/RememberedCallOffTheCofibration.
+;; One closure and one argument, called three times under [φ] and then off it. (The fault: the branch out of the key.)
+(data (Three) () () (Type 0) (a0) (a1) (a2))
+
+(define (op)
+  (-> ((_ : Three) (_ : Three)) Three)
+  (lambda (x y)
+    ((eliminator Three 0)
+     (lambda (_) Three)
+     ((eliminator Three 0) (lambda (_) Three) a0 a1 a2 y)
+     ((eliminator Three 0) (lambda (_) Three) a1 a2 a0 y)
+     ((eliminator Three 0) (lambda (_) Three) a2 a0 a1 y)
+     x)))
+
+(data (Id α) ((A : (Type α)) (x : A)) ((y : A)) (Type α) (refl (target x)))
+
+(define (thm)
+  (-> ((φ : cof) (u : (sub Three (φ a0)))) Three)
+  (lambda ((φ : cof) u)
+    (let ((x : Three (out-sub u)))
+      (let ((f : (-> ((_ : Three)) Three) (lambda (y) (op x y))))
+        (let
+          ((w0
+             :
+             (-> ((holds φ))
+               ((inst Id 0) Three (op (f a1) (op (f a1) (f a1))) a0))
+             (lambda ((holds φ)) refl)))
+          (let ((w1 : ((inst Id 0) Three (f a1) (op (out-sub u) a1)) refl))
+            a0))))))

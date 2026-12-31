@@ -1,0 +1,27 @@
+;; expect: accept
+;; stage: K2b
+;; nf: thriceVar
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Three coercions at an indexed family over a variable: each walk goes through the fcoe layers the
+;; earlier ones left (rule 2) and is stuck at the bottom, where the stuck tcoe's index tuple is the
+;; one read off the innermost fcoe's line.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Vec) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (vnil (target zero))
+  (vcons (m : ℕ) (_ : A) (_ : (Vec m)) (target (suc m))))
+
+(define (one) ℕ (suc zero))
+
+(define (thriceVar)
+  (-> ((A : (-> ((_ : dim)) (Type 0))) (n : ℕ) (v : (Vec (A 0) n)))
+    (Vec (A 1) n))
+  (lambda (A n v)
+    (coe
+      0
+      1
+      (z)
+      (Vec (A z) n)
+      (coe 1 0 (z) (Vec (A z) n) (coe 0 1 (z) (Vec (A z) n) v)))))

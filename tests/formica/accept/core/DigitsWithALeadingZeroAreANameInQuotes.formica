@@ -1,0 +1,37 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; source: docs/listing.md ("What a name means in core text", "A number has one spelling too")
+;; A label or a constructor whose name is digits with a leading zero, or a number too large to read, is written in quotes, where it is declared and after a dot.
+;; It is another label than the number. A number begins with no zero, `0` itself apart, and goes up to the largest that fits 32 bits.
+(data (A) () () (Type 0) (a))
+
+(data (B) () () (Type 0) (b))
+
+(define (T)
+  (Type 0)
+  (productof (|07| A) (7 B) (0 A) (10 B) (4294967295 A) (4294967296 B)))
+
+(define (the-name) (-> ((_ : T)) A) (lambda (r) (extract r |07|)))
+
+(define (the-number) (-> ((_ : T)) B) (lambda (r) (extract r 7)))
+
+(define (zero) (-> ((_ : T)) A) (lambda (r) (extract r 0)))
+
+(define (ten) (-> ((_ : T)) B) (lambda (r) (extract r 10)))
+
+(define (the-largest) (-> ((_ : T)) A) (lambda (r) (extract r 4294967295)))
+
+(define (too-large-for-a-number)
+  (-> ((_ : T)) B)
+  (lambda (r) (extract r 4294967296)))
+
+(data (D) () () (Type 0) (|07|))
+
+(define (d) D |07|)
+
+;; (a word after a dot is kept as it is written)
+(define (K) (Type 0) (productof (in A)))
+
+(define (k) (-> ((_ : K)) A) (lambda (r) (extract r in)))

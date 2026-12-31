@@ -1,0 +1,37 @@
+;; expect: accept
+;; stage: K2a
+;; theory: G1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row G1 at a declaration with a level parameter.
+
+(data (L u) ((A : (Type u))) () (Type u) (nil) (cons (_ : A) (_ : L)))
+
+(define (row u)
+  (->
+    ((A : (Type u))
+     (r : dim)
+     (s : dim)
+     (φ : cof)
+     (a : (-> ((_ : dim)) A))
+     (l : (-> ((_ : dim)) ((inst L u) A))))
+    (path
+      ((inst L u) A)
+      (hcom
+        r
+        s
+        ((inst L u) A)
+        ((φ (y) (cons (a y) (l y))))
+        (cons (a r) (l r)))
+      (cons
+        (hcom r s A ((φ (y) (a y))) (a r))
+        (hcom r s ((inst L u) A) ((φ (y) (l y))) (l r)))))
+  (lambda (A (r : dim) (s : dim) (φ : cof) a l)
+    (cube
+      (_)
+      (hcom
+        r
+        s
+        ((inst L u) A)
+        ((φ (y) (cons (a y) (l y))))
+        (cons (a r) (l r))))))

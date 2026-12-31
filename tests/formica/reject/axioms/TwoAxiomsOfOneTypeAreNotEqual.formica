@@ -1,0 +1,13 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/interface.md, `add_assumed_definition`: convertible with itself and with nothing else, another axiom of the same type included.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(axiom (a) ℕ)
+
+(axiom (b) ℕ)
+
+(define (claim) (path ℕ a b) (cube (_) a))

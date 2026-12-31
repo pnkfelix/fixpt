@@ -1,0 +1,9 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The ascribed term is an element of the ascribed type.
+
+(data (Two) () () (Type 0) (a) (b))
+
+(define (ok) Two (the Two a))

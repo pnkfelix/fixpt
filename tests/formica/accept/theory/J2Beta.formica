@@ -1,0 +1,19 @@
+;; expect: accept
+;; stage: K1
+;; theory: J2.β
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row J2: β at a product whose domain is no type.
+
+(define (row)
+  (->
+    ((φ : cof)
+     (A : (Type 0))
+     (B : (Type 0))
+     (h : (-> ((_ : (-> ((holds φ)) A)) (_ : (-> ((holds φ)) A))) B))
+     (u : (-> ((holds φ)) A)))
+    (path
+      B
+      ((the (-> ((_ : (-> ((holds φ)) A))) B) (lambda (v) (h v v))) u)
+      (h u u)))
+  (lambda ((φ : cof) A B h u) (cube (_) (h u u))))

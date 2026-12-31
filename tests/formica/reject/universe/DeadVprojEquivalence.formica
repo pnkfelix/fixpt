@@ -1,0 +1,17 @@
+;; expect: reject IllSorted t
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A `vproj` carries its V type's data. Under [i = 1] the carried A and e stand under i = 0: dead positions. Each is a
+;; place for a term all the same. Here A is written `[]`, and e holds `𝕀`, which is no term. The walk refuses that
+;; before anything is typed, and does not ask whether a face can hold (docs/kernel/raw-terms.md).
+(define (t)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (i : dim)
+     (b : B)
+     (holds (= i 1)))
+    B)
+  (lambda (A B e (i : dim) b (holds (= i 1))) (vproj i (system) B dim b)))

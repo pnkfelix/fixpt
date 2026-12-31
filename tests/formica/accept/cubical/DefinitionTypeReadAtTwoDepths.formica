@@ -1,0 +1,40 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A definition's type is evaluated once per checking task and read wherever the definition is
+;; mentioned again. It is closed, so it is evaluated with no dimension in scope and nothing assumed,
+;; like a definition's body (docs/soundness-ledger.md I9). Evaluated with the
+;; evaluator at hand, the line of `d`'s `coe` was made at the depth and branch of the FIRST mention.
+;; In `u` that is under two dimensions, and the second mention, under none, made the checker panic
+;; (interval.rs, "range end index 2 out of range for slice of length 0"). `w` has the first mention
+;; under a face as well. The two dimensions are bound by an element of the extension type with no
+;; faces.
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (not)
+  (-> ((_ : Bool)) Bool)
+  (lambda (b) ((eliminator Bool 0) (lambda (_) Bool) false true b)))
+
+(define (Q) (-> ((_ : (-> ((_ : Bool)) Bool))) (Type 0)) (lambda (_) Bool))
+
+(define (d) (Q (coe 0 1 (z) (-> ((_ : Bool)) Bool) not)) true)
+
+(define (u)
+  (productof
+    (f (ext (i j) Bool))
+    (g (Q (coe 0 1 (z) (-> ((_ : Bool)) Bool) not))))
+  (product (f (cube (i j) d)) (g d)))
+
+(define (w)
+  (productof
+    (f (ext (i j) Bool))
+    (g (Q (coe 0 1 (z) (-> ((_ : Bool)) Bool) not))))
+  (product (f (cube (i j) (hcom 0 1 Bool (((= i j) (z) d)) true))) (g d)))
+
+;; the other way about always worked
+(define (v)
+  (productof
+    (g (Q (coe 0 1 (z) (-> ((_ : Bool)) Bool) not)))
+    (f (ext (i j) Bool)))
+  (product (g d) (f (cube (i j) d))))

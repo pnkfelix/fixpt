@@ -1,0 +1,80 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Fifteen tubes under eleven independent hypotheses `iₖ = 0 ∨ iₖ = 1`, so 2,048 branches. In most of them most tubes
+;; are passed over (docs/kernel/cubical.md "Dead positions", "How the checker decides it"). The
+;; checker need not decide that the tube is live in another branch. It
+;; must stay under the default step limit.
+(define (t)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (i0 : dim)
+     (i1 : dim)
+     (i2 : dim)
+     (i3 : dim)
+     (i4 : dim)
+     (i5 : dim)
+     (i6 : dim)
+     (i7 : dim)
+     (i8 : dim)
+     (i9 : dim)
+     (i10 : dim)
+     (holds (or (= i0 0) (= i0 1)))
+     (holds (or (= i1 0) (= i1 1)))
+     (holds (or (= i2 0) (= i2 1)))
+     (holds (or (= i3 0) (= i3 1)))
+     (holds (or (= i4 0) (= i4 1)))
+     (holds (or (= i5 0) (= i5 1)))
+     (holds (or (= i6 0) (= i6 1)))
+     (holds (or (= i7 0) (= i7 1)))
+     (holds (or (= i8 0) (= i8 1)))
+     (holds (or (= i9 0) (= i9 1)))
+     (holds (or (= i10 0) (= i10 1))))
+    A)
+  (lambda
+    (A
+      a
+      (i0 : dim)
+      (i1 : dim)
+      (i2 : dim)
+      (i3 : dim)
+      (i4 : dim)
+      (i5 : dim)
+      (i6 : dim)
+      (i7 : dim)
+      (i8 : dim)
+      (i9 : dim)
+      (i10 : dim)
+      (holds (or (= i0 0) (= i0 1)))
+      (holds (or (= i1 0) (= i1 1)))
+      (holds (or (= i2 0) (= i2 1)))
+      (holds (or (= i3 0) (= i3 1)))
+      (holds (or (= i4 0) (= i4 1)))
+      (holds (or (= i5 0) (= i5 1)))
+      (holds (or (= i6 0) (= i6 1)))
+      (holds (or (= i7 0) (= i7 1)))
+      (holds (or (= i8 0) (= i8 1)))
+      (holds (or (= i9 0) (= i9 1)))
+      (holds (or (= i10 0) (= i10 1))))
+    (hcom
+      0
+      1
+      A
+      (((and (= i0 0) (= i1 0)) (z) a)
+       ((and (= i1 0) (= i2 0)) (z) a)
+       ((and (= i2 0) (= i3 0)) (z) a)
+       ((and (= i3 0) (= i4 0)) (z) a)
+       ((and (= i4 0) (= i5 0)) (z) a)
+       ((and (= i5 0) (= i6 0)) (z) a)
+       ((and (= i6 0) (= i7 0)) (z) a)
+       ((and (= i7 0) (= i8 0)) (z) a)
+       ((and (= i8 0) (= i9 0)) (z) a)
+       ((and (= i9 0) (= i10 0)) (z) a)
+       ((and (= i10 0) (= i0 0)) (z) a)
+       ((and (= i0 1) (= i1 0)) (z) a)
+       ((and (= i1 1) (= i2 0)) (z) a)
+       ((and (= i2 1) (= i3 0)) (z) a)
+       ((and (= i3 1) (= i4 0)) (z) a))
+      a)))

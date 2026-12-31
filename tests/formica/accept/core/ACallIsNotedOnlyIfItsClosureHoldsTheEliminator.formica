@@ -1,0 +1,55 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; `g0 a` is what a hypothesis of `G y a` gives, and it outlives `y`. Taken for that call, it would bring `y` into a
+;; comparison under another binder of the same depth.
+
+(data (Nat) () () (Type 0) (zero) (suc (_ : Nat)))
+
+(define (id) (-> ((A : (Type 0)) (_ : A)) A) (lambda (A x) x))
+
+(define (ok)
+  (->
+    ((w : Nat)
+     (a : Nat)
+     (b : Nat)
+     (P : (-> ((_ : Nat)) (Type 0)))
+     (Q : (-> ((_ : Nat) (_ : Nat) (_ : (Type 0)) (_ : (Type 0))) (Type 0))))
+    (let
+      ((g0
+         :
+         (-> ((_ : Nat)) Nat)
+         (lambda (x)
+           ((eliminator Nat 0) (lambda (_) Nat) x (lambda (m h) m) w))))
+      (let ((k : (-> ((_ : Nat)) Nat) (lambda (x) x)))
+        (let
+          ((G
+             :
+             (-> ((_ : Nat) (_ : Nat)) Nat)
+             (lambda (y z)
+               ((eliminator Nat 0)
+                (lambda (_) (-> ((_ : Nat)) Nat))
+                g0
+                (lambda (k ih x)
+                  ((eliminator Nat 0)
+                   (lambda (_) Nat)
+                   (ih z)
+                   (lambda (m h) y)
+                   x))
+                (suc zero)
+                zero))))
+          (->
+            ((_
+               :
+               (Q
+                 (g0 b)
+                 (k a)
+                 (-> ((y : Nat)) (P (G y a)))
+                 (-> ((y : Nat)) (P (g0 a))))))
+            (Q
+              (g0 b)
+              (k a)
+              (-> ((y : Nat)) (P (G y a)))
+              (-> ((y : Nat)) (P (G y (id Nat a))))))))))
+  (lambda (w a b P Q h) h))

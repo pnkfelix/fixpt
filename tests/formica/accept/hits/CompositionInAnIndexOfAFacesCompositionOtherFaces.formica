@@ -1,0 +1,52 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; CompositionInAnIndexOfAFacesComposition's declaration with other things in the index that hold a face which excludes the
+;; outer tube's: a split inside the inner tube, a partial element, and a `let` around the inner composition
+;; (docs/kernel/hits.md).
+(data (Two) () () (Type 0) (a) (b))
+
+(data (D₁) () ((x : Two)) (Type 0)
+  (p₁ (target a))
+  (m₁
+    (k : dim)
+    (i : dim)
+    (target a)
+    ((= i 0)
+     (hcom
+       0
+       1
+       (D₁ (hcom 0 1 Two (((= k 1) (_) (system ((= k 1) a)))) a))
+       (((= k 0) (_) p₁))
+       p₁))))
+
+(data (D₂) () ((x : Two)) (Type 0)
+  (p₂ (target a))
+  (m₂
+    (k : dim)
+    (i : dim)
+    (target a)
+    ((= i 0)
+     (hcom
+       0
+       1
+       (D₂
+         ((the (-> ((_ : (-> ((holds (= k 1))) Two))) Two) (lambda (_) a))
+          (lambda ((holds (= k 1))) a)))
+       (((= k 0) (_) p₂))
+       p₂))))
+
+(data (D₃) () ((x : Two)) (Type 0)
+  (p₃ (target a))
+  (m₃
+    (k : dim)
+    (i : dim)
+    (target a)
+    ((= i 0)
+     (hcom
+       0
+       1
+       (D₃ (let ((y : Two (hcom 0 1 Two (((= k 1) (_) a)) a))) y))
+       (((= k 0) (_) p₃))
+       p₃))))

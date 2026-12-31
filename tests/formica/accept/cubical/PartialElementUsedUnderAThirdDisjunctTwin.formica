@@ -1,0 +1,17 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A partial element on φ ∨ ψ ∨ χ is used under that cofibration (docs/kernel/theory.md, J5).
+;; Twin of reject/cubical/PartialElementUsedUnderAThirdDisjunct.core.antt.
+
+(define (good)
+  (->
+    ((φ : cof)
+     (ψ : cof)
+     (χ : cof)
+     (A : (Type 0))
+     (_ : (-> ((holds (or φ ψ χ))) A))
+     (holds (or φ ψ χ)))
+    A)
+  (lambda ((φ : cof) (ψ : cof) (χ : cof) A u (holds (or φ ψ χ))) (u holds)))

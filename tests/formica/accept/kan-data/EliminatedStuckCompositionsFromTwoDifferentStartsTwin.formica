@@ -1,0 +1,17 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Both compositions start at i, so q's type is the type asked for.
+
+(data (Two) () () (Type 0) (a) (b))
+
+(define (ok)
+  (->
+    ((x : Two)
+     (Q : (-> ((_ : Two)) (Type 0)))
+     (i : dim)
+     (j : dim)
+     (_ : (Q ((eliminator Two 0) (lambda (u) Two) a b (hcom i 1 Two () x)))))
+    (Q ((eliminator Two 0) (lambda (u) Two) a b (hcom i 1 Two () x))))
+  (lambda (x Q (i : dim) (j : dim) q) q))

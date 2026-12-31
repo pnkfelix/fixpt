@@ -1,0 +1,25 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; An infinitary field is applied to fewer arguments than it takes, one of them no variable, and handed to
+;; an earlier path constructor, whose face applies it to the rest
+;; (docs/kernel/hits.md, "External arguments are bound"). `c3` gives the field a λ of the user's.
+;; (The derivation binds nothing: what stands for a field, and its hypothesis, are variables, applied
+;; to the arguments as they are given.)
+(data (T) ((A : (Type 0)) (a : A)) () (Type 0)
+  (leaf (_ : A))
+  (sup (_ : (-> ((_ : A)) T)))
+  (c1 (g : (-> ((_ : A)) T)) (x : dim) ((= x 0) (sup g)) ((= x 1) (g a)))
+  (c2
+    (k : (-> ((_ : (-> ((_ : A)) A)) (_ : A)) T))
+    (x : dim)
+    (w : dim)
+    ((= w 0) (c1 (k (lambda (c) c)) x))
+    ((= w 1) (c1 (k (lambda (c) c)) x)))
+  (c3
+    (x : dim)
+    (w : dim)
+    (z : dim)
+    ((= z 0) (c2 (lambda (f b) (leaf (f b))) x w))
+    ((= z 1) (c2 (lambda (f b) (leaf (f b))) x w))))

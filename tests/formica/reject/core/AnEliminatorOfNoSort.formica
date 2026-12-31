@@ -1,0 +1,9 @@
+;; expect: reject UnboundName t
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; `elim` names a sort (docs/listing.md, "What a name means in core text"). No sort is called M.
+
+(data (ℕ) () () (Type 0) (zero))
+
+(define (t) (-> ((_ : ℕ)) ℕ) ((eliminator M 0) (lambda (_) ℕ) zero))

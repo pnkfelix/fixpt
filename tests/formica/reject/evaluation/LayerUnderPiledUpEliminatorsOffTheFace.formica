@@ -1,0 +1,38 @@
+;; expect: reject TypeMismatch claim
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The layer of a call under two waiting eliminators is kept for the call, so it is made under the faces where the call
+;; was made. Under i = 0, x comes to zero; off the face it has not.
+;; Twin: accept/evaluation/LayerUnderPiledUpEliminatorsOffTheFaceTwin.core.antt.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (first) (-> ((_ : ℕ)) ℕ) (lambda (x) x))
+
+(define (second) (-> ((_ : ℕ)) ℕ) (lambda (x) x))
+
+(define (claim)
+  (->
+    ((y : ℕ)
+     (p : (path ℕ zero y))
+     (i : dim)
+     (Q : (-> ((_ : ℕ)) (Type 0)))
+     (_ : (Q (first zero))))
+    ℕ)
+  (lambda (y p (i : dim) Q q)
+    (let
+      ((x
+         :
+         ℕ
+         ((eliminator ℕ 0)
+          (lambda (_) ℕ)
+          zero
+          (lambda (n _) n)
+          ((eliminator ℕ 0)
+           (lambda (_) ℕ)
+           zero
+           (lambda (n _) n)
+           (second (at p i))))))
+      (let ((on : (-> ((holds (= i 0))) (Q x)) (lambda ((holds (= i 0))) q)))
+        (let ((off : (Q x) q)) zero)))))

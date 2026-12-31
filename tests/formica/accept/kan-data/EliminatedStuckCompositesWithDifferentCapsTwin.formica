@@ -1,0 +1,17 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; One cap.
+;; Twin of reject/kan-data/EliminatedStuckCompositesWithDifferentCaps.core.antt.
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (not)
+  (-> ((_ : Bool)) Bool)
+  (lambda (b) ((eliminator Bool 0) (lambda (c) Bool) false true b)))
+
+(define (ok)
+  (-> ((x : Bool))
+    (path Bool (not (hcom 0 1 Bool () x)) (not (hcom 0 1 Bool () x))))
+  (lambda (x) (cube (_) (not (hcom 0 1 Bool () x)))))

@@ -1,0 +1,48 @@
+;; expect: accept
+;; stage: K2a
+;; nf: threeIsOdd
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A mutual family in one declaration (docs/kernel/signatures.md: "several sorts per signature",
+;; sharing parameters and universe; docs/kernel/eliminators.md: one motive per sort, methods
+;; shared, each sort's eliminator). `data Even | Odd` declares both sorts; each constructor's
+;; target says which it builds. A hypothesis for a field of the *other* sort goes through the
+;; other sort's eliminator.
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(data-group () () (Type 0) ((Even) (Odd))
+  (ezero (target Even))
+  (esuc (_ : Odd) (target Even))
+  (osuc (_ : Even) (target Odd)))
+
+(define (not)
+  (-> ((_ : Bool)) Bool)
+  (lambda (b) ((eliminator Bool 0) (lambda (_) Bool) false true b)))
+
+;; parity by mutual recursion: motives for both sorts, three methods, then the scrutinee
+(define (evenIsEven)
+  (-> ((_ : Even)) Bool)
+  (lambda (e)
+    ((eliminator Even 0)
+     (lambda (_) Bool)
+     (lambda (_) Bool)
+     true
+     (lambda (o ih) (not ih))
+     (lambda (e ih) (not ih))
+     e)))
+
+(define (oddIsEven)
+  (-> ((_ : Odd)) Bool)
+  (lambda (o)
+    ((eliminator Odd 0)
+     (lambda (_) Bool)
+     (lambda (_) Bool)
+     true
+     (lambda (o ih) (not ih))
+     (lambda (e ih) (not ih))
+     o)))
+
+(define (three) Odd (osuc (esuc (osuc ezero))))
+
+(define (threeIsOdd) Bool (not (oddIsEven three)))

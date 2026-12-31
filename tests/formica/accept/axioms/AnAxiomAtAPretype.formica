@@ -1,0 +1,20 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/interface.md, `add_assumed_definition`: the type is a type or a pretype. `line` stands at 𝕀 → ℕ and `within` at a line of cubical
+;; subtypes. (The surface language's elaborator takes only a type that lies in a universe: that rule is its own.)
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(axiom (line) (-> ((_ : dim)) ℕ))
+
+(define (stuck)
+  (-> ((i : dim)) (path ℕ (line i) (line i)))
+  (lambda ((i : dim)) (cube (_) (line i))))
+
+(define (path_) (path ℕ (line 0) (line 1)) (cube (i) (line i)))
+
+(axiom (within) (-> ((i : dim)) (sub ℕ ((= i 0) zero))))
+
+(define (at-the-face) (path ℕ (out-sub (within 0)) zero) (cube (_) zero))

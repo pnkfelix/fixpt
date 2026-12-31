@@ -1,0 +1,41 @@
+;; expect: reject TypeMismatch t8
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; As OutSChain.t6 but the principals' arguments differ (two / three).
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (add)
+  (-> ((_ : ℕ) (_ : ℕ)) ℕ)
+  (lambda (m n)
+    ((eliminator ℕ 0) (lambda (_) ℕ) n (lambda (k ih) (suc ih)) m)))
+
+(define (two) ℕ (suc (suc zero)))
+
+(define (two*) ℕ (add (suc zero) (suc zero)))
+
+(define (three) ℕ (suc two))
+
+;; constant in its dimension argument
+(define (k) (-> ((_ : ℕ) (_ : dim)) ℕ) (lambda (x (i : dim)) x))
+
+(define (f) (-> ((_ : ℕ)) ℕ) (lambda (x) x))
+
+(define (g) (-> ((_ : ℕ)) ℕ) (lambda (x) (suc x)))
+
+(define (EqN)
+  (-> ((_ : ℕ) (_ : ℕ)) (Type 1))
+  (lambda (m n) (-> ((P : (-> ((_ : ℕ)) (Type 0))) (_ : (P m))) (P n))))
+
+(define (EqA)
+  (-> ((A : (Type 0)) (_ : A) (_ : A)) (Type 1))
+  (lambda (A x y) (-> ((P : (-> ((_ : A)) (Type 0))) (_ : (P x))) (P y))))
+
+(define (t8)
+  (->
+    ((A : (Type 0))
+     (φ : cof)
+     (u : (-> ((holds φ)) A))
+     (h : (-> ((_ : ℕ) (_ : ℕ)) (sub A (φ (u holds))))))
+    (EqA A (out-sub (h (k two 0) (f two))) (out-sub (h (k three 1) (f two*)))))
+  (lambda (A (φ : cof) u h P p) p))

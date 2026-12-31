@@ -1,0 +1,22 @@
+;; expect: accept
+;; stage: K3
+;; theory: P6.i, P6.3, P6.4
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row P6: vin(u, v) : {tm(V) ∣ r = 0 ↪ u, r = 1 ↪ v} for u : {r = 0}tm A
+;; and v : {tm B ∣ r = 0 ↪ e.0(u)}.
+
+(define (row α)
+  (->
+    ((r : dim)
+     (A : (-> ((holds (= r 0))) (Type α)))
+     (B : (Type α))
+     (e : (-> ((holds (= r 0))) ((inst equiv α) (A holds) B)))
+     (u : (-> ((holds (= r 0))) (A holds)))
+     (v : (sub B ((= r 0) ((extract (e holds) 0) (u holds))))))
+    (sub
+      (V r (A holds) B (e holds))
+      ((or (= r 0) (= r 1))
+       (system ((= r 0) (u holds)) ((= r 1) (out-sub v))))))
+  (lambda ((r : dim) A B e u v)
+    (in-sub (vin r (A holds) B (e holds) (u holds) (out-sub v)))))

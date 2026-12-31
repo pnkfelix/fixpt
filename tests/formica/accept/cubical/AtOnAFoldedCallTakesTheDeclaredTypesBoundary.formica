@@ -1,0 +1,17 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A call of a definition is typed by the definition's declared type (docs/kernel/extension-types.md, section 12).
+(define (refl)
+  (-> ((A : (Type 0)) (a : A)) (path A a a))
+  (lambda (A a) (cube (_) a)))
+
+(define (again)
+  (-> ((A : (Type 0)) (a : A)) (path A a a))
+  (lambda (A a) (cube (i) (at (refl A a) i))))
+
+(define (axiomatic)
+  (-> ((A : (Type 0)) (q : (-> ((x : A)) (path A x x))) (a : A))
+    (path A a (at (q a) 1)))
+  (lambda (A q a) (refl A a)))

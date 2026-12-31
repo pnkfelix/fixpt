@@ -1,0 +1,14 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The honest twin of reject/core/HiddenCharacterInCommentEnd.core.antt: the comment ends where it
+;; reads as ending, and `B` is checked.
+
+(define (A) (Type 1) (Type 0))
+
+;;{- a note -}
+
+(define (B) (Type 1) A)
+
+;;{- the end -}

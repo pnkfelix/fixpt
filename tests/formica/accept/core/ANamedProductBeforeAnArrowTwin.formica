@@ -1,0 +1,9 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; With brackets round the product the text is a function out of it.
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (t) (-> ((_ : (productof (0 Bool) (1 Bool)))) Bool) (lambda (_) true))

@@ -1,0 +1,16 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K1
+;; theory: EQ2
+;; twin: accept/theory/EQ2Contractibility.core.antt; broken: the two ends of the contraction's path are exchanged
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-universe.md, row EQ2 (theory.md, D17): the structure whose paths go FROM the
+;; center is another type.
+
+(define (claim α)
+  (-> ((C : (Type α)))
+    (path
+      (Type α)
+      ((inst is-contr α) C)
+      (productof (0 c C) (1 (-> ((c* : C)) (path C c c*))))))
+  (lambda (C) (cube (_) ((inst is-contr α) C))))

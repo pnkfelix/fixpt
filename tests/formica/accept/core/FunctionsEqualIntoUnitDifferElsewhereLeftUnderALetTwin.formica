@@ -1,0 +1,164 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The nearby text that is well typed.
+
+(define (U) (Type 0) (productof))
+
+(axiom (A) (Type 0))
+
+(axiom (a) A)
+
+(axiom (s) (-> ((_ : A)) A))
+
+(define (ka) A a)
+
+(axiom (g)
+  (->
+    ((_
+       :
+       (->
+         ((_ : U)
+          (_ : U)
+          (_ : U)
+          (_ : U)
+          (_ : U)
+          (_ : U)
+          (_ : U)
+          (_ : U)
+          (_ : U)
+          (_ : U)
+          (_ : U)
+          (_ : U))
+         U)))
+    A))
+
+(axiom (h)
+  (->
+    ((_
+       :
+       (->
+         ((_ : U)
+          (_ : U)
+          (_ : U)
+          (_ : U)
+          (_ : U)
+          (_ : U)
+          (_ : U)
+          (_ : U)
+          (_ : U)
+          (_ : U)
+          (_ : U)
+          (_ : U))
+         U)))
+    A))
+
+(define (t)
+  (->
+    ((P : (-> ((_ : A)) (Type 0)))
+     (Q : (-> ((_ : A)) (Type 0)))
+     (_
+       :
+       (P
+         (h
+           (let
+             ((z
+                :
+                A
+                (s
+                  (s
+                    (s
+                      (s
+                        (s
+                          (s
+                            (s
+                              (s
+                                (s
+                                  (s
+                                    (s
+                                      (s
+                                        (s
+                                          (s
+                                            (s
+                                              (s
+                                                (s
+                                                  (s
+                                                    (s
+                                                      (s
+                                                        (s
+                                                          (s
+                                                            (s
+                                                              (s
+                                                                (s
+                                                                  (s
+                                                                    (s
+                                                                      (s
+                                                                        (s
+                                                                          (s
+                                                                            (s
+                                                                              (s
+                                                                                (s
+                                                                                  (s
+                                                                                    (s
+                                                                                      (s
+                                                                                        (s
+                                                                                          (s
+                                                                                            (s
+                                                                                              (s
+                                                                                                ka))))))))))))))))))))))))))))))))))))))))))
+             (lambda (x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11) x0)))))
+     (_
+       :
+       (Q
+         (g
+           (let
+             ((z
+                :
+                A
+                (s
+                  (s
+                    (s
+                      (s
+                        (s
+                          (s
+                            (s
+                              (s
+                                (s
+                                  (s
+                                    (s
+                                      (s
+                                        (s
+                                          (s
+                                            (s
+                                              (s
+                                                (s
+                                                  (s
+                                                    (s
+                                                      (s
+                                                        (s
+                                                          (s
+                                                            (s
+                                                              (s
+                                                                (s
+                                                                  (s
+                                                                    (s
+                                                                      (s
+                                                                        (s
+                                                                          (s
+                                                                            (s
+                                                                              (s
+                                                                                (s
+                                                                                  (s
+                                                                                    (s
+                                                                                      (s
+                                                                                        (s
+                                                                                          (s
+                                                                                            (s
+                                                                                              (s
+                                                                                                ka))))))))))))))))))))))))))))))))))))))))))
+             (lambda (x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11) x0))))))
+    (productof
+      (0 (P (h (lambda (x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11) x11))))
+      (1 (Q (g (lambda (x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11) x11))))))
+  (lambda (P Q x y) (product (0 x) (1 y))))

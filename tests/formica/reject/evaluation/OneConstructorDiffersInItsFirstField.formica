@@ -1,0 +1,12 @@
+;; expect: reject TypeMismatch thm
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Two applications are one row only if the constructor and every field are the same. These differ in the first field.
+;; twin: accept/evaluation/OneConstructorOfTheSameParts.core.antt; its `sameParts`; broken: the first field of the second value.
+(data (T) () () (Type 0) (a) (c (_ : T) (_ : T)) (d (_ : T) (_ : T)))
+
+(define (thm)
+  (-> ((x : T) (y : T) (Q : (-> ((_ : T)) (Type 0))) (_ : (Q (c x (c x y)))))
+    (Q (c y (c x y))))
+  (lambda (x y Q q) q))

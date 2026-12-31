@@ -1,0 +1,203 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A path constructor with two recursive fields, each an end of it, nested as a tree of depth eight
+;; (docs/kernel/hits.md, "External arguments are bound").
+(data (K) ((A : (Type 0))) () (Type 0)
+  (pt (_ : A))
+  (b (u1 : K) (u2 : K) (x : dim) ((= x 0) u1) ((= x 1) u2))
+  (sq
+    (v : K)
+    (x : dim)
+    (y : dim)
+    ((= y 0)
+     (b
+       (b
+         (b
+           (b
+             (b
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               x)
+             (b
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               x)
+             x)
+           (b
+             (b
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               x)
+             (b
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               x)
+             x)
+           x)
+         (b
+           (b
+             (b
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               x)
+             (b
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               x)
+             x)
+           (b
+             (b
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               x)
+             (b
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               x)
+             x)
+           x)
+         x)
+       (b
+         (b
+           (b
+             (b
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               x)
+             (b
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               x)
+             x)
+           (b
+             (b
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               x)
+             (b
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               x)
+             x)
+           x)
+         (b
+           (b
+             (b
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               x)
+             (b
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               x)
+             x)
+           (b
+             (b
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               x)
+             (b
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               x)
+             x)
+           x)
+         x)
+       x))
+    ((= y 1)
+     (b
+       (b
+         (b
+           (b
+             (b
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               x)
+             (b
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               x)
+             x)
+           (b
+             (b
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               x)
+             (b
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               x)
+             x)
+           x)
+         (b
+           (b
+             (b
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               x)
+             (b
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               x)
+             x)
+           (b
+             (b
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               x)
+             (b
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               x)
+             x)
+           x)
+         x)
+       (b
+         (b
+           (b
+             (b
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               x)
+             (b
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               x)
+             x)
+           (b
+             (b
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               x)
+             (b
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               x)
+             x)
+           x)
+         (b
+           (b
+             (b
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               x)
+             (b
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               x)
+             x)
+           (b
+             (b
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               x)
+             (b
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               (b (b (b v v x) (b v v x) x) (b (b v v x) (b v v x) x) x)
+               x)
+             x)
+           x)
+         x)
+       x))))

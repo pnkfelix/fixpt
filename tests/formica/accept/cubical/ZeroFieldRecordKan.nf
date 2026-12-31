@@ -1,0 +1,1 @@
+(lambda (A x) (product))

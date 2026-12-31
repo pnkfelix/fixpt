@@ -1,0 +1,22 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; `the A t` is the one way to use a merely checkable term where a type must be inferred (docs/kernel/core.md, "𝕀, 𝔽 and [φ] are
+;; binder sorts, not types"). From 0 to 0 the type that a `box` carries has computed to its cap type (docs/kernel/universe.md, "Formal
+;; composite types"). Without `the`: reject/universe/BoxAtTheHeadOfAnApplication, BoxBeforeAProjection, BoxBeforeADimension.
+
+(define (applied)
+  (-> ((X : (Type 0)) (Y : (Type 0)) (f : (-> ((_ : X)) Y)) (a : X)) Y)
+  (lambda (X Y f a)
+    ((the (-> ((_ : X)) Y) (box 0 0 (-> ((_ : X)) Y) () f)) a)))
+
+(define (projected)
+  (-> ((X : (Type 0)) (r : (productof (x X)))) X)
+  (lambda (X r)
+    (extract (the (productof (x X)) (box 0 0 (productof (x X)) () r)) x)))
+
+(define (at_)
+  (-> ((X : (Type 0)) (a : X) (p : (path X a a)) (i : dim)) X)
+  (lambda (X a p (i : dim))
+    (at (the (path X a a) (box 0 0 (path X a a) () p)) i)))

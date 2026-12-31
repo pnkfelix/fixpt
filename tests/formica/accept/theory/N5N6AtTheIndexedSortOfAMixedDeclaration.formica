@@ -1,0 +1,17 @@
+;; expect: accept
+;; stage: K2b
+;; theory: N5, N6
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, rows N5 and N6: fcoe and tcoe are there for each sort with Δ_σ not
+;; empty. Of this declaration's two sorts B has an index.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data-group () () (Type 0) ((A) (B (_ : ℕ)))
+  (a0 (target A))
+  (b0 (target B zero)))
+
+(define (row)
+  (productof (f (B zero)) (t (B zero)))
+  (product (f (fcoe 0 1 (z) (B zero) b0)) (t (tcoe 0 1 (z) B (zero) b0))))

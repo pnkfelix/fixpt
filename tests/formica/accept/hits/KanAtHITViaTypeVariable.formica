@@ -1,0 +1,41 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The route is a type-LINE variable: `coe 0 1 (z. T z)` is admitted at the neutral `T z`, and instantiating `T` at `λ _. S¹` afterward reaches coe at S¹ (docs/kernel/kan-data.md "Coercion"). Nothing about `coeS`'s value is asserted. `coe r r` is the identity (docs/kernel/cubical.md), and the same route for hcom through a type variable gives a composite at S¹ with its face equations intact.
+
+(data (S¹) () () (Type 0)
+  (base)
+  (loop (i : dim) ((= i 0) base) ((= i 1) base)))
+
+(define (transp)
+  (-> ((T : (-> ((_ : dim)) (Type 0))) (_ : (T 0))) (T 1))
+  (lambda (T x) (coe 0 1 (z) (T z) x)))
+
+(define (coeS)
+  (-> ((_ : S¹)) S¹)
+  (lambda (s) (transp (lambda ((_ : dim)) S¹) s)))
+
+(define (transpR)
+  (-> ((T : (-> ((_ : dim)) (Type 0))) (r : dim) (_ : (T r))) (T r))
+  (lambda (T (r : dim) x) (coe r r (z) (T z) x)))
+
+(define (coeRR)
+  (-> ((s : S¹) (r : dim)) (path S¹ (transpR (lambda ((_ : dim)) S¹) r s) s))
+  (lambda (s (r : dim)) (cube (_) s)))
+
+;; hcom likewise, formed at a type variable and instantiated at S¹ afterward: stuck
+(define (hc)
+  (-> ((T : (Type 0)) (x : T) (p : (path T x x))) (path T x x))
+  (lambda (T x p)
+    (cube (i) (hcom 0 1 T (((= i 0) (j) x) ((= i 1) (j) (at p j))) (at p i)))))
+
+(define (twice) (path S¹ base base) (hc S¹ base (cube (i) (loop i))))
+
+;; eliminating the stuck composite: a neutral, whose endpoints are still `f base ≡ base` because the
+;; composite's face equations fire under i = ε
+(define (f)
+  (-> ((_ : S¹)) S¹)
+  (lambda (s) ((eliminator S¹ 0) (lambda (_) S¹) base (cube (i) (loop i)) s)))
+
+(define (fTwice) (path S¹ base base) (cube (i) (f (at twice i))))

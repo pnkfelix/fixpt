@@ -1,0 +1,10 @@
+;; expect: reject LevelArity t
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A declared record's type former is applied to as many level arguments as the declaration has level parameters
+;; (docs/kernel/interface.md, `LevelArity`; `add_record`). R has one, and is given none.
+
+(record (R u) ((A : (Type u))) (Type u) (f A))
+
+(define (t) (-> ((_ : (Type 0))) (Type 0)) (lambda (A) (R A)))

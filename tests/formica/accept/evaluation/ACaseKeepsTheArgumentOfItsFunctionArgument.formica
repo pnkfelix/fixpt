@@ -1,0 +1,25 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A case that applies a function argument keeps the argument to which it applies it.
+
+(data (B) () () (Type 0) (tt) (ff))
+
+(define (th)
+  (-> ((_ : (-> ((_ : B) (_ : B)) B)) (_ : B) (_ : B) (_ : B)) B)
+  (lambda (f x)
+    (let
+      ((c
+         :
+         (-> ((_ : B) (_ : B)) B)
+         ((eliminator B 0) (lambda (_) (-> ((_ : B)) B)) (f x) (f x))))
+      (lambda (b) (c b)))))
+
+(define (k) (-> ((_ : B) (_ : B) (_ : B)) B) (lambda (z a b) a))
+
+(define (w) (-> ((_ : B)) B) (lambda (b) (th (k b) b b ff)))
+
+(define (t)
+  (-> ((P : (-> ((_ : B)) (Type 0))) (_ : (P (w tt)))) (P tt))
+  (lambda (P p) p))

@@ -1,0 +1,26 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; In cell's first face the index in the composition's type is a term over ℕ alone, an external term: it holds neither T nor
+;; a recursive field.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (T) () ((_ : ℕ)) (Type 0)
+  (pt (target zero))
+  (sub_ (_ : (T zero)) (target zero))
+  (cell
+    (w : (T zero))
+    (i : dim)
+    (target zero)
+    ((= i 0)
+     (hcom
+       0
+       1
+       (T ((the (-> ((_ : ℕ)) ℕ) (lambda (_) zero)) zero))
+       ()
+       (sub_ w)))
+    ((= i 1) pt)))
+
+(define (use) (T zero) pt)

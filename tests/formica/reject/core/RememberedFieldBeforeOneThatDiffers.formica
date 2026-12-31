@@ -1,0 +1,20 @@
+;; expect: reject TypeMismatch bad
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; snd asks for n a t ≡ n b f, and t is not f, so bad is refused whatever the checker remembers. It may remember from fst that
+;; the towers a and b, 100 high, are equal ("two values once found equal", "Remembering
+;; decided judgments"); that settles the first field only. Twin: accept/core/RememberedFieldBeforeOneThatDiffersTwin.
+
+(data (Two) () () (Type 0) (t) (f))
+
+(data (T) () () (Type 0) (l) (n (_ : T) (_ : Two)))
+
+(define (bad)
+  (let ((g : (-> ((_ : T)) T) (lambda (x) (n (n (n (n x t) t) t) t))))
+    (let ((h : (-> ((_ : T)) T) (lambda (x) (g (g (g (g (g x))))))))
+      (let ((a : T (h (h (h (h (h l)))))))
+        (let ((b : T (h (h (h (h (h l)))))))
+          (-> ((P : (-> ((_ : T)) (Type 0))) (p : (P (n a t))))
+            (productof (fst (P (n b t))) (snd (P (n b f)))))))))
+  (lambda (P p) (product (fst p) (snd p))))

@@ -1,0 +1,12 @@
+;; expect: reject BoundaryMismatch badSys
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The components of a split must agree where their faces overlap (docs/kernel/cubical.md
+;; (a5), checked under φ ∧ ψ): under i = 0 both faces hold and x ≢ y.
+;; Twin: endpoints in accept/cubical/Partial.core.antt, whose faces are disjoint.
+
+(define (badSys)
+  (-> ((A : (Type 0)) (x : A) (y : A) (i : dim) (holds (= i 0))) A)
+  (lambda (A x y (i : dim) (holds (= i 0)))
+    (system ((= i 0) x) ((or (= i 0) (= i 1)) y))))

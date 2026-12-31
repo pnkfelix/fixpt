@@ -1,0 +1,9 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Applied to the proof.
+
+(define (ok)
+  (-> ((A : (Type 0)) (f : (-> ((holds (= 0 0))) A)) (a : A)) A)
+  (lambda (A f a) (f holds)))

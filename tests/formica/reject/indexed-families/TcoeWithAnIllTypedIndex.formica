@@ -1,0 +1,25 @@
+;; expect: reject TypeMismatch bad
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A tcoe carries "the argument's index tuple", the ē of "`Γ ⊢ t : X ps(r) ē`" (docs/kernel/kan-data.md, "Coercion"): terms
+;; of the index types of X. This one computes to zero, as the type of xs asks, but applies a function on ℕ to the vector.
+;; Twin: accept/indexed-families/TcoeWithAnIllTypedIndexTwin.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Vec) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (vnil (target zero))
+  (vcons (m : ℕ) (_ : A) (_ : (Vec m)) (target (suc m))))
+
+(define (bad)
+  (-> ((A : (-> ((_ : dim)) (Type 0))) (xs : (Vec (A 0) zero)))
+    (Vec (A 1) zero))
+  (lambda (A xs)
+    (tcoe
+      0
+      1
+      (z)
+      (Vec (A z))
+      (((the (-> ((_ : ℕ)) ℕ) (lambda (_) zero)) xs))
+      xs)))

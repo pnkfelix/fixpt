@@ -1,0 +1,48 @@
+;; expect: accept
+;; stage: K2b
+;; theory: B5ᴰ, N7
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, 19.2, clause B5, in a declaration of two sorts: a composite in a face is read as com
+;; in the motive of the composite's OWN sort, here the second. The method's type is written by hand from the clause.
+;; (Under each tube the line is written restricted to that tube. It need not be: theory.md, D22.)
+
+(data-group () () (Type 0) ((A) (B))
+  (a0 (target A))
+  (b0 (target B))
+  (bl (i : dim) (target B) ((= i 0) b0) ((= i 1) b0))
+  (sq
+    (i : dim)
+    (j : dim)
+    (k : dim)
+    (target B)
+    ((= i 0) (hcom 0 k B (((= j 0) (z) b0) ((= j 1) (z) (bl z))) b0))))
+
+(define (row)
+  (->
+    ((PA : (-> ((_ : A)) (Type 0)))
+     (PB : (-> ((_ : B)) (Type 0)))
+     (ma : (PA a0))
+     (mb : (PB b0))
+     (ml : (path-over (i) (PB (bl i)) mb mb))
+     (ms
+       :
+       (ext
+         (i j k)
+         (PB (sq i j k))
+         ((= i 0)
+          (hcom
+            0
+            k
+            (PB (hcom 0 k B (((= j 0) (z) b0) ((= j 1) (z) (bl z))) b0))
+            (((= j 0) (z) (coe z k (w) (PB b0) mb))
+             ((= j 1) (z) (coe z k (w) (PB (bl w)) (at ml z))))
+            (coe
+              0
+              k
+              (w)
+              (PB (hcom 0 w B (((= j 0) (z) b0) ((= j 1) (z) (bl z))) b0))
+              mb)))))
+     (x : B))
+    (PB x))
+  (lambda (PA PB ma mb ml ms x) ((eliminator B 0) PA PB ma mb ml ms x)))

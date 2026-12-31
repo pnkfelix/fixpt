@@ -1,0 +1,12 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Twin of reject/core/RecordStructuralLevel.core.antt: the same structural record type, ascribed the
+;; universe that IS the join of its fields' universes (docs/kernel/core.md, levels: a record type
+;; lives in the ⊔ of its field types' levels), is accepted.
+(define (R) (Type 1) (productof (T (Type 0)) (x T)))
+
+(define (Rl α β)
+  (Type (+ (max α β) 1))
+  (productof (A (Type α)) (B (Type β)) (a A)))

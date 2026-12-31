@@ -1,0 +1,17 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Under i = j the two compositions of types are one (docs/kernel/theory.md, C4 and J9: equals for equals at 𝕀).
+;; Twin of reject/universe/CompositeTypesToTwoDifferentEnds.core.antt.
+
+(define (good)
+  (->
+    ((i : dim)
+     (j : dim)
+     (k : dim)
+     (b : (-> ((z : dim) (holds (or (= z 0) (= k 0)))) (Type 0)))
+     (holds (= i j))
+     (_ : (hcom 0 i (Type 0) (((= k 0) (z) (b z holds))) (b 0 holds))))
+    (hcom 0 j (Type 0) (((= k 0) (z) (b z holds))) (b 0 holds)))
+  (lambda ((i : dim) (j : dim) (k : dim) b (holds (= i j)) x) x))

@@ -1,0 +1,7 @@
+;; expect: reject TypeMismatch bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/extension-types.md §12, the rule of `out_s`: `Γ ⊢ t ⇒ A [φ ↦ u]`.
+
+(define (bad) (-> ((A : (Type 0)) (a : A)) A) (lambda (A a) (out-sub a)))

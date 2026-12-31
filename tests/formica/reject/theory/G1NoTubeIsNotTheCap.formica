@@ -1,0 +1,14 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K2a
+;; theory: G1, 20
+;; twin: accept/theory/G1WithNoTube.core.antt; broken: the cap is a variable
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, section 20 "What is NOT an equation": hcom with no tube is not its
+;; cap. On a variable nothing computes.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (claim)
+  (-> ((r : dim) (s : dim) (n : ℕ)) (path ℕ (hcom r s ℕ () n) n))
+  (lambda ((r : dim) (s : dim) n) (cube (_) n)))

@@ -1,0 +1,10 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/cubical.md, "Not definitional: regularity (…), composition of coercions, `hcom` with
+;; an empty tube …": no regularity at Path: `coe` along a constant line of path types is not definitionally the identity, so the reflexive path below does not have the stated endpoints.
+(define (bad)
+  (-> ((A : (Type 0)) (a : A) (b : A) (p : (path A a b)))
+    (path (path A a b) (coe 0 1 (z) (path A a b) p) p))
+  (lambda (A a b p) (cube (_) p)))

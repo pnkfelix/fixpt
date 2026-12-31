@@ -1,0 +1,93 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The textbook statements around ua e := ⟨i⟩ V i A B e, over abstract A, B, e (docs/kernel/
+;; universe.md "V types", "Coercion at V"; accept/universe/Ua.core.antt has ua itself, vproj β and η):
+;;  * uaPath: the path OVER the ua line from a to e.0 a is ⟨i⟩ vin i A B e a (e.0 a) — a PathP whose
+;;    endpoint checks are vin's faces, r=0 ⊢ vin r A B e u v ≡ u and r=1 ⊢ vin r A B e u v ≡ v;
+;;  * uaβ as a PATH: transport along ua e is coe 0 1 (x. B) (e.0 a) definitionally (the redtt
+;;    filler the kernel adopts), and ⟨i⟩ coe i 1 (x. B) (e.0 a) connects that to e.0 a by coe 1 1
+;;    ≡ id; the path is the honest statement because "Neither makes uaβ definitional — coe along
+;;    the constant line _.B is not the identity (no regularity)";
+;;  * trPath: transporting a Path A a0 a1 along ua — coe at a line of PATH types over the V line,
+;;    which goes through the path rule (docs/kernel/cubical.md "Per-former rules": a com in the V
+;;    line with the transported endpoints as tube) and so through both coe and hcom at V; applied
+;;    in the middle it yields an element of B (trPathAt);
+;;  * Sq: a square of types with the ua line on two of its sides, as a formal composite 0 ⇝ j in
+;;    the universe whose cap is the point ua e @ i of the line (so its j = 0 side is the ua line in
+;;    i) and whose tubes are the ua line itself on i = 0 and the constant B on i = 1 — the cap/tube
+;;    agreement premise (universe.md "Formal composite types": A : Type ℓ [φ ↦ B[r/i]]) is
+;;    V 0 A B e ≡ A and B ≡ B.
+
+(define (ua)
+  (-> ((A : (Type 0)) (B : (Type 0)) (_ : ((inst equiv 0) A B)))
+    (path (Type 0) A B))
+  (lambda (A B e) (cube (i) (V i A B e))))
+
+(define (transport)
+  (-> ((A : (Type 0)) (B : (Type 0)) (_ : (path (Type 0) A B)) (_ : A)) B)
+  (lambda (A B p a) (coe 0 1 (x) (at p x) a)))
+
+;; the path over ua e from a to e.0 a
+(define (uaPath)
+  (-> ((A : (Type 0)) (B : (Type 0)) (e : ((inst equiv 0) A B)) (a : A))
+    (path-over (i) (V i A B e) a ((extract e 0) a)))
+  (lambda (A B e a) (cube (i) (vin i A B e a ((extract e 0) a)))))
+
+;; uaβ up to a path
+(define (uaβ)
+  (-> ((A : (Type 0)) (B : (Type 0)) (e : ((inst equiv 0) A B)) (a : A))
+    (path B (transport A B (ua A B e) a) ((extract e 0) a)))
+  (lambda (A B e a) (cube (i) (coe i 1 (x) B ((extract e 0) a)))))
+
+;; transporting a path a0 = a1 in A along ua gives a path in B between the transports
+(define (trPath)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (a0 : A)
+     (a1 : A)
+     (p : (path A a0 a1)))
+    (path B (transport A B (ua A B e) a0) (transport A B (ua A B e) a1)))
+  (lambda (A B e a0 a1 p)
+    (coe
+      0
+      1
+      (x)
+      (path
+        (V x A B e)
+        (coe 0 x (y) (V y A B e) a0)
+        (coe 0 x (y) (V y A B e) a1))
+      p)))
+
+;; at x = 1 the type is Path B _ _, so the transported path applied at a dimension j is an element of B
+(define (trPathAt)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (a0 : A)
+     (a1 : A)
+     (p : (path A a0 a1))
+     (j : dim))
+    B)
+  (lambda (A B e a0 a1 p (j : dim)) (at (trPath A B e a0 a1 p) j)))
+
+;; a square in the universe with the ua line on two sides, as a formal composite of types
+(define (Sq)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (i : dim)
+     (j : dim))
+    (Type 0))
+  (lambda (A B e (i : dim) (j : dim))
+    (hcom
+      0
+      j
+      (Type 0)
+      (((= i 0) (z) (V z A B e)) ((= i 1) (z) B))
+      (at (ua A B e) i))))

@@ -1,0 +1,46 @@
+;; expect: accept
+;; stage: K2b
+;; nf: twiceComposite
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A coercion back and forth at an indexed family whose argument is an fhcom inside the first
+;; walk's fcoe: the second walk goes rule 2 → rule 1, so the index tuple rule 2 leaves unread is
+;; computed by rule 1 (the carried tuple's late path), and every piece lands where CH Fig. 8 says.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Vec) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (vnil (target zero))
+  (vcons (m : ℕ) (_ : A) (_ : (Vec m)) (target (suc m))))
+
+(define (one) ℕ (suc zero))
+
+(define (single)
+  (-> ((A : (Type 0)) (_ : A)) (Vec A one))
+  (lambda (A x) (vcons zero x vnil)))
+
+(define (twiceComposite)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (x : (A 0))
+     (y : (A 0))
+     (p : (path (A 0) x y))
+     (j : dim))
+    (Vec (A 0) one))
+  (lambda (A x y p (j : dim))
+    (coe
+      1
+      0
+      (z)
+      (Vec (A z) one)
+      (coe
+        0
+        1
+        (z)
+        (Vec (A z) one)
+        (hcom
+          0
+          1
+          (Vec (A 0) one)
+          (((= j 0) (k) (single (A 0) (at p k))))
+          (single (A 0) x))))))

@@ -1,0 +1,12 @@
+;; expect: reject IllSorted t
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; In a dead position: a pretype as a component of a system of types in a Kan position. The family of a path type is a
+;; place for a term, so each component of the system is one too, and a subtype stands only at a place for a type or
+;; pretype. The walk refuses that before anything is typed, and does not ask whether a face can hold
+;; (docs/kernel/raw-terms.md). DeadTypeComponentHoldsPretypeLive has the same text in a live position.
+(define (t)
+  (-> ((A : (Type 0)) (a : A) (i : dim) (holds (= i 0))) (Type 0))
+  (lambda (A a (i : dim) (holds (= i 0)))
+    (path (system ((= i 0) A) ((= i 1) (sub A (#t a)))) a a)))

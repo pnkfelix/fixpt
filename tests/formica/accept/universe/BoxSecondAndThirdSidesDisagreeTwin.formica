@@ -1,0 +1,49 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The second and third sides, f k and f j, are two terms, and one where j = 0 and k = 0. The first, `false`, never
+;; holds with them. All three coerce back to the cap (docs/kernel/universe.md "Formal composite types").
+;; Twin of reject/universe/BoxSecondAndThirdSidesDisagree.core.antt.
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (K) (-> ((_ : Bool)) Bool) (lambda (_) true))
+
+(define (IsEquivK)
+  (Type 0)
+  (-> ((b : Bool)) ((inst is-contr 0) ((inst fiber 0) Bool Bool K b))))
+
+(define (kEquiv)
+  (-> ((_ : IsEquivK)) ((inst equiv 0) Bool Bool))
+  (lambda (c) (product (0 K) (1 c))))
+
+(define (uaK)
+  (-> ((_ : IsEquivK)) (path (Type 0) Bool Bool))
+  (lambda (c) (cube (x) (V x Bool Bool (kEquiv c)))))
+
+(define (FK)
+  (-> ((_ : IsEquivK) (i : dim) (j : dim) (k : dim)) (Type 0))
+  (lambda (c (i : dim) (j : dim) (k : dim))
+    (hcom
+      1
+      0
+      (Type 0)
+      (((and (= i 0) (= j 1) (= k 1)) (z) (at (uaK c) z))
+       ((= j 0) (z) (at (uaK c) z))
+       ((= k 0) (z) (at (uaK c) z)))
+      Bool)))
+
+(define (good)
+  (->
+    ((c : IsEquivK) (f : (-> ((_ : dim)) Bool)) (i : dim) (j : dim) (k : dim))
+    (FK c i j k))
+  (lambda (c f (i : dim) (j : dim) (k : dim))
+    (box
+      1
+      0
+      Bool
+      (((and (= i 0) (= j 1) (= k 1)) (z) (at (uaK c) z) false)
+       ((= j 0) (z) (at (uaK c) z) (f k))
+       ((= k 0) (z) (at (uaK c) z) (f j)))
+      true)))

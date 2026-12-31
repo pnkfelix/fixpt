@@ -1,0 +1,64 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; An element of a subtype of a subtype, whose base stands under a let, is introduced twice.
+
+(axiom (A) (Type 0))
+
+(axiom (a) A)
+
+(axiom (s) (-> ((_ : A)) A))
+
+(define (ka) A a)
+
+(define (t)
+  (sub
+    (let
+      ((z
+         :
+         A
+         (s
+           (s
+             (s
+               (s
+                 (s
+                   (s
+                     (s
+                       (s
+                         (s
+                           (s
+                             (s
+                               (s
+                                 (s
+                                   (s
+                                     (s
+                                       (s
+                                         (s
+                                           (s
+                                             (s
+                                               (s
+                                                 (s
+                                                   (s
+                                                     (s
+                                                       (s
+                                                         (s
+                                                           (s
+                                                             (s
+                                                               (s
+                                                                 (s
+                                                                   (s
+                                                                     (s
+                                                                       (s
+                                                                         (s
+                                                                           (s
+                                                                             (s
+                                                                               (s
+                                                                                 (s
+                                                                                   (s
+                                                                                     (s
+                                                                                       (s
+                                                                                         ka))))))))))))))))))))))))))))))))))))))))))
+      (sub A (#t a)))
+    (#f (in-sub a)))
+  (in-sub (in-sub a)))

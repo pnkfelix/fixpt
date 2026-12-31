@@ -1,0 +1,44 @@
+;; expect: accept
+;; stage: K2b
+;; theory: M4, N6
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, rows M4 and N6: the type of tcoe at a telescope of three indices. The third
+;; index goes along its own type at the fillers of BOTH earlier ones, each filler along its own line.
+
+(data (F3)
+  ((A : (Type 0))
+   (B : (-> ((_ : A)) (Type 0)))
+   (C : (-> ((x : A) (_ : (B x))) (Type 0))))
+  ((x : A) (y : (B x)) (w : (C x y)))
+  (Type 0)
+  (mk (a : A) (b : (B a)) (c : (C a b)) (target a b c)))
+
+(define (row)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (B : (-> ((z : dim) (_ : (A z))) (Type 0)))
+     (C : (-> ((z : dim) (x : (A z)) (_ : (B z x))) (Type 0)))
+     (r : dim)
+     (s : dim)
+     (a : (A r))
+     (b : (B r a))
+     (c : (C r a b))
+     (t : (F3 (A r) (B r) (C r) a b c)))
+    (F3
+      (A s)
+      (B s)
+      (C s)
+      (coe r s (w) (A w) a)
+      (coe r s (w) (B w (coe r w (v) (A v) a)) b)
+      (coe
+        r
+        s
+        (w)
+        (C
+          w
+          (coe r w (v) (A v) a)
+          (coe r w (u) (B u (coe r u (v) (A v) a)) b))
+        c)))
+  (lambda (A B C (r : dim) (s : dim) a b c t)
+    (tcoe r s (z) (F3 (A z) (B z) (C z)) (a b c) t)))

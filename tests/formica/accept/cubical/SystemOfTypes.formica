@@ -1,0 +1,145 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A system of types [φ₁ ↦ B₁ | … | φₙ ↦ Bₙ] is itself a type (or a pretype) wherever the checker asks
+;; for one — a Π domain or codomain, a let's type, an hcom's type, a coe line, among others — with no ascription
+;; `the (Type ℓ)`: its faces must cover the context's cofibration, each component is a type under
+;; its face, every two components agree as types where both faces hold, and the live components share
+;; one sort (a universe level, or "pretype"), which is the system's (docs/kernel/cubical.md "The
+;; judgmental layer"; CCHM §4.2 Fig. 3). The codomain case is the shape read-back
+;; gives a Π whose codomain was formed under a disjunctive hypothesis. Twins:
+;; reject/cubical/SystemOfTypes{Uncovered,OverlapDisagrees,CoeBetween,IntervalComponent,
+;; TermComponent,Level,OneSort,Universes} and reject/cubical/SystemOfPretypes{NotKan,Field}.
+
+;; a Π codomain under the hypothesis that makes it cover
+(define (cod)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (a : A)
+     (b : B)
+     (i : dim)
+     (holds (or (= i 0) (= i 1))))
+    (system ((= i 0) A) ((= i 1) B)))
+  (lambda (A B a b (i : dim) (holds (or (= i 0) (= i 1))))
+    (system ((= i 0) a) ((= i 1) b))))
+
+;; used at an endpoint, the codomain computes to A
+(define (codAt0)
+  (-> ((A : (Type 0)) (B : (Type 0)) (a : A) (b : B)) A)
+  (lambda (A B a b) (cod A B a b 0 holds)))
+
+;; a Π domain; the two spellings of the system are one type (under each clause of the hypothesis both
+;; evaluate to the same component — a split is never a value)
+(define (dom)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (i : dim)
+     (holds (or (= i 0) (= i 1)))
+     (x : (system ((= i 0) A) ((= i 1) B))))
+    (system ((= i 1) B) ((= i 0) A)))
+  (lambda (A B (i : dim) (holds (or (= i 0) (= i 1))) x) x))
+
+;; faces with a consistent overlap: under i = 0 ∧ j = 0 both components are C 0 0
+(define (overlap)
+  (->
+    ((C : (-> ((_ : dim) (_ : dim)) (Type 0)))
+     (c : (-> ((i : dim) (j : dim)) (C i j)))
+     (i : dim)
+     (j : dim)
+     (holds (or (= i 0) (= j 0))))
+    (system ((= i 0) (C 0 j)) ((= j 0) (C i 0))))
+  (lambda (C c (i : dim) (j : dim) (holds (or (= i 0) (= j 0))))
+    (system ((= i 0) (c 0 j)) ((= j 0) (c i 0)))))
+
+;; a face entailed outright covers by itself; the face i = 1 is dead under i = 0 and its component,
+;; written [] here, is not typed, as in every system (docs/kernel/cubical.md "Dead positions")
+(define (entailed)
+  (-> ((A : (Type 0)) (B : (Type 0)) (a : A) (i : dim) (holds (= i 0)))
+    (system (#t A) ((= i 0) A) ((= i 1) (system))))
+  (lambda (A B a (i : dim) (holds (= i 0))) a))
+
+;; a let's type and an hcom's type argument
+(define (inLet)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (a : A)
+     (b : B)
+     (i : dim)
+     (holds (or (= i 0) (= i 1))))
+    (system ((= i 0) A) ((= i 1) B)))
+  (lambda (A B a b (i : dim) (holds (or (= i 0) (= i 1))))
+    (let
+      ((x : (system ((= i 0) A) ((= i 1) B)) (system ((= i 0) a) ((= i 1) b))))
+      x)))
+
+(define (inHcom)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (a : A)
+     (b : B)
+     (i : dim)
+     (holds (or (= i 0) (= i 1))))
+    (system ((= i 0) A) ((= i 1) B)))
+  (lambda (A B a b (i : dim) (holds (or (= i 0) (= i 1))))
+    (hcom
+      0
+      1
+      (system ((= i 0) A) ((= i 1) B))
+      (((= i 0) (z) a) ((= i 1) (z) b))
+      (system ((= i 0) a) ((= i 1) b)))))
+
+;; a coe line whose body is a system: its faces do not mention z, so one component fires uniformly
+;; in z (cubical.md: why cooltt's rule for coe at a split type has no counterpart here)
+(define (inCoe)
+  (->
+    ((P : (-> ((_ : dim)) (Type 0)))
+     (Q : (-> ((_ : dim)) (Type 0)))
+     (p : (P 0))
+     (q : (Q 0))
+     (i : dim)
+     (holds (or (= i 0) (= i 1))))
+    (system ((= i 0) (P 1)) ((= i 1) (Q 1))))
+  (lambda (P Q p q (i : dim) (holds (or (= i 0) (= i 1))))
+    (coe
+      0
+      1
+      (z)
+      (system ((= i 0) (P z)) ((= i 1) (Q z)))
+      (system ((= i 0) p) ((= i 1) q)))))
+
+;; a system of PRETYPES (a cubical subtype, a type of partial elements): no ascription could say this
+(define (pre)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (a : A)
+     (b : B)
+     (i : dim)
+     (holds (or (= i 0) (= i 1))))
+    (system ((= i 0) (sub A (#t a))) ((= i 1) (-> ((holds (= i 1))) B))))
+  (lambda (A B a b (i : dim) (holds (or (= i 0) (= i 1))))
+    (system ((= i 0) (in-sub a)) ((= i 1) (lambda ((holds (= i 1))) b)))))
+
+;; the system's universe is its components' common universe, and a Π over it lands accordingly:
+;; (X : ⟨a system of Type 0s, in Type 1⟩) → X → ⟨a system in Type 0⟩ is in Type 1
+(define (levelUsed)
+  (-> ((A : (Type 0)) (B : (Type 0)) (i : dim) (holds (or (= i 0) (= i 1))))
+    (Type 1))
+  (lambda (A B (i : dim) (holds (or (= i 0) (= i 1))))
+    (-> ((X : (system ((= i 0) (Type 0)) ((= i 1) (Type 0)))) (_ : X))
+      (system ((= i 0) A) ((= i 1) B)))))
+
+;; on faces the hypothesis decides, components need not share a universe: the judgment runs once
+;; per clause of i = 0 ∨ i = 1 and under each clause exactly one component is live (CCHM's rule has
+;; premises only under each φₖ; neither component is dead, each being live in one clause). Under a context where both were
+;; live they would have to agree on the overlap, hence share the universe.
+(define (decided)
+  (-> ((A : (Type 0)) (i : dim) (holds (or (= i 0) (= i 1))))
+    (system ((= i 0) (Type 0)) ((= i 1) (Type 1))))
+  (lambda (A (i : dim) (holds (or (= i 0) (= i 1))))
+    (system ((= i 0) A) ((= i 1) (Type 0)))))

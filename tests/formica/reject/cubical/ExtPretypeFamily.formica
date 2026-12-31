@@ -1,0 +1,9 @@
+;; expect: reject IllSorted bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The family of an extension type is a (Kan) type under the binders; a cube in a PRETYPE with a
+;; boundary is written (i : 𝕀) → K [φ ↦ u] with the cubical subtype and stays a pretype.
+(define (bad)
+  (-> ((A : (Type 0)) (u : (-> ((holds #t)) A))) (Type 0))
+  (lambda (A u) (ext (i) (-> ((holds #t)) A) ((= i 0) u))))

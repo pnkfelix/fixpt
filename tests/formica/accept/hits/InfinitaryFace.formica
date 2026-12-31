@@ -1,0 +1,96 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; An INFINITARY face: a λ over an external around a boundary term (Cavallo–Harper, CHTT Part IV
+;; Fig. 2's →-I; docs/kernel/hits.md "This stage"). `twist`'s face at i = 1 is `sup a (λ y. f (σ a y))`
+;; — the recursive function `f` reindexed along a parameter `σ` — and its dependent reading is
+;; λ read homomorphically (CH Def. 6.24): the method's endpoint is `msup a (λ y. f (σ a y)) (λ y. fᴰ
+;; (σ a y))`, the hypothesis FUNCTION applied under the binder, which `ind` states by hand. ι at a
+;; variable by refl; the face by computation.
+
+(data (W)
+  ((A : (Type 0))
+   (B : (-> ((_ : A)) (Type 0)))
+   (σ : (-> ((a : A) (_ : (B a))) (B a))))
+  ()
+  (Type 0)
+  (sup (a : A) (f : (-> ((_ : (B a))) W)))
+  (twist
+    (a : A)
+    (f : (-> ((_ : (B a))) W))
+    (i : dim)
+    ((= i 0) (sup a f))
+    ((= i 1) (sup a (lambda (y) (f (σ a y)))))))
+
+(define (ind)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : A)) (Type 0)))
+     (σ : (-> ((a : A) (_ : (B a))) (B a)))
+     (P : (-> ((_ : (W A B σ))) (Type 0)))
+     (msup
+       :
+       (->
+         ((a : A)
+          (f : (-> ((_ : (B a))) (W A B σ)))
+          (fᴰ : (-> ((y : (B a))) (P (f y)))))
+         (P (sup a f))))
+     (mtw
+       :
+       (->
+         ((a : A)
+          (f : (-> ((_ : (B a))) (W A B σ)))
+          (fᴰ : (-> ((y : (B a))) (P (f y)))))
+         (path-over
+           (i)
+           (P (twist A B σ a f i))
+           (msup a f fᴰ)
+           (msup a (lambda (y) (f (σ a y))) (lambda (y) (fᴰ (σ a y)))))))
+     (w : (W A B σ)))
+    (P w))
+  (lambda (A B σ P msup mtw w) ((eliminator W 0) A B σ P msup mtw w)))
+
+(define (ind-twist)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : A)) (Type 0)))
+     (σ : (-> ((a : A) (_ : (B a))) (B a)))
+     (P : (-> ((_ : (W A B σ))) (Type 0)))
+     (msup
+       :
+       (->
+         ((a : A)
+          (f : (-> ((_ : (B a))) (W A B σ)))
+          (fᴰ : (-> ((y : (B a))) (P (f y)))))
+         (P (sup a f))))
+     (mtw
+       :
+       (->
+         ((a : A)
+          (f : (-> ((_ : (B a))) (W A B σ)))
+          (fᴰ : (-> ((y : (B a))) (P (f y)))))
+         (path-over
+           (i)
+           (P (twist A B σ a f i))
+           (msup a f fᴰ)
+           (msup a (lambda (y) (f (σ a y))) (lambda (y) (fᴰ (σ a y)))))))
+     (a : A)
+     (f : (-> ((_ : (B a))) (W A B σ)))
+     (i : dim))
+    (path
+      (P (twist A B σ a f i))
+      (ind A B σ P msup mtw (twist A B σ a f i))
+      (at (mtw a f (lambda (y) (ind A B σ P msup mtw (f y)))) i)))
+  (lambda (A B σ P msup mtw a f (i : dim))
+    (cube (_) (ind A B σ P msup mtw (twist A B σ a f i)))))
+
+(define (face1)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : A)) (Type 0)))
+     (σ : (-> ((a : A) (_ : (B a))) (B a)))
+     (a : A)
+     (f : (-> ((_ : (B a))) (W A B σ))))
+    (path (W A B σ) (twist A B σ a f 1) (sup a (lambda (y) (f (σ a y))))))
+  (lambda (A B σ a f) (cube (_) (sup a (lambda (y) (f (σ a y)))))))

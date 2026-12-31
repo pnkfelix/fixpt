@@ -1,0 +1,22 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; `out_s t` carries nothing, and takes its boundary from the type of `t` (docs/kernel/extension-types.md, section 12).
+(define (ends)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (s : (-> ((i : dim)) (sub A ((or (= i 0) (= i 1)) a)))))
+    (path A a a))
+  (lambda (A a s) (cube (i) (out-sub (s i)))))
+
+;; an `@` that stands on an `out_s`
+(define (under)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (φ : cof)
+     (s : (sub (path A a a) (φ (cube (_) a)))))
+    (path A a a))
+  (lambda (A a (φ : cof) s) (cube (i) (at (out-sub s) i))))

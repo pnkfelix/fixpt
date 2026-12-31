@@ -1,0 +1,33 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Twin of reject/universe/VsBIs{ALine, AFunctionFromALine, AFunctionIntoALine}.core.antt:
+;; the same three programs with the type of lines, the extension type with no faces `Ext (i. A) []`
+;; (docs/kernel/extension-types.md §6), where those have a function from 𝕀.
+(define (ok1)
+  (->
+    ((A : (Type 0))
+     (C : (Type 0))
+     (e : ((inst equiv 0) C (ext (i) A)))
+     (i : dim))
+    (Type 0))
+  (lambda (A C e (i : dim)) (V i C (ext (i) A) e)))
+
+(define (ok2)
+  (->
+    ((A : (Type 0))
+     (C : (Type 0))
+     (e : ((inst equiv 0) C (-> ((_ : (ext (i) A))) A)))
+     (i : dim))
+    (Type 0))
+  (lambda (A C e (i : dim)) (V i C (-> ((_ : (ext (i) A))) A) e)))
+
+(define (ok3)
+  (->
+    ((A : (Type 0))
+     (C : (Type 0))
+     (e : ((inst equiv 0) C (-> ((_ : A)) (ext (i) A))))
+     (i : dim))
+    (Type 0))
+  (lambda (A C e (i : dim)) (V i C (-> ((_ : A)) (ext (i) A)) e)))

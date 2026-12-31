@@ -1,0 +1,50 @@
+;; expect: accept
+;; stage: K2b
+;; nf: two
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; An index may range over any Kan type that fits the universe (docs/kernel/signatures.md: Δ is
+;; an ambient telescope over the parameters; R6 sizes it): here a path type, a structural record
+;; type and a function type, written WITHOUT binder names so the printer's unparenthesized form
+;; of each is what the parser reads back (the print→reparse round trip must cover index
+;; telescopes that do not start with an identifier or a parenthesis). A constructor checked at
+;; such an index is matched by conversion, so η for records and paths applies: `isRefl` at a
+;; re-abstracted constant path, `diag` at an η-expanded record.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (IsRefl) ((A : (Type 0)) (a : A)) ((_ : (path A a a))) (Type 0)
+  (isRefl (target (cube (i) a))))
+
+(data (OnDiag) () ((_ : (productof (fst ℕ) (snd ℕ)))) (Type 0)
+  (diag (n : ℕ) (target (product (fst n) (snd n)))))
+
+(data (Fixes) () ((_ : (-> ((_ : ℕ)) ℕ)) (_ : ℕ)) (Type 0)
+  (fixes (f : (-> ((_ : ℕ)) ℕ)) (n : ℕ) (_ : (path ℕ (f n) n)) (target f n)))
+
+(define (r)
+  (-> ((A : (Type 0)) (a : A))
+    (IsRefl A a (cube (j) (at (the (path A a a) (cube (i) a)) j))))
+  (lambda (A a) isRefl))
+
+(define (d)
+  (->
+    ((p : (productof (fst ℕ) (snd ℕ)))
+     (_ : (path ℕ (extract p fst) (extract p snd))))
+    (OnDiag (product (fst (extract p fst)) (snd (extract p fst)))))
+  (lambda (p _) (diag (extract p fst))))
+
+(define (idFixes)
+  (-> ((n : ℕ)) (Fixes (lambda (x) x) n))
+  (lambda (n) (fixes (lambda (x) x) n (cube (i) n))))
+
+;; reading an index back out through the eliminator
+(define (which)
+  (-> ((p : (productof (fst ℕ) (snd ℕ))) (_ : (OnDiag p))) ℕ)
+  (lambda (p o) ((eliminator OnDiag 0) (lambda (_ _) ℕ) (lambda (n) n) p o)))
+
+(define (two)
+  ℕ
+  (which
+    (product (fst (suc (suc zero))) (snd (suc (suc zero))))
+    (diag (suc (suc zero)))))

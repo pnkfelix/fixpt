@@ -1,0 +1,14 @@
+;; expect: reject IllSorted f
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The line is the end of a path of families. Its value is the sort, and a λ once the path is given (docs/kernel/theory-data.md, R12).
+;; twin: accept/indexed-families/TcoeMovesItsIndices.core.antt; its `moved`; broken: the line is no sort as written
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (D) () ((_ : ℕ)) (Type 0) (pt (n : ℕ) (target n)))
+
+(define (f)
+  (-> ((p : (path (-> ((_ : ℕ)) (Type 0)) D D)) (_ : (D zero))) (D zero))
+  (lambda (p x) (tcoe 0 1 (z) (at p 0) (zero) x)))

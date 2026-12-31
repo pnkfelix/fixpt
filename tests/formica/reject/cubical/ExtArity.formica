@@ -1,0 +1,16 @@
+;; expect: reject ExpectedPath bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; An element of a binary extension type is applied at both dimensions at once; there is no
+;; partial application (docs/kernel/extension-types.md §2): fixing i would leave a cube in j whose
+;; boundary mentions the now-ambient i. (Dually, ONE abstraction layer ⟨i⟩ f i around a line of
+;; cubes does not check against a binary type either: two layers are peeled — also ExpectedPath.)
+(define (bad)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (e : (ext (i j) A ((= i 0) a) ((= j 0) a)))
+     (k : dim))
+    (ext (j) A ((= j 0) a)))
+  (lambda (A a e (k : dim)) (at e k)))

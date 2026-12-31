@@ -1,0 +1,67 @@
+;; expect: accept
+;; stage: K2b
+;; theory: E4
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row E4 at the second sort of a declaration of two: the eliminator of
+;; Forest on fcoe is coe in Forest's motive. The two motives have different numbers of arguments.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data-group () ((A : (Type 0))) (Type 0) ((Tree) (Forest (_ : ℕ)))
+  (node (_ : A) (n : ℕ) (_ : (Forest n)) (target Tree))
+  (fnil (target Forest zero))
+  (fcons (n : ℕ) (_ : Tree) (_ : (Forest n)) (target Forest (suc n))))
+
+(define (row)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (Tree A))) (Type 0)))
+     (Q : (-> ((n : ℕ) (_ : (Forest A n))) (Type 0)))
+     (mn
+       :
+       (-> ((a : A) (n : ℕ) (f : (Forest A n)) (hf : (Q n f)))
+         (P (node a n f))))
+     (m0 : (Q zero fnil))
+     (mc
+       :
+       (->
+         ((n : ℕ)
+          (t : (Tree A))
+          (ht : (P t))
+          (f : (Forest A n))
+          (hf : (Q n f)))
+         (Q (suc n) (fcons n t f))))
+     (r : dim)
+     (s : dim)
+     (e : (-> ((_ : dim)) ℕ))
+     (t : (Forest A (e r))))
+    (path
+      (Q (e s) (fcoe r s (z) (Forest A (e z)) t))
+      ((eliminator Forest 0)
+       A
+       P
+       Q
+       mn
+       m0
+       mc
+       (e s)
+       (fcoe r s (z) (Forest A (e z)) t))
+      (coe
+        r
+        s
+        (w)
+        (Q (e w) (fcoe r w (z) (Forest A (e z)) t))
+        ((eliminator Forest 0) A P Q mn m0 mc (e r) t))))
+  (lambda (A P Q mn m0 mc (r : dim) (s : dim) e t)
+    (cube
+      (_)
+      ((eliminator Forest 0)
+       A
+       P
+       Q
+       mn
+       m0
+       mc
+       (e s)
+       (fcoe r s (z) (Forest A (e z)) t)))))

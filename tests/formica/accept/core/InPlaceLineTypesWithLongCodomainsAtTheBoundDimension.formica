@@ -1,0 +1,235 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Two types of lines. Their codomains are `P` at `g` at seventy arguments: sixty-nine times `f` against `λ y. f y` (η),
+;; and last `r i` on both sides, at the dimension that the two types bind. So the two types are one, and `w` fits.
+(define (good)
+  (->
+    ((A : (Type 0))
+     (g
+       :
+       (->
+         ((_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : A))
+         A))
+     (f : (-> ((_ : A)) A))
+     (r : (-> ((i : dim)) A))
+     (P : (-> ((_ : A)) (Type 0)))
+     (_
+       :
+       (-> ((i : dim))
+         (P
+           (g
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             f
+             (r i)))))
+     (i : dim))
+    (P
+      (g
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (lambda (y) (f y))
+        (r i))))
+  (lambda (A g f r P w) w))

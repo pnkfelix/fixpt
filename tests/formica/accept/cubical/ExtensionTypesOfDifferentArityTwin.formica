@@ -1,0 +1,9 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Two extension types of one arity, family and boundary are one type.
+
+(define (ok)
+  (-> ((A : (Type 0)) (x : (ext (i j) A))) (ext (i j) A))
+  (lambda (A x) x))

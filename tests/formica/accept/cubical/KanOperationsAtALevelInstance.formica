@@ -1,0 +1,72 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A definition used at level arguments is its body with those levels put for its parameters
+;; (docs/kernel/theory.md, row Δ1). Asked of a coercion's line and argument, and of a composition's type,
+;; tubes and cap.
+
+(data (PUnit u) () () (Type u) (ptt))
+
+(define (coeArg u) (Type (+ u 1)) (coe 0 1 (z) (Type (+ u 1)) (Type u)))
+
+(define (atCoeArg)
+  (path (Type 6) (inst coeArg 5) (Type 5))
+  (cube (_) (Type 5)))
+
+(define (viaCoe u)
+  (->
+    ((T : (-> ((_ : (Type (+ u 1))) (_ : dim)) (Type 0)))
+     (x : (-> ((A : (Type (+ u 1)))) (T A 0))))
+    (T (Type u) 1))
+  (lambda (T x) (coe 0 1 (j) (T (Type u) j) (x (Type u)))))
+
+(define (atCoe)
+  (->
+    ((T : (-> ((_ : (Type 6)) (_ : dim)) (Type 0)))
+     (x : (-> ((A : (Type 6))) (T A 0))))
+    (path
+      (T (Type 5) 1)
+      ((inst viaCoe 5) T x)
+      (coe 0 1 (j) (T (Type 5) j) (x (Type 5)))))
+  (lambda (T x) (cube (_) (coe 0 1 (j) (T (Type 5) j) (x (Type 5))))))
+
+(define (viaHcom u)
+  (->
+    ((φ : cof)
+     (T : (-> ((_ : (Type (+ u 1)))) (Type 0)))
+     (x : (-> ((A : (Type (+ u 1)))) (T A))))
+    (T (Type u)))
+  (lambda ((φ : cof) T x)
+    (hcom 0 1 (T (Type u)) ((φ (j) (x (Type u)))) (x (Type u)))))
+
+(define (atHcom)
+  (->
+    ((φ : cof)
+     (T : (-> ((_ : (Type 6))) (Type 0)))
+     (x : (-> ((A : (Type 6))) (T A))))
+    (path
+      (T (Type 5))
+      ((inst viaHcom 5) φ T x)
+      (hcom 0 1 (T (Type 5)) ((φ (j) (x (Type 5)))) (x (Type 5)))))
+  (lambda ((φ : cof) T x)
+    (cube (_) (hcom 0 1 (T (Type 5)) ((φ (j) (x (Type 5)))) (x (Type 5))))))
+
+(define (atHcomsTrueFace)
+  (-> ((T : (-> ((_ : (Type 6))) (Type 0))) (x : (-> ((A : (Type 6))) (T A))))
+    (path (T (Type 5)) ((inst viaHcom 5) #t T x) (x (Type 5))))
+  (lambda (T x) (cube (_) (x (Type 5)))))
+
+(define (viaComposite u)
+  (-> ((φ : cof)) (Type u))
+  (lambda ((φ : cof))
+    (hcom 0 1 (Type u) ((φ (j) (inst PUnit u))) (inst PUnit u))))
+
+(define (atComposite)
+  (-> ((φ : cof))
+    (path
+      (Type 5)
+      ((inst viaComposite 5) φ)
+      (hcom 0 1 (Type 5) ((φ (j) (inst PUnit 5))) (inst PUnit 5))))
+  (lambda ((φ : cof))
+    (cube (_) (hcom 0 1 (Type 5) ((φ (j) (inst PUnit 5))) (inst PUnit 5)))))

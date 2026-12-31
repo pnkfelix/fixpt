@@ -1,0 +1,34 @@
+;; expect: accept
+;; stage: K2b
+;; theory: G8, G5
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row G8 with G5: the rebuilt constructor, corrected by a backward
+;; composite with one tube for each face.
+
+(data (Tr) ((A : (Type 0))) () (Type 0)
+  (inc (_ : A))
+  (sq (x : Tr) (y : Tr) (i : dim) ((= i 0) x) ((= i 1) y))
+  (ln (a : A) (i : dim))
+  (half (a : A) (i : dim) ((= i 0) (inc a))))
+
+(define (row)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (r : dim)
+     (s : dim)
+     (x : (Tr (A r)))
+     (y : (Tr (A r)))
+     (i : dim))
+    (path
+      (Tr (A s))
+      (coe r s (z) (Tr (A z)) (sq (A r) x y i))
+      (hcom
+        s
+        r
+        (Tr (A s))
+        (((= i 0) (v) (coe v s (z) (Tr (A z)) (coe r v (z) (Tr (A z)) x)))
+         ((= i 1) (v) (coe v s (z) (Tr (A z)) (coe r v (z) (Tr (A z)) y))))
+        (sq (A s) (coe r s (z) (Tr (A z)) x) (coe r s (z) (Tr (A z)) y) i))))
+  (lambda (A (r : dim) (s : dim) x y (i : dim))
+    (cube (_) (coe r s (z) (Tr (A z)) (sq (A r) x y i)))))

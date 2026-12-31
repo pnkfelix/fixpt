@@ -1,0 +1,33 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The induction hypothesis of an infinitary field g is the function λ y. elim (g y), kept as a
+;; waiting body (docs/kernel/eliminators.md "The four derivations": act at (y : A) → ext). A
+;; dimension substitution must reach the field it holds (docs/soundness-ledger.md, stability under
+;; substitution). The method m is a variable, so the hypothesis stays an unapplied function value.
+;; The tube is evaluated at a generic k and read at k := 1 under j = 0.
+
+(data (W) ((A : (Type 0))) () (Type 0) (leaf) (sup (_ : (-> ((_ : A)) W))))
+
+(define (hypothesis)
+  (->
+    ((A : (Type 0))
+     (C : (Type 0))
+     (c : C)
+     (m : (-> ((g : (-> ((_ : A)) (W A))) (_ : (-> ((_ : A)) C))) C))
+     (h : (-> ((_ : dim) (_ : A)) (W A)))
+     (j : dim))
+    (sub C ((= j 0) ((eliminator W 0) A (lambda (w) C) c m (sup (h 1))))))
+  (lambda (A C c m h (j : dim))
+    (let
+      ((v
+         :
+         C
+         (hcom
+           0
+           1
+           C
+           (((= j 0) (k) ((eliminator W 0) A (lambda (w) C) c m (sup (h k)))))
+           ((eliminator W 0) A (lambda (w) C) c m (sup (h 0))))))
+      (in-sub v))))

@@ -1,0 +1,29 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Under the join the coercion fires on each side for another reason (r = 1: the ends meet; q = 0: the line is constant).
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(record (R) () (Type 0) (f1 ℕ) (f2 ℕ))
+
+(define (W) (Type 1) (ext (i j) (Type 0) ((= j 0) R) ((= i 1) R)))
+
+(define (t)
+  (->
+    ((w : W)
+     (r : dim)
+     (q : dim)
+     (x : (at w r q))
+     (holds (or (= r 1) (= q 0))))
+    (path
+      R
+      (coe r 1 (i) (at w i q) x)
+      (coe
+        r
+        1
+        (i)
+        (at w i q)
+        (product (f1 (extract x f1)) (f2 (extract x f2))))))
+  (lambda (w (r : dim) (q : dim) x (holds (or (= r 1) (= q 0))))
+    (cube (_) (coe r 1 (i) (at w i q) x))))

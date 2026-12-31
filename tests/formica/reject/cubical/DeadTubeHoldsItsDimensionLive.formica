@@ -1,0 +1,9 @@
+;; expect: reject IllSorted t
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The live twin of DeadTubeHoldsItsDimension: the tube's own dimension as its body, where the cofibration can hold.
+;; The two are refused alike: the walk does not ask whether a face can hold (docs/kernel/raw-terms.md).
+(define (t)
+  (-> ((A : (Type 0)) (_ : A) (i : dim)) A)
+  (lambda (A a (i : dim)) (hcom 0 1 A (((= i 0) (z) z)) a)))

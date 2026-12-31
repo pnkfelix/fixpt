@@ -1,0 +1,22 @@
+;; expect: accept
+;; stage: K2b
+;; theory: S9, S11
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row S9 (and S11): the faces agree up to EQUALITY where two equations
+;; hold. Here only by η.
+
+(data (S) () () (Type 0) (pt))
+
+(data (Q) () () (Type 0)
+  (hub (f : (-> ((_ : S)) Q)))
+  (sq
+    (f : (-> ((_ : S)) Q))
+    (i : dim)
+    (j : dim)
+    ((= i 0) (hub f))
+    ((= j 0) (hub (lambda (y) (f y))))))
+
+(define (row)
+  (-> ((f : (-> ((_ : S)) Q))) (path Q (sq f 0 0) (hub f)))
+  (lambda (f) (cube (_) (hub (lambda (y) (f y))))))

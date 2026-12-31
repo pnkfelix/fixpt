@@ -1,0 +1,48 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/extension-types.md §12, "The type of a stuck term", the row `n @ r̄`: `A[r̄/ī]`, where `ty(n)` is `Ext (ī). A […]`.
+
+(define (a-path-of-paths)
+  (->
+    ((A : (Type 0))
+     (f : (-> ((_ : dim)) A))
+     (g : (-> ((_ : dim)) A))
+     (s : (ext (i) (path A (f i) (g i))))
+     (k : dim))
+    (path A (at (at s k) 0) (f k)))
+  (lambda (A f g s (k : dim)) (cube (_) (f k))))
+
+(define (repeated)
+  (->
+    ((A : (Type 0))
+     (f : (-> ((_ : dim)) A))
+     (g : (-> ((_ : dim)) A))
+     (s : (ext (i) (path A (f i) (g i))))
+     (k : dim))
+    (path A (at (at s k) 1) (g k)))
+  (lambda (A f g s (k : dim)) (cube (_) (g k))))
+
+;; the outer face fires first, and what it gives is applied
+(define (the-outer-fires)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (q : (path A a a))
+     (s : (path (path A a a) q q))
+     (k : dim))
+    (path A (at (at s 0) k) (at q k)))
+  (lambda (A a q s (k : dim)) (cube (_) (at q k))))
+
+;; beside them a line that is no cube, applied as a function (the row `n a`): the subtype's element follows the argument
+(define (a-line-of-a-subtypes-elements)
+  (->
+    ((A : (Type 0))
+     (φ : cof)
+     (h : (-> ((_ : dim)) A))
+     (s : (-> ((i : dim)) (sub A (φ (h i)))))
+     (k : dim)
+     (holds φ))
+    (path A (out-sub (s k)) (h k)))
+  (lambda (A (φ : cof) h s (k : dim) (holds φ)) (cube (_) (h k))))

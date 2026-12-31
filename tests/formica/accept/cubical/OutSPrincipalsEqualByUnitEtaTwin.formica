@@ -1,0 +1,17 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; What a stuck form takes from its principal's type (docs/soundness-ledger.md, I6): out_s (f x) against out_s (f y), the arguments equal only by the unit type's η; the boundaries are g x and g y.
+;; Twin of reject/cubical/OutSPrincipalsEqualByUnitEta.core.antt.
+
+(define (row)
+  (->
+    ((φ : cof)
+     (A : (Type 0))
+     (g : (-> ((_ : (productof))) A))
+     (f : (-> ((u : (productof))) (sub A (φ (g u)))))
+     (x : (productof))
+     (y : (productof)))
+    (path A (out-sub (f x)) (out-sub (f y))))
+  (lambda ((φ : cof) A g f x y) (cube (_) (out-sub (f x)))))

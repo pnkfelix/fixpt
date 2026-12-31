@@ -1,0 +1,103 @@
+;; expect: accept
+;; stage: K2a
+;; theory: M5, G1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row M5 (through G1): a tuple is composed entry by entry, a dependent
+;; entry by com along its type at the earlier entries' fillers. Three entries, the third over both
+;; earlier ones.
+
+(data (D)
+  ((A : (Type 0))
+   (P : (-> ((_ : A)) (Type 0)))
+   (Q : (-> ((a : A) (_ : (P a))) (Type 0))))
+  ()
+  (Type 0)
+  (mk (a : A) (p : (P a)) (q : (Q a p))))
+
+(define (row)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : A)) (Type 0)))
+     (Q : (-> ((a : A) (_ : (P a))) (Type 0)))
+     (r : dim)
+     (s : dim)
+     (φ : cof)
+     (a : (-> ((_ : dim)) A))
+     (p : (-> ((k : dim)) (P (a k))))
+     (q : (-> ((k : dim)) (Q (a k) (p k)))))
+    (path
+      (D A P Q)
+      (hcom
+        r
+        s
+        (D A P Q)
+        ((φ (y) (mk (a y) (p y) (q y))))
+        (mk (a r) (p r) (q r)))
+      (mk
+        (hcom r s A ((φ (y) (a y))) (a r))
+        (hcom
+          r
+          s
+          (P (hcom r s A ((φ (y) (a y))) (a r)))
+          ((φ (y) (coe y s (v) (P (hcom r v A ((φ (y) (a y))) (a r))) (p y))))
+          (coe r s (v) (P (hcom r v A ((φ (y) (a y))) (a r))) (p r)))
+        (hcom
+          r
+          s
+          (Q
+            (hcom r s A ((φ (y) (a y))) (a r))
+            (hcom
+              r
+              s
+              (P (hcom r s A ((φ (y) (a y))) (a r)))
+              ((φ
+                 (y)
+                 (coe y s (v) (P (hcom r v A ((φ (y) (a y))) (a r))) (p y))))
+              (coe r s (v) (P (hcom r v A ((φ (y) (a y))) (a r))) (p r))))
+          ((φ
+             (y)
+             (coe
+               y
+               s
+               (w)
+               (Q
+                 (hcom r w A ((φ (y) (a y))) (a r))
+                 (hcom
+                   r
+                   w
+                   (P (hcom r w A ((φ (y) (a y))) (a r)))
+                   ((φ
+                      (y)
+                      (coe
+                        y
+                        w
+                        (v)
+                        (P (hcom r v A ((φ (y) (a y))) (a r)))
+                        (p y))))
+                   (coe r w (v) (P (hcom r v A ((φ (y) (a y))) (a r))) (p r))))
+               (q y))))
+          (coe
+            r
+            s
+            (w)
+            (Q
+              (hcom r w A ((φ (y) (a y))) (a r))
+              (hcom
+                r
+                w
+                (P (hcom r w A ((φ (y) (a y))) (a r)))
+                ((φ
+                   (y)
+                   (coe y w (v) (P (hcom r v A ((φ (y) (a y))) (a r))) (p y))))
+                (coe r w (v) (P (hcom r v A ((φ (y) (a y))) (a r))) (p r))))
+            (q r))))))
+  (lambda (A P Q (r : dim) (s : dim) (φ : cof) a p q)
+    (cube
+      (_)
+      (hcom
+        r
+        s
+        (D A P Q)
+        ((φ (y) (mk (a y) (p y) (q y))))
+        (mk (a r) (p r) (q r))))))

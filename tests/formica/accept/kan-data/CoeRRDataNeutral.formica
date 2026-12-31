@@ -1,0 +1,27 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; coe r r ≡ id (core.md definitional list) must hold at a PARAMETERIZED data type on a NEUTRAL
+;; element too — where the structural rule through the constructor cannot fire (no η for data), so
+;; only the r = r check can give it.
+(data (List) ((A : (Type 0))) () (Type 0) (nil) (cons (_ : A) (_ : List)))
+
+(define (idOnDiag)
+  (-> ((A : (-> ((_ : dim)) (Type 0))) (i : dim) (xs : (List (A i))))
+    (path (List (A i)) (coe i i (j) (List (A j)) xs) xs))
+  (lambda (A (i : dim) xs) (cube (k) xs)))
+
+;; and hcom r r ≡ cap on a neutral cap with a neutral tube
+(define (capOnDiag)
+  (->
+    ((A : (Type 0))
+     (i : dim)
+     (xs : (List A))
+     (ys : (List A))
+     (p : (path (List A) xs ys)))
+    (path
+      (List A)
+      (hcom i i (List A) (((= i 0) (j) (at p j))) (at p i))
+      (at p i)))
+  (lambda (A (i : dim) xs ys p) (cube (k) (at p i))))

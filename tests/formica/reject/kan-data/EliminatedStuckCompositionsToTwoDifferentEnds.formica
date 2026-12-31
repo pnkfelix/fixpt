@@ -1,0 +1,19 @@
+;; expect: reject TypeMismatch bad
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; "an `hcom` with an empty tube is a well-typed value distinct from its cap" (docs/kernel/cubical.md). On a neutral cap at a
+;; plain sort it is stuck and elim blocks on it (docs/kernel/kan-data.md, "Composition"). Two such differ if their ends do.
+;; Twin: accept/kan-data/EliminatedStuckCompositionsToTwoDifferentEndsTwin.
+
+(data (Two) () () (Type 0) (a) (b))
+
+(define (bad)
+  (->
+    ((x : Two)
+     (Q : (-> ((_ : Two)) (Type 0)))
+     (i : dim)
+     (j : dim)
+     (_ : (Q ((eliminator Two 0) (lambda (u) Two) a b (hcom 0 i Two () x)))))
+    (Q ((eliminator Two 0) (lambda (u) Two) a b (hcom 0 j Two () x))))
+  (lambda (x Q (i : dim) (j : dim) q) q))

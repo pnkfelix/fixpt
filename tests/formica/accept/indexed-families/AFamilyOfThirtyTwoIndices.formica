@@ -1,0 +1,194 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; An eliminator of a family with 32 indices computes.
+
+(data (B) () () (Type 0) (tt) (ff))
+
+(data (D) ()
+  ((_ : B)
+   (_ : B)
+   (_ : B)
+   (_ : B)
+   (_ : B)
+   (_ : B)
+   (_ : B)
+   (_ : B)
+   (_ : B)
+   (_ : B)
+   (_ : B)
+   (_ : B)
+   (_ : B)
+   (_ : B)
+   (_ : B)
+   (_ : B)
+   (_ : B)
+   (_ : B)
+   (_ : B)
+   (_ : B)
+   (_ : B)
+   (_ : B)
+   (_ : B)
+   (_ : B)
+   (_ : B)
+   (_ : B)
+   (_ : B)
+   (_ : B)
+   (_ : B)
+   (_ : B)
+   (_ : B)
+   (_ : B))
+  (Type 0)
+  (c
+    (_ : B)
+    (target
+      tt
+      tt
+      tt
+      tt
+      tt
+      tt
+      tt
+      tt
+      tt
+      tt
+      tt
+      tt
+      tt
+      tt
+      tt
+      tt
+      tt
+      tt
+      tt
+      tt
+      tt
+      tt
+      tt
+      tt
+      tt
+      tt
+      tt
+      tt
+      tt
+      tt
+      tt
+      tt)))
+
+(define (f)
+  (->
+    ((_ : B)
+     (_
+       :
+       (D
+         tt
+         tt
+         tt
+         tt
+         tt
+         tt
+         tt
+         tt
+         tt
+         tt
+         tt
+         tt
+         tt
+         tt
+         tt
+         tt
+         tt
+         tt
+         tt
+         tt
+         tt
+         tt
+         tt
+         tt
+         tt
+         tt
+         tt
+         tt
+         tt
+         tt
+         tt
+         tt)))
+    B)
+  (lambda (b x)
+    ((eliminator D 0)
+     (lambda
+       (i0
+         i1
+         i2
+         i3
+         i4
+         i5
+         i6
+         i7
+         i8
+         i9
+         i10
+         i11
+         i12
+         i13
+         i14
+         i15
+         i16
+         i17
+         i18
+         i19
+         i20
+         i21
+         i22
+         i23
+         i24
+         i25
+         i26
+         i27
+         i28
+         i29
+         i30
+         i31
+         _)
+       B)
+     (lambda (q) q)
+     tt
+     tt
+     tt
+     tt
+     tt
+     tt
+     tt
+     tt
+     tt
+     tt
+     tt
+     tt
+     tt
+     tt
+     tt
+     tt
+     tt
+     tt
+     tt
+     tt
+     tt
+     tt
+     tt
+     tt
+     tt
+     tt
+     tt
+     tt
+     tt
+     tt
+     tt
+     tt
+     x)))
+
+(define (w) (-> ((_ : B)) B) (lambda (b) (f b (c b))))
+
+(define (t)
+  (-> ((P : (-> ((_ : B)) (Type 0))) (_ : (P (w ff)))) (P ff))
+  (lambda (P p) p))

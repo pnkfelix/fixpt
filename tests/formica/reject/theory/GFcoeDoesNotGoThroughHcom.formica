@@ -1,0 +1,44 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K2b
+;; theory: 20, G6
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, section 20: G6 is about tcoe. fcoe has no equation on hcom.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Vec) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (vnil (target zero))
+  (vcons (n : ℕ) (_ : A) (_ : (Vec n)) (target (suc n))))
+
+(define (claim)
+  (->
+    ((A : (Type 0))
+     (r : dim)
+     (s : dim)
+     (φ : cof)
+     (n : (-> ((_ : dim)) ℕ))
+     (v : (-> ((_ : dim)) (Vec A (n r)))))
+    (path
+      (Vec A (n s))
+      (fcoe
+        r
+        s
+        (z)
+        (Vec A (n z))
+        (hcom 0 1 (Vec A (n r)) ((φ (y) (v y))) (v 0)))
+      (hcom
+        0
+        1
+        (Vec A (n s))
+        ((φ (y) (fcoe r s (z) (Vec A (n z)) (v y))))
+        (fcoe r s (z) (Vec A (n z)) (v 0)))))
+  (lambda (A (r : dim) (s : dim) (φ : cof) n v)
+    (cube
+      (_)
+      (fcoe
+        r
+        s
+        (z)
+        (Vec A (n z))
+        (hcom 0 1 (Vec A (n r)) ((φ (y) (v y))) (v 0))))))

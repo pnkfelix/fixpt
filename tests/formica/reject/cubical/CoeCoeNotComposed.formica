@@ -1,0 +1,12 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; composition of coercions is not definitional (cubical.md "Not definitional"): coe 0 1 ≢ coe i 1 ∘ coe 0 i
+(define (bad)
+  (-> ((A : (-> ((_ : dim)) (Type 0))) (i : dim) (a : (A 0)))
+    (path
+      (A 1)
+      (coe 0 1 (z) (A z) a)
+      (coe i 1 (z) (A z) (coe 0 i (z) (A z) a))))
+  (lambda (A (i : dim) a) (cube (_) (coe 0 1 (z) (A z) a))))

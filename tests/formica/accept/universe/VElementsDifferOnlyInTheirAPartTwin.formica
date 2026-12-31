@@ -1,0 +1,24 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The same statement about one element.
+;; Twin of reject/universe/VElementsDifferOnlyInTheirAPart.core.antt.
+
+(define (ok)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (b : B)
+     (c
+       :
+       (-> ((y : B))
+         ((inst is-contr 0) ((inst fiber 0) A B (lambda (x) b) y))))
+     (u : A)
+     (i : dim))
+    (path
+      (V i A B (product (0 (lambda (x) b)) (1 c)))
+      (vin i A B (product (0 (lambda (x) b)) (1 c)) u b)
+      (vin i A B (product (0 (lambda (x) b)) (1 c)) u b)))
+  (lambda (A B b c u (i : dim))
+    (cube (_) (vin i A B (product (0 (lambda (x) b)) (1 c)) u b))))

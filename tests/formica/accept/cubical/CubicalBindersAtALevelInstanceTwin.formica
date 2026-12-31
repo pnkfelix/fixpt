@@ -1,0 +1,50 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A definition used at level arguments is its body with those levels put for its parameters
+;; (docs/kernel/theory.md, row Δ1). Asked where the level stands under ⟨i⟩, under a λ over 𝕀, over 𝔽 or
+;; over a proof.
+;; Twin of reject/cubical/CubicalBindersAtALevelInstance.core.antt.
+
+(define (rU u) (path (Type (+ u 1)) (Type u) (Type u)) (cube (_) (Type u)))
+
+;; the body of the abstraction, at a variable
+(define (atAVariable)
+  (-> ((i : dim)) (path (Type 6) (at (inst rU 5) i) (Type 5)))
+  (lambda ((i : dim)) (cube (_) (Type 5))))
+
+(define (atAVariableUnder w)
+  (-> ((_ : (Type w)) (i : dim)) (path (Type 6) (at (inst rU 5) i) (Type 5)))
+  (lambda (_ (i : dim)) (cube (_) (Type 5))))
+
+;; the reject's coercion, at the type that it has
+(define (good)
+  (-> ((i : dim)) (Type 5))
+  (lambda ((i : dim)) (coe 0 i (j) (at (inst rU 5) j) (Type 4))))
+
+;; the three other binders of the cubical layer
+(define (line u)
+  (-> ((i : dim)) (Type (+ u 1)))
+  (lambda ((i : dim)) (Type u)))
+
+(define (atALine w)
+  (-> ((_ : (Type w)) (i : dim)) (path (Type 6) ((inst line 5) i) (Type 5)))
+  (lambda (_ (i : dim)) (cube (_) (Type 5))))
+
+(define (overF u)
+  (-> ((φ : cof)) (Type (+ u 1)))
+  (lambda ((φ : cof)) (Type u)))
+
+(define (atACofibration w)
+  (-> ((_ : (Type w)) (φ : cof)) (path (Type 6) ((inst overF 5) φ) (Type 5)))
+  (lambda (_ (φ : cof)) (cube (_) (Type 5))))
+
+(define (part u)
+  (-> ((φ : cof) (holds φ)) (Type (+ u 1)))
+  (lambda ((φ : cof) (holds φ)) (Type u)))
+
+(define (atAProof w)
+  (-> ((_ : (Type w)) (φ : cof) (holds φ))
+    (path (Type 6) ((inst part 5) φ holds) (Type 5)))
+  (lambda (_ (φ : cof) (holds φ)) (cube (_) (Type 5))))

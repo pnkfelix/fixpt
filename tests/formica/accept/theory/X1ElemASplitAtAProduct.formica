@@ -1,0 +1,20 @@
+;; expect: accept
+;; stage: K1
+;; theory: X1-elem, L6
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, X1-elem with row L6: every form is local. Here a split of elements of the
+;; product [χ] → A (J5). Its components agree where both faces hold, by η (J5).
+
+(define (row)
+  (->
+    ((φ : cof)
+     (ψ : cof)
+     (χ : cof)
+     (A : (Type 0))
+     (_ : (-> ((holds χ)) A))
+     (holds (or φ ψ))
+     (holds χ))
+    A)
+  (lambda ((φ : cof) (ψ : cof) (χ : cof) A u (holds (or φ ψ)))
+    (system (φ u) (ψ (lambda ((holds χ)) (u holds))))))

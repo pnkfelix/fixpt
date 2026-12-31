@@ -1,0 +1,36 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; An eliminator on a path constructor is that constructor's method at the dimension, so where a face holds
+;; it is the face's own reading (docs/kernel/hits.md, "Methods and ι"). The face is c (PUnit {u}): at H {1},
+;; c (PUnit {1}). Each value is made first (bound by a let), where i is a variable, and compared under i = 0.
+
+(data (PUnit u) () () (Type u) (ptt))
+
+(data (H u) () () (Type (+ u 1))
+  (c (_ : (Type u)))
+  (seg (i : dim) ((= i 0) (c (inst PUnit u)))))
+
+(define (iotaLands)
+  (->
+    ((P : (-> ((_ : (inst H 1))) (Type 0)))
+     (mc : (-> ((A : (Type 1))) (P (c A))))
+     (ms : (ext (i) (P ((inst seg 1) i)) ((= i 0) (mc (inst PUnit 1)))))
+     (i : dim))
+    (sub (P ((inst seg 1) i)) ((= i 0) (mc (inst PUnit 1)))))
+  (lambda (P mc ms (i : dim))
+    (let
+      ((y
+         :
+         (P ((inst seg 1) i))
+         ((eliminator H 1 0) P mc ms ((inst seg 1) i))))
+      (in-sub y))))
+
+(define (viaDef u)
+  (-> ((i : dim)) (inst H (+ u 1)))
+  (lambda ((i : dim)) ((inst seg (+ u 1)) i)))
+
+(define (segLands)
+  (-> ((i : dim)) (sub (inst H 1) ((= i 0) (c (inst PUnit 1)))))
+  (lambda ((i : dim)) (let ((y : (inst H 1) ((inst viaDef 0) i))) (in-sub y))))

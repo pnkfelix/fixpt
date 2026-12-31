@@ -1,0 +1,540 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The twin of reject/core/InPlaceCompositionsAgreeOnALongTubeAndOnlyOneHasTheSecond: the body has the tube on i = 0
+;; too. Each pair of tubes agrees on its own face and on no other: `q j` is `q 0` on j = 0 alone, `r i` is `r 0`
+;; on i = 0 alone.
+(define (good)
+  (->
+    ((A : (Type 0))
+     (g
+       :
+       (->
+         ((_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A))
+          (_ : (-> ((_ : A)) A)))
+         A))
+     (f : (-> ((_ : A)) A))
+     (q : (-> ((_ : dim) (_ : A)) A))
+     (r : (-> ((_ : dim) (_ : A)) A)))
+    (ext
+      (i j k)
+      A
+      ((= k 1)
+       (hcom
+         0
+         1
+         A
+         (((= j 0)
+           (l)
+           (g
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (q 0)
+             (r i)))
+          ((= i 0)
+           (l)
+           (g
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (lambda (y) (f y))
+             (q j)
+             (r 0))))
+         (g
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (lambda (y) (f y))
+           (q j)
+           (r i))))))
+  (lambda (A g f q r)
+    (cube
+      (i)
+      (cube
+        (j)
+        (cube
+          (k)
+          (hcom
+            0
+            1
+            A
+            (((= j 0)
+              (l)
+              (g
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                (q j)
+                (r i)))
+             ((= i 0)
+              (l)
+              (g
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                f
+                (q j)
+                (r i))))
+            (g
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              f
+              (q j)
+              (r i))))))))

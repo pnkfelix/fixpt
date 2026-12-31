@@ -1,0 +1,181 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The eliminator at a formal composite, with a motive that is a variable (the seventieth of the context).
+
+(data (B) () () (Type 0) (tt) (ff))
+
+(axiom (A) (Type 0))
+
+(axiom (Q) (-> ((T : (Type 0)) (_ : T)) (Type 0)))
+
+(data (T1) () () (Type 0)
+  (base)
+  (one (_ : B))
+  (loop (i : dim) ((= i 0) base) ((= i 1) base)))
+
+(define (t)
+  (->
+    ((u0 : A)
+     (u1 : A)
+     (u2 : A)
+     (u3 : A)
+     (u4 : A)
+     (u5 : A)
+     (u6 : A)
+     (u7 : A)
+     (u8 : A)
+     (u9 : A)
+     (u10 : A)
+     (u11 : A)
+     (u12 : A)
+     (u13 : A)
+     (u14 : A)
+     (u15 : A)
+     (u16 : A)
+     (u17 : A)
+     (u18 : A)
+     (u19 : A)
+     (u20 : A)
+     (u21 : A)
+     (u22 : A)
+     (u23 : A)
+     (u24 : A)
+     (u25 : A)
+     (u26 : A)
+     (u27 : A)
+     (u28 : A)
+     (u29 : A)
+     (u30 : A)
+     (u31 : A)
+     (u32 : A)
+     (u33 : A)
+     (u34 : A)
+     (u35 : A)
+     (u36 : A)
+     (u37 : A)
+     (u38 : A)
+     (u39 : A)
+     (u40 : A)
+     (u41 : A)
+     (u42 : A)
+     (u43 : A)
+     (u44 : A)
+     (u45 : A)
+     (u46 : A)
+     (u47 : A)
+     (u48 : A)
+     (u49 : A)
+     (u50 : A)
+     (u51 : A)
+     (u52 : A)
+     (u53 : A)
+     (u54 : A)
+     (u55 : A)
+     (u56 : A)
+     (u57 : A)
+     (u58 : A)
+     (u59 : A)
+     (u60 : A)
+     (u61 : A)
+     (u62 : A)
+     (u63 : A)
+     (u64 : A)
+     (u65 : A)
+     (u66 : A)
+     (u67 : A)
+     (u68 : A)
+     (M : (-> ((_ : T1)) (Type 0)))
+     (m : (M base))
+     (o : (-> ((x : B)) (M (one x))))
+     (l : (path-over (i) (M (loop i)) m m))
+     (_
+       :
+       (Q
+         (M (hcom 0 1 T1 () base))
+         ((eliminator T1 0) M m o l (hcom 0 1 T1 () base)))))
+    (Q
+      (M (hcom 0 1 T1 () base))
+      (hcom
+        0
+        1
+        (M (hcom 0 1 T1 () base))
+        ()
+        (coe 0 1 (z) (M (hcom 0 z T1 () base)) m))))
+  (lambda
+    (u0
+      u1
+      u2
+      u3
+      u4
+      u5
+      u6
+      u7
+      u8
+      u9
+      u10
+      u11
+      u12
+      u13
+      u14
+      u15
+      u16
+      u17
+      u18
+      u19
+      u20
+      u21
+      u22
+      u23
+      u24
+      u25
+      u26
+      u27
+      u28
+      u29
+      u30
+      u31
+      u32
+      u33
+      u34
+      u35
+      u36
+      u37
+      u38
+      u39
+      u40
+      u41
+      u42
+      u43
+      u44
+      u45
+      u46
+      u47
+      u48
+      u49
+      u50
+      u51
+      u52
+      u53
+      u54
+      u55
+      u56
+      u57
+      u58
+      u59
+      u60
+      u61
+      u62
+      u63
+      u64
+      u65
+      u66
+      u67
+      u68
+      M
+      m
+      o
+      l
+      x)
+    x))

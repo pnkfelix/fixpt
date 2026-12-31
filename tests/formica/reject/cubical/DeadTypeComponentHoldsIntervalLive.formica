@@ -1,0 +1,11 @@
+;; expect: reject IllSorted t
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The live twin of DeadTypeComponentHoldsInterval: the interval as a component of a system of types, where the
+;; cofibration can hold. The two are refused alike: the walk does not ask whether a face can hold
+;; (docs/kernel/raw-terms.md).
+(define (t)
+  (-> ((A : (Type 0)) (i : dim) (holds (or (= i 0) (= i 1)))) (Type 0))
+  (lambda (A (i : dim) (holds (or (= i 0) (= i 1))))
+    (system ((= i 0) A) ((= i 1) dim))))

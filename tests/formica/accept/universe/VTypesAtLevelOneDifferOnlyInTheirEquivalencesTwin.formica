@@ -1,0 +1,16 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The second equivalence is the first taken apart and put together again, with its function η-expanded. The
+;; two are equal by the η rules of records and of functions at `Equiv {1} A B`.
+
+(define (good)
+  (->
+    ((A : (Type 1))
+     (B : (Type 1))
+     (e : ((inst equiv 1) A B))
+     (i : dim)
+     (_ : (V i A B e)))
+    (V i A B (product (0 (lambda (a) ((extract e 0) a))) (1 (extract e 1)))))
+  (lambda (A B e (i : dim) t) t))

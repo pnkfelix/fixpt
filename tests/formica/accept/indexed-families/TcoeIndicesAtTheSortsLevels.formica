@@ -1,0 +1,17 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The indices of a total-space coercion are typed at the level arguments of the sort.
+
+(data (Y α) ((D : (Type α))) ((C : (Type α))) (Type (+ α 1))
+  (my (C : (Type α)) (target C)))
+
+(define (t)
+  (->
+    ((F : (-> ((_ : dim)) (Type 1)))
+     (C : (Type 1))
+     (C2 : (Type 1))
+     (_ : ((inst Y 1) (F 0) C)))
+    ((inst Y 1) (F 1) C))
+  (lambda (F C C2 x) (tcoe 0 1 (k) ((inst Y 1) (F k)) (C) x)))

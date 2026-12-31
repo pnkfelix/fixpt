@@ -1,0 +1,19 @@
+;; expect: accept
+;; stage: K3
+;; theory: P7.e, P7.5, P7.6
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row P7: cap(t) : {tm A ∣ r = s ↪ t, φ ↪ coe^{s⇝r}_{i.B} t}.
+
+(define (row α)
+  (->
+    ((r : dim)
+     (s : dim)
+     (φ : cof)
+     (b : (-> ((z : dim) (holds (or (= z r) φ))) (Type α)))
+     (t : (hcom r s (Type α) ((φ (z) (b z holds))) (b r holds))))
+    (sub
+      (b r holds)
+      ((or (= r s) φ) (system ((= r s) t) (φ (coe s r (z) (b z holds) t))))))
+  (lambda ((r : dim) (s : dim) (φ : cof) b t)
+    (in-sub (cap r s (b r holds) ((φ (z) (b z holds))) t))))

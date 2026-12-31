@@ -1,0 +1,208 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; An abstraction over a proof of a cofibration in every place where a data declaration states a term: a parameter's type, an index type,
+;; an external field's type after a recursive field, an infinitary domain, an instance's index, a
+;; target's index and a face (docs/kernel/signatures.md R1; docs/kernel/eliminators.md, the installed
+;; declaration is compared with the signature). The kernel keeps its own copies of these terms with
+;; their free variables renumbered, so each mentions variables from both sides of a recursive field
+;; UNDER the form's own binder. The two definitions use the constructors at four different numerals:
+;; a copy that mentions another variable than the one written does not type them.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)) (node (_ : ℕ) (_ : ℕ)))
+
+(data (Fam) () ((n : ℕ)) (Type 0) (fam (n : ℕ) (target n)))
+
+(data (Vec) ((A : (Type 0))) ((n : ℕ)) (Type 0) (vnil (target zero)))
+
+(data (S¹) () () (Type 0)
+  (base)
+  (loop (i : dim) ((= i 0) base) ((= i 1) base)))
+
+(record (Pair) ((A : (Type 0)) (B : (Type 0))) (Type 0) (fst A) (snd B))
+
+(define (plev α) (-> ((A : (Type α)) (_ : A)) A) (lambda (A x) x))
+
+(define (W α) (-> ((A : (Type α)) (_ : A) (_ : ℕ)) ℕ) (lambda (A x n) n))
+
+(data (Dlamp)
+  ((p : ℕ)
+   (q
+     :
+     (Fam ((the (-> ((holds #t)) ℕ) (lambda ((holds #t)) (node p p))) holds))))
+  ((x : ℕ)
+   (y
+     :
+     (Fam ((the (-> ((holds #t)) ℕ) (lambda ((holds #t)) (node p x))) holds))))
+  (Type 0)
+  (c0lamp
+    (a : ℕ)
+    (w
+      :
+      (Fam ((the (-> ((holds #t)) ℕ) (lambda ((holds #t)) (node p a))) holds)))
+    (target a w))
+  (c1lamp
+    (a : ℕ)
+    (w
+      :
+      (Fam ((the (-> ((holds #t)) ℕ) (lambda ((holds #t)) (node p a))) holds)))
+    (r : (Dlamp a w))
+    (b : ℕ)
+    (v
+      :
+      (Fam ((the (-> ((holds #t)) ℕ) (lambda ((holds #t)) (node a b))) holds)))
+    (s
+      :
+      (->
+        ((u : ℕ)
+         (_
+           :
+           (Fam
+             ((the (-> ((holds #t)) ℕ) (lambda ((holds #t)) (node u b)))
+              holds))))
+        (Dlamp a w)))
+    (t
+      :
+      (->
+        ((u : ℕ)
+         (z
+           :
+           (Fam
+             ((the
+                (-> ((holds #t)) ℕ)
+                (lambda ((holds #t))
+                  (node
+                    p
+                    ((the
+                       (-> ((holds #t)) ℕ)
+                       (lambda ((holds #t)) (node u b)))
+                     holds))))
+              holds))))
+        (Dlamp
+          ((the (-> ((holds #t)) ℕ) (lambda ((holds #t)) (node u b))) holds)
+          z)))
+    (c : ℕ)
+    (w2
+      :
+      (Fam
+        ((the
+           (-> ((holds #t)) ℕ)
+           (lambda ((holds #t))
+             (node
+               p
+               ((the (-> ((holds #t)) ℕ) (lambda ((holds #t)) (node b c)))
+                holds))))
+         holds)))
+    (target
+      ((the (-> ((holds #t)) ℕ) (lambda ((holds #t)) (node b c))) holds)
+      w2)))
+
+(data (Hlamp) ((p : ℕ)) () (Type 0)
+  (ptlamp (_ : ℕ))
+  (rclamp (_ : Hlamp) (_ : ℕ))
+  (lnlamp
+    (a : ℕ)
+    (r : Hlamp)
+    (b : ℕ)
+    (i : dim)
+    ((= i 0)
+     (ptlamp
+       ((the (-> ((holds #t)) ℕ) (lambda ((holds #t)) (node a b))) holds)))
+    ((= i 1)
+     (rclamp
+       r
+       ((the (-> ((holds #t)) ℕ) (lambda ((holds #t)) (node p b))) holds)))))
+
+(define (uselamp)
+  (Dlamp
+    (suc zero)
+    (fam
+      ((the
+         (-> ((holds #t)) ℕ)
+         (lambda ((holds #t)) (node (suc zero) (suc zero))))
+       holds))
+    ((the
+       (-> ((holds #t)) ℕ)
+       (lambda ((holds #t))
+         (node (suc (suc (suc zero))) (suc (suc (suc (suc zero)))))))
+     holds)
+    (fam
+      ((the
+         (-> ((holds #t)) ℕ)
+         (lambda ((holds #t))
+           (node
+             (suc zero)
+             ((the
+                (-> ((holds #t)) ℕ)
+                (lambda ((holds #t))
+                  (node (suc (suc (suc zero))) (suc (suc (suc (suc zero)))))))
+              holds))))
+       holds)))
+  (c1lamp
+    (suc (suc zero))
+    (fam
+      ((the
+         (-> ((holds #t)) ℕ)
+         (lambda ((holds #t)) (node (suc zero) (suc (suc zero)))))
+       holds))
+    (c0lamp
+      (suc (suc zero))
+      (fam
+        ((the
+           (-> ((holds #t)) ℕ)
+           (lambda ((holds #t)) (node (suc zero) (suc (suc zero)))))
+         holds)))
+    (suc (suc (suc zero)))
+    (fam
+      ((the
+         (-> ((holds #t)) ℕ)
+         (lambda ((holds #t)) (node (suc (suc zero)) (suc (suc (suc zero))))))
+       holds))
+    (lambda (u x)
+      (c0lamp
+        (suc (suc zero))
+        (fam
+          ((the
+             (-> ((holds #t)) ℕ)
+             (lambda ((holds #t)) (node (suc zero) (suc (suc zero)))))
+           holds))))
+    (lambda (u z)
+      (c0lamp
+        ((the
+           (-> ((holds #t)) ℕ)
+           (lambda ((holds #t)) (node u (suc (suc (suc zero))))))
+         holds)
+        z))
+    (suc (suc (suc (suc zero))))
+    (fam
+      ((the
+         (-> ((holds #t)) ℕ)
+         (lambda ((holds #t))
+           (node
+             (suc zero)
+             ((the
+                (-> ((holds #t)) ℕ)
+                (lambda ((holds #t))
+                  (node (suc (suc (suc zero))) (suc (suc (suc (suc zero)))))))
+              holds))))
+       holds))))
+
+(define (endslamp)
+  (-> ((r : (Hlamp (suc zero))))
+    (path
+      (Hlamp (suc zero))
+      (ptlamp
+        ((the
+           (-> ((holds #t)) ℕ)
+           (lambda ((holds #t))
+             (node (suc (suc zero)) (suc (suc (suc zero))))))
+         holds))
+      (rclamp
+        r
+        ((the
+           (-> ((holds #t)) ℕ)
+           (lambda ((holds #t)) (node (suc zero) (suc (suc (suc zero))))))
+         holds))))
+  (lambda (r)
+    (cube (i) (lnlamp (suc zero) (suc (suc zero)) r (suc (suc (suc zero))) i))))

@@ -1,0 +1,15 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The twin of reject/cubical/PartialTypesDifferInTheirCodomainsWhereTheFaceHolds: here the two have one codomain.
+(define (x)
+  (->
+    ((A : (Type 0))
+     (X : (Type 0))
+     (φ : cof)
+     (f : (-> ((holds φ)) A))
+     (h : (-> ((_ : (-> ((holds φ)) A))) X))
+     (holds φ))
+    X)
+  (lambda (A X (φ : cof) f h (holds φ)) (h f)))

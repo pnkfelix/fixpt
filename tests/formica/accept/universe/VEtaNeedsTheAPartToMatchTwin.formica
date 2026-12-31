@@ -1,0 +1,29 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The A part is x itself (V i A B e is A under i = 0), so both parts agree
+;; (docs/kernel/universe.md, "V types").
+;; Twin of reject/universe/VEtaNeedsTheAPartToMatch.core.antt.
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (K)
+  (Type 0)
+  (-> ((y : Bool))
+    ((inst is-contr 0) ((inst fiber 0) Bool Bool (lambda (_) true) y))))
+
+(define (constEquiv)
+  (-> ((_ : K)) ((inst equiv 0) Bool Bool))
+  (lambda (c) (product (0 (lambda (_) true)) (1 c))))
+
+(define (ok)
+  (->
+    ((c : K)
+     (i : dim)
+     (x : (V i Bool Bool (constEquiv c)))
+     (Q : (-> ((_ : (V i Bool Bool (constEquiv c)))) (Type 0)))
+     (_ : (Q x)))
+    (Q
+      (vin i Bool Bool (constEquiv c) x (vproj i Bool Bool (constEquiv c) x))))
+  (lambda (c (i : dim) x Q q) q))

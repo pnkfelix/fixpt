@@ -1,0 +1,50 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; An eliminator at a constructor passes each recursive field with its hypothesis, the eliminator at the
+;; field's own index (docs/kernel/eliminators.md, "Computation"). That index is PUnit {u}: at F {1}, PUnit {1}.
+;; x and g are variables, so the hypothesis does not compute and its index is compared. For g the hypothesis is a function.
+
+(data (PUnit u) () () (Type u) (ptt))
+
+(data (F u) () ((_ : (Type u))) (Type (+ u 1))
+  (mk (_ : (F (inst PUnit u))) (target (inst PUnit u))))
+
+(define (iota)
+  (->
+    ((P : (-> ((A : (Type 1)) (_ : ((inst F 1) A))) (Type 0)))
+     (m
+       :
+       (-> ((x : ((inst F 1) (inst PUnit 1))) (_ : (P (inst PUnit 1) x)))
+         (P (inst PUnit 1) (mk x))))
+     (x : ((inst F 1) (inst PUnit 1))))
+    (path
+      (P (inst PUnit 1) (mk x))
+      ((eliminator F 1 0) P m (inst PUnit 1) (mk x))
+      (m x ((eliminator F 1 0) P m (inst PUnit 1) x))))
+  (lambda (P m x) (cube (_) (m x ((eliminator F 1 0) P m (inst PUnit 1) x)))))
+
+(data (Bool) () () (Type 0) (false) (true))
+
+(data (G u) () ((_ : (Type u))) (Type (+ u 1))
+  (sup (_ : (-> ((_ : Bool)) (G (inst PUnit u)))) (target (inst PUnit u))))
+
+(define (iotaInfinitary)
+  (->
+    ((P : (-> ((A : (Type 1)) (_ : ((inst G 1) A))) (Type 0)))
+     (m
+       :
+       (->
+         ((g : (-> ((_ : Bool)) ((inst G 1) (inst PUnit 1))))
+          (_ : (-> ((b : Bool)) (P (inst PUnit 1) (g b)))))
+         (P (inst PUnit 1) (sup g))))
+     (g : (-> ((_ : Bool)) ((inst G 1) (inst PUnit 1)))))
+    (path
+      (P (inst PUnit 1) (sup g))
+      ((eliminator G 1 0) P m (inst PUnit 1) (sup g))
+      (m g (lambda (b) ((eliminator G 1 0) P m (inst PUnit 1) (g b))))))
+  (lambda (P m g)
+    (cube
+      (_)
+      (m g (lambda (b) ((eliminator G 1 0) P m (inst PUnit 1) (g b)))))))

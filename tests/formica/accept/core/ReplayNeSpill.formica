@@ -1,0 +1,121 @@
+;; expect: accept
+;; stage: K1
+;; nf: t
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Evaluation — the postponed replay of argument frames over a glued value (docs/kernel/
+;; has the theory; this is the bulk append):
+;; a postponed spine replay meets a NEUTRAL head (the variable h, reached through
+;; ap's body) with twelve argument frames still to apply: more than SPINE_INLINE (8), so the bulk
+;; append spills its inline buffer. The normal form and the conversions pin order and count.
+(define (ap) (-> ((A : (Type 0)) (_ : A)) A) (lambda (A x) x))
+
+(define (F)
+  (-> ((_ : (Type 0))) (Type 0))
+  (lambda (N)
+    (->
+      ((_ : N)
+       (_ : N)
+       (_ : N)
+       (_ : N)
+       (_ : N)
+       (_ : N)
+       (_ : N)
+       (_ : N)
+       (_ : N)
+       (_ : N)
+       (_ : N)
+       (_ : N))
+      N)))
+
+(define (t)
+  (->
+    ((N : (Type 0))
+     (h : (F N))
+     (x1 : N)
+     (x2 : N)
+     (x3 : N)
+     (x4 : N)
+     (x5 : N)
+     (x6 : N)
+     (x7 : N)
+     (x8 : N)
+     (x9 : N)
+     (x10 : N)
+     (x11 : N)
+     (x12 : N))
+    N)
+  (lambda (N h x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12)
+    (ap (F N) h x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12)))
+
+(define (tEq)
+  (->
+    ((N : (Type 0))
+     (h : (F N))
+     (x1 : N)
+     (x2 : N)
+     (x3 : N)
+     (x4 : N)
+     (x5 : N)
+     (x6 : N)
+     (x7 : N)
+     (x8 : N)
+     (x9 : N)
+     (x10 : N)
+     (x11 : N)
+     (x12 : N))
+    (path
+      N
+      (t N h x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12)
+      (h x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12)))
+  (lambda (N h x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12)
+    (cube (_) (h x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12))))
+
+;; the same through two glued layers and a partial application in the middle (from > 0 twice)
+(define (t9)
+  (->
+    ((N : (Type 0))
+     (h : (F N))
+     (x1 : N)
+     (x2 : N)
+     (x3 : N)
+     (x4 : N)
+     (x5 : N)
+     (x6 : N)
+     (x7 : N)
+     (x8 : N)
+     (x9 : N)
+     (x10 : N)
+     (x11 : N)
+     (x12 : N))
+    N)
+  (lambda (N h x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12)
+    (ap
+      (-> ((_ : N) (_ : N) (_ : N)) N)
+      (ap (F N) h x1 x2 x3 x4 x5 x6 x7 x8 x9)
+      x10
+      x11
+      x12)))
+
+(define (t9Eq)
+  (->
+    ((N : (Type 0))
+     (h : (F N))
+     (x1 : N)
+     (x2 : N)
+     (x3 : N)
+     (x4 : N)
+     (x5 : N)
+     (x6 : N)
+     (x7 : N)
+     (x8 : N)
+     (x9 : N)
+     (x10 : N)
+     (x11 : N)
+     (x12 : N))
+    (path
+      N
+      (t9 N h x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12)
+      (t N h x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12)))
+  (lambda (N h x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12)
+    (cube (_) (h x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12))))

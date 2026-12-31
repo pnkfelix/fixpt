@@ -1,0 +1,87 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The eliminator at a formal composite coerces each tube along the motive at the filler from r, read at the tube's own dimension.
+
+(data (S) () () (Type 0)
+  (base)
+  (loop (i : dim) ((= i 0) base) ((= i 1) base)))
+
+(axiom (R) (-> ((_ : S)) (Type 0)))
+
+(axiom (eq) (-> ((X : (Type 0))) ((inst equiv 0) X X)))
+
+(axiom (Q) (-> ((T : (Type 0)) (_ : T)) (Type 0)))
+
+(define (W)
+  (-> ((_ : dim) (_ : S)) (Type 0))
+  (lambda ((i : dim) x) (V i (R x) (R x) (eq (R x)))))
+
+(define (t)
+  (->
+    ((r : dim)
+     (i : dim)
+     (φ : cof)
+     (M : (-> ((j : dim) (holds (or φ (= j r)))) S))
+     (m : (W i base))
+     (l : (path-over (k) (W i (loop k)) m m)))
+    (let
+      ((E
+         :
+         (-> ((x : S)) (W i x))
+         (lambda (x) ((eliminator S 0) (W i) m l x))))
+      (let
+        ((F
+           :
+           (-> ((_ : dim)) S)
+           (lambda ((y : dim)) (hcom r y S ((φ (k) (M k holds))) (M r holds)))))
+        (-> ((_ : (Q (W i (F 1)) (E (F 1)))))
+          (Q
+            (W i (F 1))
+            (hcom
+              r
+              1
+              (W i (F 1))
+              ((φ
+                 (j)
+                 (vin
+                   i
+                   (R (M 1 holds))
+                   (R (M 1 holds))
+                   (eq (R (M 1 holds)))
+                   (coe j 1 (z) (R (M z holds)) (E (M j holds)))
+                   (hcom
+                     j
+                     1
+                     (R (M 1 holds))
+                     (((= i 0)
+                       (z)
+                       (coe
+                         z
+                         1
+                         (w)
+                         (R (M w holds))
+                         ((extract (eq (R (M z holds))) 0)
+                          (coe j z (w) (R (M w holds)) (E (M j holds))))))
+                      ((= i 1)
+                       (z)
+                       (coe
+                         z
+                         1
+                         (w)
+                         (R (M w holds))
+                         (coe j z (w) (R (M w holds)) (E (M j holds))))))
+                     (coe
+                       j
+                       1
+                       (w)
+                       (R (M w holds))
+                       (vproj
+                         i
+                         (R (M j holds))
+                         (R (M j holds))
+                         (eq (R (M j holds)))
+                         (E (M j holds))))))))
+              (coe r 1 (y) (W i (F y)) (E (M r holds)))))))))
+  (lambda ((r : dim) (i : dim) (φ : cof) M m l x) x))

@@ -1,0 +1,21 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The third face holds at every z, so the split covers.
+
+(data (Unit) () () (Type 0) (tt))
+
+(data (Wrap) ((P : (-> ((_ : (productof))) (Type 0)))) ((_ : (productof)))
+  (Type 0)
+  (wrap (_ : (P (product))) (target (product))))
+
+(define (ok)
+  (Wrap (lambda (_) Unit) (product))
+  (tcoe
+    0
+    1
+    (z)
+    (Wrap (lambda (_) (system ((= z 0) Unit) ((= z 1) Unit) (#t Unit))))
+    ((product))
+    (wrap tt)))

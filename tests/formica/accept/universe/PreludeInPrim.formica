@@ -1,0 +1,39 @@
+;; expect: accept
+;; stage: K2a
+;; nf: contract
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The kernel's built-in Fiber, IsContr and Equiv (docs/kernel/universe.md) are the definitions
+;; `Prim.Fiber`, `Prim.IsContr`, `Prim.Equiv` of the built-in module `Prim`, which every file
+;; sees open as its outermost scope (all builtins act as if they live in a
+;; module `Prim`, open by default, shadowable). So: the bare names reach the builtins until the
+;; file declares its own; from there on the file's own wins and `Prim.X` still reaches the
+;; builtin (unless `Prim` itself is bound nearer); and since the builtin unfolds, a structurally
+;; written contractibility proof is one of `Prim.IsContr` (the normal form pinned beside this
+;; file mentions neither IsContr).
+
+(data (Unit) () () (Type 0) (tt))
+
+;; bare: the builtins, nothing nearer bears the names
+(define (UnitContr) (Type 0) ((inst is-contr 0) Unit))
+
+(define (EquivTy)
+  (-> ((_ : (Type 0)) (_ : (Type 0))) (Type 0))
+  (lambda (A B) ((inst equiv 0) A B)))
+
+;; the file's own IsContr, another thing entirely; it shadows the builtin from here on
+(define (IsContr) (Type 1) (-> ((_ : (Type 0))) (Type 0)))
+
+(define (F) IsContr (lambda (X) X))
+
+;; … while Prim.IsContr is still the kernel's, and UnitContr (read before the shadow) converts
+;; with it: the center tt, the contraction toward it by Unit's eliminator
+(define (contract)
+  ((inst is-contr 0) Unit)
+  (the
+    UnitContr
+    (product
+      (0 tt)
+      (1
+        (lambda (u)
+          ((eliminator Unit 0) (lambda (v) (path Unit v tt)) (cube (j) tt) u))))))

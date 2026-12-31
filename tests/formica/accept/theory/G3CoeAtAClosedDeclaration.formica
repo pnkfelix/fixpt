@@ -1,0 +1,15 @@
+;; expect: accept
+;; stage: K2b
+;; theory: G3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row G3: coe at a closed declaration (no parameters, no indices) is
+;; the identity, on a variable.
+
+(data (S1) () () (Type 0)
+  (base)
+  (loop (i : dim) ((= i 0) base) ((= i 1) base)))
+
+(define (row)
+  (-> ((r : dim) (s : dim) (x : S1)) (path S1 (coe r s (_) S1 x) x))
+  (lambda ((r : dim) (s : dim) x) (cube (_) x)))

@@ -1,0 +1,19 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The twin of reject/evaluation/DeclaredTypeAtOtherLevels: at level 1 the path begins at U {1}.
+(data (U α) () () (Type 0) (u))
+
+(data (D α)
+  ((f : (-> ((_ : (path (Type 0) (inst U α) (inst U α)))) (Type 0))))
+  ()
+  (Type 0)
+  (d))
+
+(define (thm)
+  (->
+    ((_ : ((inst D 0) (lambda (p) (at p 0))))
+     (_ : ((inst D 1) (lambda (p) (at p 0)))))
+    ((inst D 1) (lambda (p) (inst U 1))))
+  (lambda (x y) (let ((first : ((inst D 0) (lambda (p) (inst U 0))) x)) y)))

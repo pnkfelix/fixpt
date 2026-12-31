@@ -1,0 +1,24 @@
+;; expect: reject TypeMismatch claim
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The principal of the vproj is a path in V r A A e applied at j, and the path's end at j = 0 is a vin with the
+;; parts a and b. The projection stands in the type of a hypothesis bound above the face. Under j = 0, with r still
+;; a variable, it is the second part, b (docs/kernel/theory.md, row P6: vproj(vin(u, v)) = v). The claim reads it as
+;; the first part, a, which has the same type here. Of b only this is known: under r = 0 it is e.0 a.
+
+(define (claim)
+  (->
+    ((A : (Type 0))
+     (e : ((inst equiv 0) A A))
+     (P : (-> ((_ : A)) (Type 0)))
+     (r : dim)
+     (j : dim)
+     (a : A)
+     (b : (sub A ((= r 0) ((extract e 0) a))))
+     (w : (V r A A e))
+     (p : (path (V r A A e) (vin r A A e a (out-sub b)) w))
+     (_ : (P (vproj r A A e (at p j))))
+     (holds (= j 0)))
+    (P a))
+  (lambda (A e P (r : dim) (j : dim) a b w p y (holds (= j 0))) y))

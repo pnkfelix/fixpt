@@ -1,0 +1,61 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; noConfusion for ℕ by hand: injectivity and disjointness of constructors
+;; derived from the eliminator alone, with a Leibniz equality standing in for the identity
+;; type of a later stage. NoConfusion P m n is computed by a nested large elimination; the
+;; universe bookkeeping is explicit because universes are not cumulative.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (LEq ℓ)
+  (-> ((_ : ℕ) (_ : ℕ)) (Type (+ ℓ 1)))
+  (lambda (m n) (-> ((Q : (-> ((_ : ℕ)) (Type ℓ))) (_ : (Q m))) (Q n))))
+
+(define (lrefl ℓ) (-> ((n : ℕ)) ((inst LEq ℓ) n n)) (lambda (n Q q) q))
+
+;; zero/zero ↦ P → P;  suc m/suc n ↦ (m ≡ n → P) → P;  otherwise ↦ P
+(define (NoConfusion ℓ)
+  (-> ((P : (Type (+ ℓ 1))) (_ : ℕ) (_ : ℕ)) (Type (+ ℓ 1)))
+  (lambda (P m n)
+    ((eliminator ℕ (+ ℓ 2))
+     (lambda (_) (Type (+ ℓ 1)))
+     ((eliminator ℕ (+ ℓ 2))
+      (lambda (_) (Type (+ ℓ 1)))
+      (-> ((_ : P)) P)
+      (lambda (k _) P)
+      n)
+     (lambda (m* _)
+       ((eliminator ℕ (+ ℓ 2))
+        (lambda (_) (Type (+ ℓ 1)))
+        P
+        (lambda (n* _) (-> ((_ : (-> ((_ : ((inst LEq ℓ) m* n*))) P))) P))
+        n))
+     m)))
+
+(define (diag ℓ)
+  (-> ((P : (Type (+ ℓ 1))) (n : ℕ)) ((inst NoConfusion ℓ) P n n))
+  (lambda (P n)
+    ((eliminator ℕ (+ ℓ 1))
+     (lambda (n) ((inst NoConfusion ℓ) P n n))
+     (lambda (p) p)
+     (lambda (k _ f) (f ((inst lrefl ℓ) k)))
+     n)))
+
+(define (noConfusion ℓ)
+  (-> ((P : (Type (+ ℓ 1))) (m : ℕ) (n : ℕ) (_ : ((inst LEq (+ ℓ 1)) m n)))
+    ((inst NoConfusion ℓ) P m n))
+  (lambda (P m n e)
+    (e (lambda (k) ((inst NoConfusion ℓ) P m k)) ((inst diag ℓ) P m))))
+
+;; consequences: suc is injective, zero is not a successor
+(define (sucInj)
+  (-> ((m : ℕ) (n : ℕ) (_ : ((inst LEq 1) (suc m) (suc n))))
+    ((inst LEq 0) m n))
+  (lambda (m n e)
+    ((inst noConfusion 0) ((inst LEq 0) m n) (suc m) (suc n) e (lambda (p) p))))
+
+(define (zeroNotSuc)
+  (-> ((n : ℕ) (_ : ((inst LEq 1) zero (suc n))) (P : (Type 1))) P)
+  (lambda (n e P) ((inst noConfusion 0) P zero (suc n) e)))

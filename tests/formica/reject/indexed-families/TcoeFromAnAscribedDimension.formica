@@ -1,0 +1,14 @@
+;; expect: reject IllSorted t
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; What 𝕀 classifies has a grammar of its own, and no `the` stands for one (docs/kernel/core.md, "𝕀, 𝔽 and [φ] are binder sorts, not
+;; types"). Here a `tcoe` starts at `the 𝕀 0`. It would evaluate to one, so nothing but that grammar refuses it.
+
+(data (ℕ) () () (Type 0) (zero))
+
+(data (Vec) ((A : (Type 0))) ((_ : ℕ)) (Type 0) (vnil (target zero)))
+
+(define (t)
+  (-> ((A : (Type 0)) (_ : (Vec A zero))) (Vec A zero))
+  (lambda (A v) (tcoe (the dim 0) 1 (z) (Vec A) (zero) v)))

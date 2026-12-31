@@ -1,0 +1,22 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K3
+;; theory: P6.η
+;; twin: accept/theory/P6EtaComparesBothParts.core.antt; broken: on the right the part in B is another element c of the extent: it is e.0 u under i = 0 as b is, and differs off it
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row P6 (η): the parts in B count, also where the parts in A are one.
+
+(define (claim α)
+  (->
+    ((A : (Type α))
+     (B : (Type α))
+     (e : ((inst equiv α) A B))
+     (u : A)
+     (i : dim)
+     (b : (sub B ((= i 0) ((extract e 0) u))))
+     (c : (sub B ((= i 0) ((extract e 0) u)))))
+    (path
+      (V i A B e)
+      (vin i A B e u (out-sub b))
+      (vin i A B e (the A u) (the B (out-sub c)))))
+  (lambda (A B e u (i : dim) b c) (cube (_) (vin i A B e u (out-sub b)))))

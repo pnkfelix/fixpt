@@ -1,0 +1,36 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A definition used at level arguments is its body with those levels put for its parameters
+;; (docs/kernel/theory.md, row Δ1). Asked of a tcoe in a definition's body: its line, the index that it carries
+;; and its argument (docs/kernel/theory-data.md, row N6). Its argument is a variable applied, so it is stuck.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Vec) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (vnil (target zero))
+  (vcons (m : ℕ) (_ : A) (_ : (Vec m)) (target (suc m))))
+
+(define (viaTcoe u)
+  (->
+    ((A : (-> ((_ : (Type (+ u 1))) (_ : dim)) (Type 0)))
+     (m : (-> ((_ : (Type (+ u 1)))) ℕ))
+     (xs : (-> ((X : (Type (+ u 1)))) (Vec (A X 0) (m X)))))
+    (Vec (A (Type u) 1) (m (Type u))))
+  (lambda (A m xs)
+    (tcoe 0 1 (z) (Vec (A (Type u) z)) ((m (Type u))) (xs (Type u)))))
+
+(define (sameTcoe)
+  (->
+    ((A : (-> ((_ : (Type 6)) (_ : dim)) (Type 0)))
+     (m : (-> ((_ : (Type 6))) ℕ))
+     (xs : (-> ((X : (Type 6))) (Vec (A X 0) (m X)))))
+    (path
+      (Vec (A (Type 5) 1) (m (Type 5)))
+      ((inst viaTcoe 5) A m xs)
+      (tcoe 0 1 (z) (Vec (A (Type 5) z)) ((m (Type 5))) (xs (Type 5)))))
+  (lambda (A m xs)
+    (cube
+      (_)
+      (tcoe 0 1 (z) (Vec (A (Type 5) z)) ((m (Type 5))) (xs (Type 5))))))

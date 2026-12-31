@@ -1,0 +1,31 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A partial call keeps its first argument when it is given closed further ones.
+
+(data (B) () () (Type 0) (tt) (ff))
+
+(define (d)
+  (-> ((_ : B) (_ : B) (_ : B) (_ : B)) B)
+  (lambda (a b)
+    ((eliminator B 0)
+     (lambda (_) (-> ((_ : B) (_ : B)) B))
+     (lambda (q r) q)
+     (lambda (q r) ff)
+     a)))
+
+(define (h)
+  (-> ((_ : B) (_ : (-> ((_ : B) (_ : B) (_ : B)) B)) (_ : B)) B)
+  (lambda (b g)
+    ((eliminator B 0)
+     (lambda (_) (-> ((_ : B)) B))
+     (g tt tt)
+     (lambda (q) q)
+     b)))
+
+(define (w) (-> ((_ : B)) B) (lambda (x) (h tt (d x) tt)))
+
+(define (t)
+  (-> ((P : (-> ((_ : B)) (Type 0))) (_ : (P (w ff)))) (P ff))
+  (lambda (P p) p))

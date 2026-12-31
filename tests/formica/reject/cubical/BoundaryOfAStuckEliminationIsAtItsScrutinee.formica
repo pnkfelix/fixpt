@@ -1,0 +1,28 @@
+;; expect: reject TypeMismatch claim
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The boundary of e @ 0 is read off the type of the stuck e (docs/kernel/extension-types.md, section 12). That type is the motive at the
+;; SCRUTINEE, the predecessor of n, and not at the variable n that heads it.
+;; Twin: accept/cubical/BoundaryOfAStuckEliminationIsAtItsScrutineeTwin.core.antt.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (claim)
+  (->
+    ((z : (path ℕ zero zero))
+     (s : (-> ((k : ℕ) (_ : (path ℕ k k))) (path ℕ (suc k) (suc k))))
+     (n : ℕ)
+     (Q : (-> ((_ : ℕ)) (Type 0)))
+     (_
+       :
+       (Q
+         (at
+           ((eliminator ℕ 0)
+            (lambda (b) (path ℕ b b))
+            z
+            s
+            ((eliminator ℕ 0) (lambda (_) ℕ) zero (lambda (j _) j) n))
+           0))))
+    (Q n))
+  (lambda (z s n Q h) h))

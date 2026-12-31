@@ -1,0 +1,19 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The twin: the other side's field is `x` too.
+
+(data (Nat) () () (Type 0) (zero) (suc (_ : Nat)))
+
+(define (N) (Type 0) Nat)
+
+(define (R) (Type 0) (productof (n N)))
+
+(define (mk) (-> ((_ : Nat)) R) (lambda (x) (product (n x))))
+
+(define (ok)
+  (-> ((x : Nat) (y : Nat) (P : (-> ((_ : R) (_ : R)) (Type 0))))
+    (let ((c : R (mk x)))
+      (-> ((_ : (P c c))) (P (product (n x)) (product (n x))))))
+  (lambda (x y P h) h))

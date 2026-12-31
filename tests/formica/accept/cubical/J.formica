@@ -1,0 +1,104 @@
+;; expect: accept
+;; stage: K1
+;; nf: JReflOnRefl
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Path induction from the kernel's primitives (docs/kernel/cubical.md): J by coe along the
+;; contraction of the singleton (x, refl) to (y, p), the contraction being the connection
+;; square of Prelude.core.antt. Its computation rule holds only up to a path (JRefl) because coe
+;; along a line that is constant only up to a stuck coe does not vanish — as in every Cartesian
+;; cubical theory without regularity. `JReflOnRefl` pins the normal form of that path's
+;; statement instance at a type variable: a coe that is stuck, honestly.
+
+(define (Sing)
+  (-> ((A : (Type 0)) (x : A)) (Type 0))
+  (lambda (A x) (productof (fst A) (snd (path A x fst)))))
+
+(define (contr)
+  (-> ((A : (Type 0)) (x : A) (y : A) (p : (path A x y)))
+    (path
+      (Sing A x)
+      (product (fst x) (snd (cube (j) x)))
+      (product (fst y) (snd p))))
+  (lambda (A x y p)
+    (cube
+      (i)
+      (product
+        (fst (hcom 0 1 A (((= i 0) (k) x) ((= i 1) (k) (at p k))) x))
+        (snd
+          (cube (j) (hcom 0 j A (((= i 0) (k) x) ((= i 1) (k) (at p k))) x)))))))
+
+(define (J)
+  (->
+    ((A : (Type 0))
+     (x : A)
+     (P : (-> ((y : A) (_ : (path A x y))) (Type 0)))
+     (_ : (P x (cube (j) x)))
+     (y : A)
+     (p : (path A x y)))
+    (P y p))
+  (lambda (A x P d y p)
+    (coe
+      0
+      1
+      (i)
+      (P
+        (extract (at (contr A x y p) i) fst)
+        (extract (at (contr A x y p) i) snd))
+      d)))
+
+(define (JReflOnRefl)
+  (->
+    ((A : (Type 0))
+     (x : A)
+     (P : (-> ((y : A) (_ : (path A x y))) (Type 0)))
+     (_ : (P x (cube (j) x))))
+    (P x (cube (j) x)))
+  (lambda (A x P d) (J A x P d x (cube (j) x))))
+
+;; J's computation rule, propositionally. M i l contracts the type line of J-at-refl (l = 1) to
+;; the constant line P x refl (l = 0) by adding the face l = 0 ↦ x to the contraction's
+;; composites; alpha is coe along M, from coe along the constant line (l = 0) to J at refl (l = 1);
+;; beta retracts coe along the constant line onto d (coe l 1); JRefl composes them.
+(define (M)
+  (->
+    ((A : (Type 0))
+     (x : A)
+     (P : (-> ((y : A) (_ : (path A x y))) (Type 0)))
+     (_ : dim)
+     (_ : dim))
+    (Type 0))
+  (lambda (A x P (i : dim) (l : dim))
+    (P
+      (hcom 0 1 A (((= i 0) (k) x) ((= i 1) (k) x) ((= l 0) (k) x)) x)
+      (cube
+        (j)
+        (hcom 0 j A (((= i 0) (k) x) ((= i 1) (k) x) ((= l 0) (k) x)) x)))))
+
+(define (JRefl)
+  (->
+    ((A : (Type 0))
+     (x : A)
+     (P : (-> ((y : A) (_ : (path A x y))) (Type 0)))
+     (d : (P x (cube (j) x))))
+    (path (P x (cube (j) x)) (J A x P d x (cube (j) x)) d))
+  (lambda (A x P d)
+    (let ((c : (P x (cube (j) x)) (coe 0 1 (i) (P x (cube (j) x)) d)))
+      (let
+        ((alpha
+           :
+           (path (P x (cube (j) x)) c (J A x P d x (cube (j) x)))
+           (cube (l) (coe 0 1 (i) (M A x P i l) d))))
+        (let
+          ((beta
+             :
+             (path (P x (cube (j) x)) c d)
+             (cube (l) (coe l 1 (i) (P x (cube (j) x)) d))))
+          (cube
+            (l)
+            (hcom
+              0
+              1
+              (P x (cube (j) x))
+              (((= l 0) (k) (at alpha k)) ((= l 1) (k) (at beta k)))
+              c)))))))

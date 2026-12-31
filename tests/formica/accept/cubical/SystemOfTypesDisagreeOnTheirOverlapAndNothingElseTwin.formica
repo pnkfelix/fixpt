@@ -1,0 +1,15 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Under i = 0 ∧ j = 0 both components are C 0 0.
+
+(define (ok)
+  (->
+    ((C : (-> ((_ : dim) (_ : dim)) (Type 0)))
+     (i : dim)
+     (j : dim)
+     (holds (or (= i 0) (= j 0)))
+     (_ : (system ((= i 0) (C 0 j)) ((= j 0) (C i 0)))))
+    (system ((= i 0) (C 0 j)) ((= j 0) (C i 0))))
+  (lambda (C (i : dim) (j : dim) (holds (or (= i 0) (= j 0))) x) x))

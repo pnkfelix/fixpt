@@ -1,0 +1,16 @@
+;; expect: reject IllSorted bad
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A function from 𝕀 is a pretype whatever its codomain, and so is a function from or into a pretype
+;; (docs/kernel/cubical.md, "The judgmental layer").
+;; The `A` of `V r A B e` is a type in `B`'s universe.
+;; Here `A → 𝕀 → A`, a function whose codomain is a line, stands in that place.
+;; (No equivalence to or from a pretype can be stated, so `e` is an equivalence of other types: a second
+;; fault.
+;; The walk refuses the `A` part, as IllSorted, before anything is typed.)
+;; Accepted with `Ext (i. A) []` instead: accept/universe/VsAIsALineTwin.core.antt.
+(define (bad)
+  (-> ((A : (Type 0)) (B : (Type 0)) (e : ((inst equiv 0) B B)) (i : dim))
+    (Type 0))
+  (lambda (A B e (i : dim)) (V i (-> ((_ : A) (_ : dim)) A) B e)))

@@ -1,0 +1,9 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Against the boundary-less extension type.
+
+(define (ok)
+  (-> ((A : (Type 0)) (a : A)) (ext (i) A))
+  (lambda (A a) (cube (i) a)))

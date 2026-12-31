@@ -1,0 +1,23 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Twin of reject/signatures/UniverseTooSmall.core.antt: one universe up the same declaration is
+;; fine, and so is the level-polymorphic version.
+
+(data (Wrap) () () (Type 1) (wrap (T : (Type 0)) (_ : T)))
+
+(data (PWrap ℓ) () () (Type (+ ℓ 1)) (pwrap (T : (Type ℓ)) (_ : T)))
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (w) Wrap (wrap ℕ (suc zero)))
+
+(define (unwrapTy)
+  (-> ((_ : Wrap)) (Type 0))
+  (lambda (x) ((eliminator Wrap 1) (lambda (_) (Type 0)) (lambda (T t) T) x)))
+
+(define (unwrap)
+  (-> ((x : Wrap)) (unwrapTy x))
+  (lambda (x)
+    ((eliminator Wrap 0) (lambda (x) (unwrapTy x)) (lambda (T t) t) x)))

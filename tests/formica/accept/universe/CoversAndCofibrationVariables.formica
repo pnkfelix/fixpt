@@ -1,0 +1,165 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; (1) Tube systems are compared EXTENSIONALLY on their cover (docs/kernel/cubical.md "The Kan
+;; operations": "Definitional by the extensional comparison of systems: permutation, duplication,
+;; subsumption, dropping a false component"), and that carries to formal composite types and their
+;; forms (docs/kernel/universe.md "Formal composite types"): the composite types with tubes
+;; [j = 0 ↦ A | k = 0 ↦ A], the same permuted, and one tube on j = 0 ∨ k = 0 are ONE type (sameH12,
+;; sameH13); a box written for one presentation checks against the others and equals the box with
+;; the merged face (b2, b3, b3', sameB); a side face padded with k = k still entails the tube j = 0
+;; (b4); cap annotations on a permuted or merged cover are the type's (c4, c4', sameC); and cap-of-
+;; box β and box η hold across presentations (capBeta, boxEta). A finer "cover" of j = 0 by k's
+;; endpoints is NOT a cover: reject/universe/BoxSidesEndpointsNotACover.core.antt.
+;; (2) A cofibration VARIABLE φ : 𝔽 (cubical.md "The interval and the cofibration language": the
+;; logic has cofibration variables; "No validity requirement": φ may be a bare variable) is as good
+;; as a face formula as the tube of a composite type, of a box in it, of hcom and coe there, and of
+;; hcom at a V type — the spliced prelude terms take their cofibration as an 𝔽 argument
+;; (universe.md "How the rules are implemented"); under [φ] the composite is A, the box its side,
+;; the hcom there the hcom in A and the coe the coe in A (underφ, underφh, underφc), and the hcom
+;; at V with tube ψ is its tube's end under [ψ] (vφunder).
+
+(define (H1)
+  (-> ((A : (Type 0)) (j : dim) (k : dim)) (Type 0))
+  (lambda (A (j : dim) (k : dim))
+    (hcom 0 1 (Type 0) (((= j 0) (z) A) ((= k 0) (z) A)) A)))
+
+(define (H2)
+  (-> ((A : (Type 0)) (j : dim) (k : dim)) (Type 0))
+  (lambda (A (j : dim) (k : dim))
+    (hcom 0 1 (Type 0) (((= k 0) (z) A) ((= j 0) (z) A)) A)))
+
+(define (H3)
+  (-> ((A : (Type 0)) (j : dim) (k : dim)) (Type 0))
+  (lambda (A (j : dim) (k : dim))
+    (hcom 0 1 (Type 0) (((or (= j 0) (= k 0)) (z) A)) A)))
+
+(define (sameH12)
+  (-> ((A : (Type 0)) (j : dim) (k : dim))
+    (path (Type 0) (H1 A j k) (H2 A j k)))
+  (lambda (A (j : dim) (k : dim)) (cube (_) (H1 A j k))))
+
+(define (sameH13)
+  (-> ((A : (Type 0)) (j : dim) (k : dim))
+    (path (Type 0) (H1 A j k) (H3 A j k)))
+  (lambda (A (j : dim) (k : dim)) (cube (_) (H1 A j k))))
+
+;; a box written for H1's presentation checks against H2 and H3
+(define (b2)
+  (-> ((A : (Type 0)) (j : dim) (k : dim) (a : A)) (H2 A j k))
+  (lambda (A (j : dim) (k : dim) a)
+    (box 0 1 A (((= j 0) (z) A a) ((= k 0) (z) A a)) (coe 1 0 (z) A a))))
+
+(define (b3)
+  (-> ((A : (Type 0)) (j : dim) (k : dim) (a : A)) (H3 A j k))
+  (lambda (A (j : dim) (k : dim) a)
+    (box 0 1 A (((= j 0) (z) A a) ((= k 0) (z) A a)) (coe 1 0 (z) A a))))
+
+(define (b3*)
+  (-> ((A : (Type 0)) (j : dim) (k : dim) (a : A)) (H1 A j k))
+  (lambda (A (j : dim) (k : dim) a)
+    (box 0 1 A (((or (= j 0) (= k 0)) (z) A a)) (coe 1 0 (z) A a))))
+
+(define (sameB)
+  (-> ((A : (Type 0)) (j : dim) (k : dim) (a : A))
+    (path (H1 A j k) (b2 A j k a) (b3* A j k a)))
+  (lambda (A (j : dim) (k : dim) a) (cube (_) (b2 A j k a))))
+
+;; a side face written as j = 0 ∧ k = k still entails (indeed is) the tube j = 0; splitting j = 0
+;; by k's endpoints instead would not cover it (reject/universe/BoxSidesEndpointsNotACover.core.antt)
+(define (b4)
+  (-> ((A : (Type 0)) (j : dim) (k : dim) (a : A)) (H1 A j k))
+  (lambda (A (j : dim) (k : dim) a)
+    (box
+      0
+      1
+      A
+      (((and (= j 0) (= k k)) (z) A a) ((= k 0) (z) A a))
+      (coe 1 0 (z) A a))))
+
+(define (c4)
+  (-> ((A : (Type 0)) (j : dim) (k : dim) (_ : (H1 A j k))) A)
+  (lambda (A (j : dim) (k : dim) t)
+    (cap 0 1 A (((= k 0) (z) A) ((= j 0) (z) A)) t)))
+
+(define (c4*)
+  (-> ((A : (Type 0)) (j : dim) (k : dim) (_ : (H1 A j k))) A)
+  (lambda (A (j : dim) (k : dim) t)
+    (cap 0 1 A (((or (= k 0) (= j 0)) (z) A)) t)))
+
+(define (sameC)
+  (-> ((A : (Type 0)) (j : dim) (k : dim) (t : (H1 A j k)))
+    (path A (c4 A j k t) (c4* A j k t)))
+  (lambda (A (j : dim) (k : dim) t) (cube (_) (c4 A j k t))))
+
+(define (capBeta)
+  (-> ((A : (Type 0)) (j : dim) (k : dim) (a : A))
+    (path A (c4* A j k (b2 A j k a)) (coe 1 0 (z) A a)))
+  (lambda (A (j : dim) (k : dim) a) (cube (_) (coe 1 0 (z) A a))))
+
+(define (boxEta)
+  (-> ((A : (Type 0)) (j : dim) (k : dim) (t : (H3 A j k)))
+    (path
+      (H1 A j k)
+      (box 0 1 A (((= k 0) (z) A t) ((= j 0) (z) A t)) (c4 A j k t))
+      t))
+  (lambda (A (j : dim) (k : dim) t) (cube (_) t)))
+
+;; generic cofibration variable φ as the tube of a composite type, hcom and coe there
+(define (Hφ)
+  (-> ((A : (Type 0)) (φ : cof)) (Type 0))
+  (lambda (A (φ : cof)) (hcom 0 1 (Type 0) ((φ (z) A)) A)))
+
+(define (bφ)
+  (-> ((A : (Type 0)) (φ : cof) (a : A)) (Hφ A φ))
+  (lambda (A (φ : cof) a) (box 0 1 A ((φ (z) A a)) (coe 1 0 (z) A a))))
+
+(define (hφ)
+  (-> ((A : (Type 0)) (φ : cof) (ψ : cof) (a : A)) (Hφ A φ))
+  (lambda (A (φ : cof) (ψ : cof) a)
+    (hcom 0 1 (Hφ A φ) ((ψ (y) (bφ A φ a))) (bφ A φ a))))
+
+(define (cφ)
+  (-> ((A : (Type 0)) (φ : cof) (a : A)) (Hφ A φ))
+  (lambda (A (φ : cof) a) (coe 0 1 (x) (Hφ A φ) (bφ A φ a))))
+
+;; under φ everything is in A and the box is its side
+(define (underφ)
+  (-> ((A : (Type 0)) (φ : cof) (a : A) (holds φ)) (path A (bφ A φ a) a))
+  (lambda (A (φ : cof) a (holds φ)) (cube (_) a)))
+
+(define (underφh)
+  (-> ((A : (Type 0)) (φ : cof) (ψ : cof) (a : A) (holds φ))
+    (path A (hφ A φ ψ a) (hcom 0 1 A ((ψ (y) a)) a)))
+  (lambda (A (φ : cof) (ψ : cof) a (holds φ)) (cube (_) (hφ A φ ψ a))))
+
+(define (underφc)
+  (-> ((A : (Type 0)) (φ : cof) (a : A) (holds φ))
+    (path A (cφ A φ a) (coe 0 1 (x) A a)))
+  (lambda (A (φ : cof) a (holds φ)) (cube (_) (cφ A φ a))))
+
+;; V with a cofibration variable in the hcom tube
+(define (vφ)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (x : dim)
+     (ψ : cof)
+     (u : (-> ((_ : dim)) (V x A B e))))
+    (V x A B e))
+  (lambda (A B e (x : dim) (ψ : cof) u)
+    (hcom 0 1 (V x A B e) ((ψ (y) (u y))) (u 0))))
+
+(define (vφunder)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (x : dim)
+     (ψ : cof)
+     (u : (-> ((_ : dim)) (V x A B e)))
+     (holds ψ))
+    (path (V x A B e) (vφ A B e x ψ u) (u 1)))
+  (lambda (A B e (x : dim) (ψ : cof) u (holds ψ)) (cube (_) (u 1))))

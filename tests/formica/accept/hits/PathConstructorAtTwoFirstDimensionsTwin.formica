@@ -1,0 +1,17 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; One path constructor at the same dimensions (docs/kernel/theory.md, J9).
+
+(data (T) () () (Type 0) (b) (sq (i : dim) (j : dim)))
+
+(define (row)
+  (->
+    ((i : dim)
+     (j : dim)
+     (k : dim)
+     (P : (-> ((_ : T)) (Type 0)))
+     (_ : (P (sq i k))))
+    (P (sq i k)))
+  (lambda ((i : dim) (j : dim) (k : dim) P x) x))

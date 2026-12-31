@@ -1,0 +1,22 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; `x.f` is the constructor `f` if what `x` means is a sort, with level arguments too; `x@k.f` is read likewise, with what `x@k` means; and `Prim.x` is the built-in
+;; (docs/listing.md, "What a name means in core text"). So `S.f {0}` is the constructor f of the sort S at a level, also where S is hidden and marked.
+;; In parentheses the name is not read so: reject/core/AParenthesizedSortBeforeADotIsProjectedFrom, reject/core/LevelArgumentsAfterAParenthesizedSortsLabel.
+(data (N) () () (Type 0) (zero))
+
+(data (S a) () () (Type a) (b) (f (i : dim) ((= i 0) b) ((= i 1) b)))
+
+(define (by-its-sort)
+  (-> ((_ : dim)) (inst S 0))
+  (lambda ((i : dim)) ((inst f 0) i)))
+
+(define (by-its-hidden-sort)
+  (-> ((_ : N) (_ : dim)) (inst S 0))
+  (lambda (S (i : dim)) ((inst f 0) i)))
+
+(define (without-levels) (inst S 0) b)
+
+(define (the-built-in) (Type 0) ((inst equiv 0) N N))

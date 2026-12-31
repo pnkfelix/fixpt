@@ -1,0 +1,23 @@
+;; expect: reject TypeMismatch claim
+;; stage: K1
+;; theory: X1-face, J8.f
+;; twin: accept/theory/X1FaceASplitFormIsItsComponentWhereTheFaceHolds.core.antt; broken: the component named is that of φ, and only ψ is assumed
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, X1-face: the split form equals Jₖ WHERE φₖ IS TRUE. Under ψ alone this
+;; one is [χ ∧ φ] → A, not [χ] → A.
+
+(define (claim)
+  (->
+    ((φ : cof)
+     (ψ : cof)
+     (χ : cof)
+     (A : (Type 0))
+     (_
+       :
+       (-> ((holds ψ))
+         (system (φ (-> ((holds χ)) A)) (ψ (-> ((holds (and χ φ))) A)))))
+     (holds ψ)
+     (holds χ))
+    A)
+  (lambda ((φ : cof) (ψ : cof) (χ : cof) A u) u))

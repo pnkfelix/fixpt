@@ -1,0 +1,41 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A binder re-entered forgets what was assumed of later dimensions (interval.rs, Cof::restrict; Ev::under_binder through Ev::bind_force in hcom at a data type).
+;; `h` is made where only j is in scope, so its tube's binder z has level 1. Its tube p @ z is no constructor, so the composite is stuck (docs/kernel/kan-data.md).
+;; Then k is bound, at level 1 too, and k = 0 is assumed. A branch that still held k's equation when the tube's binder is re-entered would read p @ z as p @ 0 = true,
+;; find tube and cap headed by one constructor, and compute the composite to `true`.
+;; Twin of reject/kan-data/AnEquationOutlivesItsDimensionAtATube.core.antt
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (not)
+  (-> ((_ : Bool)) Bool)
+  (lambda (b) ((eliminator Bool 0) (lambda (_) Bool) false true b)))
+
+(define (IsEquivNot)
+  (Type 0)
+  (-> ((b : Bool)) ((inst is-contr 0) ((inst fiber 0) Bool Bool not b))))
+
+(define (notEquiv)
+  (-> ((_ : IsEquivNot)) ((inst equiv 0) Bool Bool))
+  (lambda (c) (product (0 not) (1 c))))
+
+(define (Sq)
+  (-> ((_ : IsEquivNot)) (Type 1))
+  (lambda (c) (ext (a b) (Type 0) ((= a 0) (V b Bool Bool (notEquiv c))))))
+
+(define (t)
+  (->
+    ((Q : (-> ((_ : Bool)) (Type 0)))
+     (qq : (-> ((x : Bool)) (Q x)))
+     (y : Bool)
+     (p : (path Bool true y))
+     (j : dim)
+     (k : dim)
+     (holds (= k 0)))
+    (Q (hcom 0 1 Bool (((= j 0) (z) (at p z))) true)))
+  (lambda (Q qq y p (j : dim))
+    (let ((h : Bool (hcom 0 1 Bool (((= j 0) (z) (at p z))) true)))
+      (lambda ((k : dim) (holds (= k 0))) (qq h)))))

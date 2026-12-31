@@ -1,0 +1,53 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Coercion at an extension type whose FAMILY IS A UNIVERSE (docs/kernel/cubical.md, "The Kan operations", the line Ext; docs/kernel/theory.md,
+;; row HE.1a). In the composite that the rule makes, the cap is the cube applied at the dimensions, and it carries the boundary of the
+;; type at the NEAR end, whose element the cube is: here {}, where the far end has B. At another family hardly anything reads that:
+;; the boundary fires where the face holds, and there the composite is its tube. Here the composite is a TYPE, T. A composition in it
+;; goes by the rule at a formal composite type (docs/kernel/universe.md, "Composition in a formal composite type"), whose Q is a
+;; composition AT the cap with a tube on i = 0, and to compare two such is to compare that tube at the cap as it is on the face. At {}
+;; any two elements are equal. At B they are not.
+;; The text shows that a slip there can move a verdict.
+
+(define (T)
+  (->
+    ((B : (Type 0))
+     (P : (path (Type 0) (productof) B))
+     (e : (ext (i) (Type 0) ((= i 0) (productof))))
+     (i : dim))
+    (Type 0))
+  (lambda (B P e (i : dim))
+    (at (coe 0 1 (z) (ext (i) (Type 0) ((= i 0) (at P z))) e) i)))
+
+(define (row)
+  (->
+    ((B : (Type 0))
+     (P : (path (Type 0) (productof) B))
+     (e : (ext (i) (Type 0) ((= i 0) (productof))))
+     (i : dim)
+     (r : dim)
+     (s : dim)
+     (ψ : cof)
+     (u : (-> ((y : dim) (holds (or (= y r) ψ))) (T B P e i))))
+    (sub
+      (T B P e i)
+      (#t
+        (box
+          0
+          1
+          (at e i)
+          (((= i 0)
+            (z)
+            (at P z)
+            (hcom r s B ((ψ (y) (u y holds))) (u r holds))))
+          (hcom
+            r
+            s
+            (at e i)
+            ((ψ (y) (cap 0 1 (at e i) (((= i 0) (z) (at P z))) (u y holds)))
+             ((= i 0) (w) (product)))
+            (cap 0 1 (at e i) (((= i 0) (z) (at P z))) (u r holds)))))))
+  (lambda (B P e (i : dim) (r : dim) (s : dim) (ψ : cof) u)
+    (in-sub (hcom r s (T B P e i) ((ψ (y) (u y holds))) (u r holds)))))

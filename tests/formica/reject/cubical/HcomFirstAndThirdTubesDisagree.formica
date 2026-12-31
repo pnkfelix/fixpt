@@ -1,0 +1,25 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Tubes agree pairwise (docs/kernel/theory.md, H1). The second meets neither of the others. The first and third differ where i = 0 and j = 0.
+;; twin: accept/cubical/HcomFirstAndThirdTubesDisagreeTwin.core.antt; broken: the third tube
+
+(define (bad)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (p : (path A a a))
+     (q : (path A a a))
+     (i : dim)
+     (j : dim))
+    A)
+  (lambda (A a p q (i : dim) (j : dim))
+    (hcom
+      0
+      1
+      A
+      (((= i 0) (k) (at p k))
+       ((= i 1) (k) a)
+       ((and (= i 0) (= j 0)) (k) (at q k)))
+      a)))

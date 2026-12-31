@@ -1,0 +1,37 @@
+;; expect: reject BoundaryMismatch wrong
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Conversion keeps what a Π type comes to at an argument, along a definition's call. The ARGUMENT is part of
+;; the key. The type of `f`'s second argument is `M n`: the empty record at `zero`, and `ℕ` at `suc zero`. `f zero u` is compared with
+;; itself first, which keeps `M zero → ℕ`. Then `f (suc zero) (suc zero)` is compared with `f (suc zero) zero`. Were the type that was
+;; kept at `zero` taken there, `suc zero` and `zero` would be compared at the empty record, where all is equal, and the false path
+;; admitted. (Run with the argument out of the key: admitted.)
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (M)
+  (-> ((_ : ℕ)) (Type 0))
+  (lambda (n)
+    ((eliminator ℕ 1) (lambda (_) (Type 0)) (productof) (lambda (k ih) ℕ) n)))
+
+(define (f)
+  (-> ((n : ℕ) (_ : (M n))) ℕ)
+  (lambda (n)
+    ((eliminator ℕ 0)
+     (lambda (w) (-> ((_ : (M w))) ℕ))
+     (lambda (_) zero)
+     (lambda (k ih y) y)
+     n)))
+
+(define (both)
+  (->
+    ((u : (productof))
+     (_ : (path ℕ (f zero u) (f zero u)))
+     (_ : (path ℕ (f (suc zero) (suc zero)) (f (suc zero) zero))))
+    ℕ)
+  (lambda (u p q) zero))
+
+(define (wrong)
+  (-> ((_ : (productof))) ℕ)
+  (lambda (u)
+    (both u (cube (_) (f zero u)) (cube (_) (f (suc zero) (suc zero))))))

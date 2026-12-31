@@ -1,0 +1,42 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Evaluation — forcing a VARIABLE-headed neutral (the
+;; forcing front and the inert flag; docs/kernel/extension-types.md §5, the face rule on a spine
+;; whatever its head): `h a b` is a variable under argument frames only — inert, forced at sight
+;; without reading its spine; `(h a b) @ j` adds an extension-application frame, so the node
+;; is no longer inert; `… c d` then appends a run of two argument frames to that node (the
+;; evaluator's n-ary application, `push_frames`), which must stay not inert. Built under no face
+;; (the let), the neutral is re-forced under `j = 0`, where the frame's face holds: the scan must
+;; run, fire `g`, and replay the appended frames, giving `g c d ≡ s c`. The variable-headed twin
+;; of ReplayExtFace (whose head is a definition, a glued node with its own flag); were the
+;; appended run to leave the node marked inert, `t` would be rejected. `t1` is the same with
+;; one argument after the frame (a single application, not a run).
+(data (N) () () (Type 0) (z) (s (_ : N)))
+
+(define (g) (-> ((_ : N) (_ : N)) N) (lambda (a b) (s a)))
+
+(define (E) (Type 0) (ext (i) (-> ((_ : N) (_ : N)) N) ((= i 0) g)))
+
+(define (t)
+  (->
+    ((h : (-> ((_ : N) (_ : N)) E))
+     (a : N)
+     (b : N)
+     (c : N)
+     (d : N)
+     (j : dim)
+     (holds (= j 0)))
+    (path N ((at (h a b) j) c d) (s c)))
+  (lambda (h a b c d (j : dim))
+    (let ((v : N ((at (h a b) j) c d)))
+      (lambda ((holds (= j 0))) (cube (_) v)))))
+
+(define (E1) (Type 0) (ext (i) (-> ((_ : N)) N) ((= i 0) (lambda (n) (s n)))))
+
+(define (t1)
+  (-> ((h : (-> ((_ : N)) E1)) (a : N) (c : N) (j : dim) (holds (= j 0)))
+    (path N ((at (h a) j) c) (s c)))
+  (lambda (h a c (j : dim))
+    (let ((v : N ((at (h a) j) c))) (lambda ((holds (= j 0))) (cube (_) v)))))

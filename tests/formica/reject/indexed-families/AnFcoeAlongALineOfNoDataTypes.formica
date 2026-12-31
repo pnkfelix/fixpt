@@ -1,0 +1,8 @@
+;; expect: reject ExpectedDataType t
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The line of an `fcoe` is a line of data types (docs/kernel/kan-data.md, "Typing of the kernel-internal formers"). This one
+;; is constant at a variable type.
+
+(define (t) (-> ((A : (Type 0)) (_ : A)) A) (lambda (A a) (fcoe 0 1 (z) A a)))

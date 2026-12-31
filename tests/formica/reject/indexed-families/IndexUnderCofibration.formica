@@ -1,0 +1,22 @@
+;; expect: reject IndexMismatch offFace
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A constructor's target indices are matched against the type it is checked at by CONVERSION
+;; (docs/kernel/signatures.md, "What is checked": "when a constructor is used, its target indices
+;; so instantiated convertible with those of the type it is checked against — CH's introduction
+;; rule"), and conversion runs under the current cofibration theory (docs/kernel/cubical.md). Under
+;; i = 0 the index `p @ i` is `a` and refl checks there (the twin, fixtures/accept/indexed-families/
+;; IndexUnderCofibrationTwin.core.antt); under i = 1 it is `b`, not `a`, and refl is refused.
+(data (Id) ((A : (Type 0)) (a : A)) ((_ : A)) (Type 0) (refl (target a)))
+
+(define (offFace)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (b : A)
+     (p : (path A a b))
+     (i : dim)
+     (holds (= i 1)))
+    (Id A a (at p i)))
+  (lambda (A a b p (i : dim) (holds (= i 1))) refl))

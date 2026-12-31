@@ -1,0 +1,12 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The local definition's type well typed.
+;; Twin of reject/core/LetAtAnIllTypedType.core.antt.
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (K) (-> ((A : (Type 0)) (_ : Bool)) (Type 0)) (lambda (A b) A))
+
+(define (ok) Bool (let ((x : (K Bool false) true)) x))

@@ -1,0 +1,45 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The nearby text that is well typed.
+
+(data (B) () () (Type 0) (tt) (ff))
+
+(define (U) (Type 0) (productof))
+
+(axiom (A) (Type 0))
+
+(axiom (a) A)
+
+(define (ka) A a)
+
+(define (R) (Type 0) (productof (u U) (v B)))
+
+(axiom (f)
+  (->
+    ((_ : A)
+     (_ : A)
+     (_ : A)
+     (_ : A)
+     (_ : A)
+     (_ : A)
+     (_ : A)
+     (_ : A)
+     (_ : A)
+     (_ : A)
+     (_ : A))
+    R))
+
+(define (ka2) A a)
+
+(define (t)
+  (->
+    ((P : (-> ((_ : U)) (Type 0)))
+     (Q : (-> ((_ : R)) (Type 0)))
+     (_ : (P (extract (f a a a a a a a a a a ka) u)))
+     (_ : (Q (f a a a a a a a a a a ka))))
+    (productof
+      (0 (P (extract (f a a a a a a a a a a ka2) u)))
+      (1 (Q (f a a a a a a a a a a ka2)))))
+  (lambda (P Q x y) (product (0 x) (1 y))))

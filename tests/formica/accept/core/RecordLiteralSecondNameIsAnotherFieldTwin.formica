@@ -1,0 +1,10 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Both names are the type's (docs/kernel/theory.md, P3).
+;; Twin of reject/core/RecordLiteralSecondNameIsAnotherField.core.antt.
+
+(define (good)
+  (-> ((A : (Type 0)) (B : (Type 0)) (_ : A) (_ : B)) (productof (f A) (g B)))
+  (lambda (A B a b) (product (f a) (g b))))

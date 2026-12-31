@@ -1,0 +1,44 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Ill-typed text under hypotheses that cannot hold. Nothing is typed in a dead position: a premise under `[φ]` runs
+;; once for each disjunct of φ that the context allows, and with none it holds (docs/kernel/cubical.md, "Dead
+;; positions"). Each body below is ill typed on its own. Each is a raw term of the class of
+;; terms, and that is all that the walk asks of it (docs/kernel/raw-terms.md): one application takes an argument of
+;; any class, and the body of a line, the type of an `hcom` and the argument of `out_s` are places for terms.
+;; Ill-sorted text in such a position is still refused: reject/cubical/DeadProofLambdaBody, DeadTubeHoldsInterval.
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+;; an over-applied identity under λ[0 = 1]
+(define (underFalseProof)
+  (-> ((A : (Type 0)) (holds (= 0 1))) A)
+  (lambda (A (holds (= 0 1))) ((lambda (x) x) zero zero)))
+
+;; an ill-typed tube body on the false face of an hcom
+(define (falseTube)
+  (-> ((A : (Type 0)) (a : A)) A)
+  (lambda (A a) (hcom 0 1 A (((= 0 1) (z) (a a a))) a)))
+
+;; a system component on the face i = 1, under the hypothesis i = 0
+(define (deadComponent)
+  (-> ((A : (Type 0)) (a : A) (i : dim) (holds (= i 0))) A)
+  (lambda (A a (i : dim) (holds (= i 0)))
+    (system ((= i 0) a) ((= i 1) ((cube (j) a) a zero)))))
+
+;; out_s, coe, hcom and path application at nonsense, under i = 0 ∧ i = 1
+(define (deadOutS)
+  (-> ((A : (Type 0)) (a : A) (i : dim) (holds (and (= i 0) (= i 1)))) A)
+  (lambda (A a (i : dim) (holds (and (= i 0) (= i 1)))) (out-sub a)))
+
+(define (deadCoe)
+  (-> ((A : (Type 0)) (a : A) (i : dim) (holds (and (= i 0) (= i 1)))) A)
+  (lambda (A a (i : dim) (holds (and (= i 0) (= i 1)))) (coe 0 1 (z) a a)))
+
+(define (deadHcom)
+  (-> ((A : (Type 0)) (a : A) (i : dim) (holds (and (= i 0) (= i 1)))) A)
+  (lambda (A a (i : dim) (holds (and (= i 0) (= i 1)))) (hcom 0 1 a () a)))
+
+(define (deadPathApp)
+  (-> ((A : (Type 0)) (a : A) (i : dim) (holds (and (= i 0) (= i 1)))) A)
+  (lambda (A a (i : dim) (holds (and (= i 0) (= i 1)))) (at a 0)))

@@ -1,0 +1,12 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K1
+;; theory: J6.1
+;; twin: accept/theory/J6OutSIsTheBoundaryWhereTheFaceHolds.core.antt; broken: the hypothesis φ is left out (so the boundary is a total a)
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row J6: out_s(u) = a(*) holds UNDER φ, and nowhere else.
+
+(define (claim)
+  (-> ((φ : cof) (A : (Type 0)) (a : A) (y : (sub A (φ a))))
+    (path A (out-sub y) a))
+  (lambda ((φ : cof) A a y) (cube (_) a)))

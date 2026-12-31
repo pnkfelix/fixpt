@@ -1,0 +1,9 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A composite of types may lie in the greatest universe that can be written.
+
+(define (t)
+  (-> ((C : (Type 16777216)) (_ : C)) C)
+  (lambda (C x) (cap 0 0 C () x)))

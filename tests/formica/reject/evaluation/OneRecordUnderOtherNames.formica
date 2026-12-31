@@ -1,0 +1,16 @@
+;; expect: reject TypeMismatch thm
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Two records are one row only if every name and every value is the same. These hold x and y in one order, under other names.
+;; twin: accept/evaluation/OneRecordOfTheSameParts.core.antt; its `otherOrder`; broken: the second record's values have changed places.
+(data (T) () () (Type 0) (a) (b))
+
+(define (thm)
+  (->
+    ((x : T)
+     (y : T)
+     (Q : (-> ((_ : T)) (Type 0)))
+     (_ : (Q (extract (the (productof (u T) (v T)) (product (u x) (v y))) u))))
+    (Q (extract (the (productof (v T) (u T)) (product (v x) (u y))) u)))
+  (lambda (x y Q q) q))

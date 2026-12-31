@@ -1,0 +1,22 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Both clauses, i = 0 ∧ j = 0 and i = 0 ∧ j = 1, set i = 0, so the right endpoint p @ i is a under
+;; each, and the constant path at a fits (docs/kernel/cubical.md, "Entailment and the shape of the
+;; context").
+;; Twin of reject/cubical/FaceLambdaBodyFitsOnlyTheFirstClause.core.antt.
+
+(define (ok)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (b : A)
+     (p : (path A a b))
+     (i : dim)
+     (j : dim)
+     (holds (and (= i 0) (or (= j 0) (= j 1)))))
+    (path A a (at p i)))
+  (lambda
+    (A a b p (i : dim) (j : dim) (holds (and (= i 0) (or (= j 0) (= j 1)))))
+    (cube (_) a)))

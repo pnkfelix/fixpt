@@ -1,0 +1,44 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A binder re-entered forgets what was assumed of later dimensions (docs/kernel/cubical.md, the branch; interval.rs, Cof::restrict; Ev::under_binder).
+;; `v` is made where only j is in scope, so its line's binder z has level 1, and it is stuck there: the square q is known at a = 0 only.
+;; Then k is bound, at level 1 too, and k = 0 is assumed. Under j = 0 the line is z. V z Bool Bool not, and coe 0 1 along it is `not`
+;; (docs/kernel/universe.md "Coercion at V"). A branch that still held k's equation when the line's binder is re-entered would read it as z = 0:
+;; the line would be constantly Bool and the coercion the identity, and `Q x` would be accepted for `Q (not x)`.
+;; Twin of reject/universe/AnEquationOutlivesItsDimensionAtACoercion.core.antt
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (not)
+  (-> ((_ : Bool)) Bool)
+  (lambda (b) ((eliminator Bool 0) (lambda (_) Bool) false true b)))
+
+(define (IsEquivNot)
+  (Type 0)
+  (-> ((b : Bool)) ((inst is-contr 0) ((inst fiber 0) Bool Bool not b))))
+
+(define (notEquiv)
+  (-> ((_ : IsEquivNot)) ((inst equiv 0) Bool Bool))
+  (lambda (c) (product (0 not) (1 c))))
+
+(define (Sq)
+  (-> ((_ : IsEquivNot)) (Type 1))
+  (lambda (c) (ext (a b) (Type 0) ((= a 0) (V b Bool Bool (notEquiv c))))))
+
+(define (t)
+  (->
+    ((c : IsEquivNot)
+     (q : (Sq c))
+     (Q : (-> ((_ : Bool)) (Type 0)))
+     (qq : (-> ((x : Bool)) (Q x)))
+     (j : dim)
+     (x : (at q j 0))
+     (k : dim)
+     (holds (= k 0))
+     (holds (= j 0)))
+    (Q (not x)))
+  (lambda (c q Q qq (j : dim) x)
+    (let ((v : (at q j 1) (coe 0 1 (z) (at q j z) x)))
+      (lambda ((k : dim) (holds (= k 0)) (holds (= j 0))) (qq v)))))

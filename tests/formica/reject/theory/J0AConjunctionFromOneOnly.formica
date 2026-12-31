@@ -1,0 +1,18 @@
+;; expect: reject CofibrationNotEntailed claim
+;; stage: K1
+;; theory: J0.5a, C6.1, J0.3
+;; twin: accept/theory/J0AConjunctionFromBoth.core.antt; broken: the hypothesis ψ is left out
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J0's fifth rule: φ ∧ ψ is true EXACTLY when both are. φ alone does not
+;; give it. Nor does the third rule carry truth from φ to it: φ ∧ ψ entails φ and is not equal to it.
+
+(define (claim)
+  (->
+    ((φ : cof)
+     (ψ : cof)
+     (A : (Type 0))
+     (_ : (-> ((holds (and φ ψ))) A))
+     (holds φ))
+    A)
+  (lambda ((φ : cof) (ψ : cof) A u (holds φ)) (u holds)))

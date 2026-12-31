@@ -1,0 +1,29 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; An element that is a under three disjuncts stands at that subtype, and at the subtype on two of them
+;; (docs/kernel/theory.md, J6).
+;; Twin of reject/cubical/ElementOffItsSubtypeUnderAThirdDisjunct.core.antt.
+
+(define (good)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (i : dim)
+     (j : dim)
+     (k : dim)
+     (_ : (sub A ((or (= i 0) (= j 0) (= k 0)) a))))
+    (sub A ((or (= i 0) (= j 0) (= k 0)) a)))
+  (lambda (A a (i : dim) (j : dim) (k : dim) w) (in-sub (out-sub w))))
+
+(define (narrowed)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (i : dim)
+     (j : dim)
+     (k : dim)
+     (_ : (sub A ((or (= i 0) (= j 0) (= k 0)) a))))
+    (sub A ((or (= i 0) (= j 0)) a)))
+  (lambda (A a (i : dim) (j : dim) (k : dim) w) (in-sub (out-sub w))))

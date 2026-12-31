@@ -1,0 +1,60 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K2b
+;; theory: G8, 20
+;; twin: accept/theory/G8AtAnIndexedFamilyWithNoFace.core.antt; broken: a composite with no tube is put around the rebuilt constructor
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row G8: "With no face the hcom is not there". A composite with no tube
+;; is not its cap (section 20), so the coercion of a constructor that has no face is not such a
+;; composite.
+
+(data (Q) ((A : (Type 0)) (C : (Type 0)) (f : (-> ((_ : A)) C))) ((_ : C))
+  (Type 0)
+  (pt (a : A) (target (f a)))
+  (half (a : A) (x : (Q (f a))) (i : dim) (target (f a)) ((= i 0) x))
+  (diag (a : A) (i : dim) (j : dim) (target (f a)) ((= i j) (pt a)))
+  (ln (a : A) (i : dim) (target (f a))))
+
+(define (claim)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (C : (-> ((_ : dim)) (Type 0)))
+     (f : (-> ((z : dim) (_ : (A z))) (C z)))
+     (r : dim)
+     (s : dim)
+     (a : (A r))
+     (i : dim))
+    (path
+      (Q (A s) (C s) (f s) (coe r s (w) (C w) (f r a)))
+      (tcoe
+        r
+        s
+        (z)
+        (Q (A z) (C z) (f z))
+        ((f r a))
+        (ln (A r) (C r) (f r) a i))
+      (hcom
+        s
+        r
+        (Q (A s) (C s) (f s) (coe r s (w) (C w) (f r a)))
+        ()
+        (fcoe
+          s
+          r
+          (z)
+          (Q
+            (A s)
+            (C s)
+            (f s)
+            (coe z s (w) (C w) (f z (coe r z (v) (A v) a))))
+          (ln (A s) (C s) (f s) (coe r s (v) (A v) a) i)))))
+  (lambda (A C f (r : dim) (s : dim) a (i : dim))
+    (cube
+      (_)
+      (tcoe
+        r
+        s
+        (z)
+        (Q (A z) (C z) (f z))
+        ((f r a))
+        (ln (A r) (C r) (f r) a i)))))

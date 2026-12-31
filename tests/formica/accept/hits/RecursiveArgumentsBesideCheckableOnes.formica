@@ -1,0 +1,126 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Earlier path constructors are given checkable arguments and recursive ones together, three constructors
+;; deep: infinitary fields applied in two steps, λ faces, inner arguments made of outer ones
+;; (docs/kernel/hits.md, "External arguments are bound"). `idT` gives each constructor for its own method, at
+;; a constant motive, so it checks only if every dependent reading is the face itself.
+;; (The derivation binds no argument of an earlier path constructor: its method takes each as it is given.)
+(data (T) ((A : (Type 0)) (a : A)) () (Type 0)
+  (leaf (_ : A))
+  (nd (_ : T))
+  (sup (_ : (-> ((_ : A)) T)))
+  (l1
+    (h : (-> ((_ : A)) A))
+    (u : T)
+    (g : (-> ((_ : A)) T))
+    (k : (-> ((_ : A)) A))
+    (x : dim)
+    ((= x 0) (nd (g (h (k a)))))
+    ((= x 1) (nd u)))
+  (l2
+    (h : (-> ((_ : A)) A))
+    (g : (-> ((_ : (-> ((_ : A)) A)) (_ : A)) T))
+    (b : A)
+    (x : dim)
+    (y : dim)
+    ((= y 0)
+     (l1
+       (system (#t (lambda (c) (h c))))
+       (g (system (#t (lambda (c) (h b)))) (h b))
+       (g (system (#t h)))
+       (system (#t (lambda (c) b)))
+       x))
+    ((= y 1)
+     (l1
+       (system (#t (lambda (c) (h c))))
+       (l1
+         (system (#t (lambda (c) b)))
+         (g h b)
+         (lambda (e) (g (system (#t (lambda (c) e))) (h e)))
+         (system (#t h))
+         x)
+       (lambda (e)
+         (l1
+           (system (#t (lambda (c) e)))
+           (g h e)
+           (g (system (#t (lambda (c) (h e)))))
+           h
+           x))
+       (system (#t (lambda (c) b)))
+       x)))
+  (l3
+    (x : dim)
+    (y : dim)
+    (z : dim)
+    ((= z 0)
+     (l2
+       (system (#t (lambda (c) c)))
+       (lambda (φ e) (nd (leaf (φ e))))
+       (system (#t a))
+       x
+       y))
+    ((= z 1)
+     (l2
+       (system (#t (lambda (c) a)))
+       (lambda (φ e)
+         (l1
+           φ
+           (leaf e)
+           (lambda (c) (leaf (φ c)))
+           (system (#t (lambda (c) (φ e))))
+           y))
+       a
+       x
+       y))))
+
+(define (idT)
+  (-> ((A : (Type 0)) (a : A) (_ : (T A a))) (T A a))
+  (lambda (A a t)
+    ((eliminator T 0)
+     A
+     a
+     (lambda (_) (T A a))
+     (lambda (e) (leaf e))
+     (lambda (u hu) (nd hu))
+     (lambda (g hg) (sup hg))
+     (lambda (h u hu g hg k) (cube (x) (l1 A a h hu hg k x)))
+     (lambda (h g hg b) (cube (x y) (l2 A a h hg b x y)))
+     (cube (x y z) (l3 A a x y z))
+     t)))
+
+(define (n1)
+  (-> ((A : (Type 0)) (a : A) (x : dim) (y : dim) (z : dim)) (T A a))
+  (lambda (A a (x : dim) (y : dim) (z : dim)) (idT A a (l3 A a x y z))))
+
+(define (n2)
+  (-> ((A : (Type 0)) (a : A) (x : dim) (y : dim)) (T A a))
+  (lambda (A a (x : dim) (y : dim)) (idT A a (l3 A a x y 1))))
+
+(define (n3)
+  (-> ((A : (Type 0)) (a : A) (x : dim)) (T A a))
+  (lambda (A a (x : dim)) (idT A a (l3 A a x 1 1))))
+
+(define (n4)
+  (-> ((A : (Type 0)) (a : A)) (T A a))
+  (lambda (A a) (idT A a (l3 A a 0 1 1))))
+
+(define (n5)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (h : (-> ((_ : A)) A))
+     (g : (-> ((_ : (-> ((_ : A)) A)) (_ : A)) (T A a)))
+     (x : dim))
+    (T A a))
+  (lambda (A a h g (x : dim)) (idT A a (l2 A a h g a x 1))))
+
+(define (n6)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (h : (-> ((_ : A)) A))
+     (g : (-> ((_ : (-> ((_ : A)) A)) (_ : A)) (T A a))))
+    (T A a))
+  (lambda (A a h g) (idT A a (l2 A a h g a 0 1))))

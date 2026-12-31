@@ -1,0 +1,197 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Structural composition at a plain sort composes the constructor's fields along its telescope
+;; (docs/kernel/kan-data.md "Composition": an independent field by hcom, a dependent one "by `com`
+;; along its type instantiated at the earlier fields' fillers") in two telescope shapes the other
+;; kan-data fixtures do not have: (1) W's `sup : (s : S) → (P s → W S P) → W S P`, whose INFINITARY
+;; field is composed by com along the Π-line `z. P (fill_s z) → W S P` whose DOMAIN moves with the
+;; first field's filler (cubical.md's Π rule then coerces the argument backward along it); and (2) a
+;; constructor with a RECORD-typed field followed by a field over a PROJECTION of it, composed along
+;; `z. C (fill_pr z).a`. In both the composite must equal the hand-written one; in (1) the
+;; eliminator applied to the composite must compute through the rebuilt `sup`, its hypothesis the
+;; function `λ p. elim … (f' p)` over the composed field `f'` (docs/kernel/eliminators.md: an infinitary field's
+;; hypothesis is `((y:A) →ext a)ᴰ g = (y:A) → aᴰ (g y)`, passed as `λy. …` in the ι-rule); and under the tube's face everything collapses to the tube.
+
+(data (W) ((S : (Type 0)) (P : (-> ((_ : S)) (Type 0)))) () (Type 0)
+  (sup (s : S) (_ : (-> ((_ : (P s))) W))))
+
+;; (1) a composition problem at W that varies only in the function field, through a line of
+;; functions g : 𝕀 → P s0 → W S P, with cap sup s0 (g 0)
+(define (hcomW)
+  (->
+    ((S : (Type 0))
+     (P : (-> ((_ : S)) (Type 0)))
+     (s0 : S)
+     (g : (-> ((_ : dim) (_ : (P s0))) (W S P)))
+     (i : dim))
+    (W S P))
+  (lambda (S P s0 g (i : dim))
+    (hcom
+      0
+      1
+      (W S P)
+      (((= i 0) (j) (sup s0 (g 0))) ((= i 1) (j) (sup s0 (g j))))
+      (sup s0 (g 0)))))
+
+;; hand-written: field s by hcom at S — tubes and cap all s0, yet the filler `fillS … i z` is NOT s0:
+;; at the type variable S an hcom reduces only on r = s or a true tube face (docs/kernel/cubical.md,
+;; hcom's two equations; "At a neutral type both are stuck"), so it is a stuck composite and the line
+;; z. P (fillS … i z) → W S P, along which field f goes by com, has a DOMAIN that genuinely moves
+(define (fillS)
+  (-> ((S : (Type 0)) (s0 : S) (i : dim) (z : dim)) S)
+  (lambda (S s0 (i : dim) (z : dim))
+    (hcom 0 z S (((= i 0) (j) s0) ((= i 1) (j) s0)) s0)))
+
+(define (outF)
+  (->
+    ((S : (Type 0))
+     (P : (-> ((_ : S)) (Type 0)))
+     (s0 : S)
+     (g : (-> ((_ : dim) (_ : (P s0))) (W S P)))
+     (i : dim)
+     (_ : (P (fillS S s0 i 1))))
+    (W S P))
+  (lambda (S P s0 g (i : dim))
+    (hcom
+      0
+      1
+      (-> ((_ : (P (fillS S s0 i 1)))) (W S P))
+      (((= i 0)
+        (j)
+        (coe j 1 (z) (-> ((_ : (P (fillS S s0 i z)))) (W S P)) (g 0)))
+       ((= i 1)
+        (j)
+        (coe j 1 (z) (-> ((_ : (P (fillS S s0 i z)))) (W S P)) (g j))))
+      (coe 0 1 (z) (-> ((_ : (P (fillS S s0 i z)))) (W S P)) (g 0)))))
+
+(define (agree1)
+  (->
+    ((S : (Type 0))
+     (P : (-> ((_ : S)) (Type 0)))
+     (s0 : S)
+     (g : (-> ((_ : dim) (_ : (P s0))) (W S P)))
+     (i : dim))
+    (path (W S P) (hcomW S P s0 g i) (sup (fillS S s0 i 1) (outF S P s0 g i))))
+  (lambda (S P s0 g (i : dim)) (cube (_) (hcomW S P s0 g i))))
+
+;; the eliminator on the composite: ι through the rebuilt sup, hypothesis λ p. elim (outF … p)
+(define (count)
+  (->
+    ((S : (Type 0))
+     (P : (-> ((_ : S)) (Type 0)))
+     (M : (Type 0))
+     (node : (-> ((s : S) (_ : (-> ((_ : (P s))) M))) M))
+     (_ : (W S P)))
+    M)
+  (lambda (S P M node w)
+    ((eliminator W 0) S P (lambda (_) M) (lambda (s f fᴰ) (node s fᴰ)) w)))
+
+(define (elimAgree)
+  (->
+    ((S : (Type 0))
+     (P : (-> ((_ : S)) (Type 0)))
+     (M : (Type 0))
+     (node : (-> ((s : S) (_ : (-> ((_ : (P s))) M))) M))
+     (s0 : S)
+     (g : (-> ((_ : dim) (_ : (P s0))) (W S P)))
+     (i : dim))
+    (path
+      M
+      (count S P M node (hcomW S P s0 g i))
+      (node
+        (fillS S s0 i 1)
+        (lambda (p) (count S P M node (outF S P s0 g i p))))))
+  (lambda (S P M node s0 g (i : dim))
+    (cube (_) (count S P M node (hcomW S P s0 g i)))))
+
+;; under the face i = 1 the composite is the tube at 1, also after elimination
+(define (face1)
+  (->
+    ((S : (Type 0))
+     (P : (-> ((_ : S)) (Type 0)))
+     (M : (Type 0))
+     (node : (-> ((s : S) (_ : (-> ((_ : (P s))) M))) M))
+     (s0 : S)
+     (g : (-> ((_ : dim) (_ : (P s0))) (W S P)))
+     (i : dim)
+     (holds (= i 1)))
+    (path
+      M
+      (count S P M node (hcomW S P s0 g i))
+      (node s0 (lambda (p) (count S P M node (g 1 p))))))
+  (lambda (S P M node s0 g (i : dim) (holds (= i 1)))
+    (cube (_) (node s0 (lambda (p) (count S P M node (g 1 p)))))))
+
+;; (2) a record-typed field and a field over its projection
+(data (D)
+  ((A : (Type 0)) (B : (-> ((_ : A)) (Type 0))) (C : (-> ((_ : A)) (Type 0))))
+  ()
+  (Type 0)
+  (mk (pr : (productof (a A) (b (B a)))) (_ : (C (extract pr a)))))
+
+(define (hcomD)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : A)) (Type 0)))
+     (C : (-> ((_ : A)) (Type 0)))
+     (t : (-> ((_ : dim)) (productof (a A) (b (B a)))))
+     (c : (-> ((j : dim)) (C (extract (t j) a))))
+     (i : dim))
+    (D A B C))
+  (lambda (A B C t c (i : dim))
+    (hcom
+      0
+      1
+      (D A B C)
+      (((= i 0) (j) (mk (t 0) (c 0))) ((= i 1) (j) (mk (t j) (c j))))
+      (mk (t 0) (c 0)))))
+
+(define (fillPr)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : A)) (Type 0)))
+     (t : (-> ((_ : dim)) (productof (a A) (b (B a)))))
+     (i : dim)
+     (z : dim))
+    (productof (a A) (b (B a))))
+  (lambda (A B t (i : dim) (z : dim))
+    (hcom
+      0
+      z
+      (productof (a A) (b (B a)))
+      (((= i 0) (j) (t 0)) ((= i 1) (j) (t j)))
+      (t 0))))
+
+(define (outC)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : A)) (Type 0)))
+     (C : (-> ((_ : A)) (Type 0)))
+     (t : (-> ((_ : dim)) (productof (a A) (b (B a)))))
+     (c : (-> ((j : dim)) (C (extract (t j) a))))
+     (i : dim))
+    (C (extract (fillPr A B t i 1) a)))
+  (lambda (A B C t c (i : dim))
+    (hcom
+      0
+      1
+      (C (extract (fillPr A B t i 1) a))
+      (((= i 0) (j) (coe j 1 (z) (C (extract (fillPr A B t i z) a)) (c 0)))
+       ((= i 1) (j) (coe j 1 (z) (C (extract (fillPr A B t i z) a)) (c j))))
+      (coe 0 1 (z) (C (extract (fillPr A B t i z) a)) (c 0)))))
+
+(define (agree2)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : A)) (Type 0)))
+     (C : (-> ((_ : A)) (Type 0)))
+     (t : (-> ((_ : dim)) (productof (a A) (b (B a)))))
+     (c : (-> ((j : dim)) (C (extract (t j) a))))
+     (i : dim))
+    (path
+      (D A B C)
+      (hcomD A B C t c i)
+      (mk (fillPr A B t i 1) (outC A B C t c i))))
+  (lambda (A B C t c (i : dim)) (cube (_) (hcomD A B C t c i))))

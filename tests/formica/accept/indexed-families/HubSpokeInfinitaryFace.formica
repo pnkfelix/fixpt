@@ -1,0 +1,80 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; An indexed hub-and-spokes shape (docs/kernel/hits.md) whose i = 1 face is an INFINITARY
+;; recursive argument applied to an external term, f zero, with f : (k : ℕ) → Q A (add k n) — so
+;; the face's type Q A (add zero n) meets the target Q A n only by computation (ι at ℕ), both when
+;; the face is typed at the target's index (docs/kernel/signatures.md R4) and when its dependent
+;; reading fᴰ zero : P (add zero n) (f zero) is placed as the endpoint of the method's PathP over
+;; i. P n (spoke … i) (docs/kernel/eliminators.md: an infinitary field's hypothesis is a function,
+;; and "application [is read] homomorphically"). `E` ascribes the derived eliminator its
+;; hand-written type; toN uses it, spoke-β pins ι on spoke, and got-one pins a closed fold.
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (add)
+  (-> ((_ : ℕ) (_ : ℕ)) ℕ)
+  (lambda (m n)
+    ((eliminator ℕ 0) (lambda (_) ℕ) n (lambda (_ ih) (suc ih)) m)))
+
+(data (Q) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (pt (n : ℕ) (_ : A) (target n))
+  (hub (n : ℕ) (_ : (-> ((k : ℕ)) (Q (add k n)))) (target n))
+  (spoke
+    (n : ℕ)
+    (f : (-> ((k : ℕ)) (Q (add k n))))
+    (i : dim)
+    (target n)
+    ((= i 0) (hub n f))
+    ((= i 1) (f zero))))
+
+(define (E)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((n : ℕ) (_ : (Q A n))) (Type 0)))
+     (mpt : (-> ((n : ℕ) (a : A)) (P n (pt n a))))
+     (mhub
+       :
+       (->
+         ((n : ℕ)
+          (f : (-> ((k : ℕ)) (Q A (add k n))))
+          (fd : (-> ((k : ℕ)) (P (add k n) (f k)))))
+         (P n (hub n f))))
+     (msp
+       :
+       (->
+         ((n : ℕ)
+          (f : (-> ((k : ℕ)) (Q A (add k n))))
+          (fd : (-> ((k : ℕ)) (P (add k n) (f k)))))
+         (path-over (i) (P n (spoke A n f i)) (mhub n f fd) (fd zero))))
+     (n : ℕ)
+     (q : (Q A n)))
+    (P n q))
+  (lambda (A) ((eliminator Q 0) A)))
+
+;; into ℕ with a loop method that is a genuine path between the two prescribed endpoints:
+;; mhub … = fd zero definitionally here, so the constant path fits
+(define (toN)
+  (-> ((A : (Type 0)) (n : ℕ) (_ : (Q A n))) ℕ)
+  (lambda (A n q)
+    ((eliminator Q 0)
+     A
+     (lambda (_ _) ℕ)
+     (lambda (_ _) (suc zero))
+     (lambda (n f fd) (fd zero))
+     (lambda (n f fd) (cube (_) (fd zero)))
+     n
+     q)))
+
+(define (spoke-β)
+  (-> ((A : (Type 0)) (n : ℕ) (f : (-> ((k : ℕ)) (Q A (add k n)))) (i : dim))
+    (path ℕ (toN A n (spoke A n f i)) (toN A (add zero n) (f zero))))
+  (lambda (A n f (i : dim)) (cube (_) (toN A n (spoke A n f i)))))
+
+(define (ex)
+  (Q ℕ (suc zero))
+  (hub (suc zero) (lambda (k) (pt (add k (suc zero)) k))))
+
+(define (got) ℕ (toN ℕ (suc zero) ex))
+
+(define (got-one) (path ℕ got (suc zero)) (cube (_) (suc zero)))

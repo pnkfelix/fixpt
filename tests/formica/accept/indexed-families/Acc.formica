@@ -1,0 +1,72 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Accessibility and well-founded recursion as a checked definition (docs/kernel/signatures.md's
+;; `A, R ⊢ Acc`, whose element is an INDEX — indices only; docs/kernel/
+;; eliminators.md, the `Acc` instance). The constructor's one recursive
+;; argument is infinitary with two binders, `(y : A) → R y x → Acc A R y`, at an index that is
+;; one of those binders; its induction hypothesis is therefore the FUNCTION
+;; `λ y r. wfRec … y (h y r)`, and ι reads
+;;   elim P m x (acc x h) ≡ m x h (λ y r. elim P m y (h y r)).
+;; wfRec is that eliminator; `wfRec-β` states the unfolding for variables and is proved by refl,
+;; so it is checked by conversion through the hypothesis-at-an-index path of the evaluator. No
+;; termination checker is involved anywhere: recursion on R-smaller elements is an ordinary
+;; checked term over elim_Acc.
+
+(data (Id ℓ) ((A : (Type ℓ)) (a : A)) ((_ : A)) (Type ℓ) (refl (target a)))
+
+(data (Acc ℓ) ((A : (Type ℓ)) (R : (-> ((_ : A) (_ : A)) (Type ℓ)))) ((_ : A))
+  (Type ℓ)
+  (acc (x : A) (_ : (-> ((y : A) (_ : (R y x))) (Acc y))) (target x)))
+
+(define (wfRec ℓ κ)
+  (->
+    ((A : (Type ℓ))
+     (R : (-> ((_ : A) (_ : A)) (Type ℓ)))
+     (P : (-> ((_ : A)) (Type κ)))
+     (_ : (-> ((x : A) (_ : (-> ((y : A) (_ : (R y x))) (P y)))) (P x)))
+     (x : A)
+     (_ : ((inst Acc ℓ) A R x)))
+    (P x))
+  (lambda (A R P F x a)
+    ((eliminator Acc ℓ κ)
+     A
+     R
+     (lambda (x _) (P x))
+     (lambda (x h ih) (F x ih))
+     x
+     a)))
+
+(define (wfRec-β ℓ κ)
+  (->
+    ((A : (Type ℓ))
+     (R : (-> ((_ : A) (_ : A)) (Type ℓ)))
+     (P : (-> ((_ : A)) (Type κ)))
+     (F : (-> ((x : A) (_ : (-> ((y : A) (_ : (R y x))) (P y)))) (P x)))
+     (x : A)
+     (h : (-> ((y : A) (_ : (R y x))) ((inst Acc ℓ) A R y))))
+    ((inst Id κ)
+     (P x)
+     ((inst wfRec ℓ κ) A R P F x (acc x h))
+     (F x (lambda (y r) ((inst wfRec ℓ κ) A R P F y (h y r))))))
+  (lambda (A R P F x h) refl))
+
+;; the inversion principle, also just the eliminator: from Acc x, every R-predecessor is accessible
+(define (acc-inv ℓ)
+  (->
+    ((A : (Type ℓ))
+     (R : (-> ((_ : A) (_ : A)) (Type ℓ)))
+     (x : A)
+     (_ : ((inst Acc ℓ) A R x))
+     (y : A)
+     (_ : (R y x)))
+    ((inst Acc ℓ) A R y))
+  (lambda (A R x a)
+    ((eliminator Acc ℓ ℓ)
+     A
+     R
+     (lambda (x _) (-> ((y : A) (_ : (R y x))) ((inst Acc ℓ) A R y)))
+     (lambda (x h _) h)
+     x
+     a)))

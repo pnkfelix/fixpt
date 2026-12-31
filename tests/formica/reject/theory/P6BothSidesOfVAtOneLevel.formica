@@ -1,0 +1,24 @@
+;; expect: reject TypeMismatch claim
+;; stage: K3
+;; theory: P6.f, D5
+;; twin: accept/theory/P6AnEquivalenceWrittenOut.core.antt; broken: A is at α and B at β, and the fibers at their ⊔
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row P6: V_ℓ takes B : tp_ℓ and A : {r = 0}tp_ℓ at ONE ℓ. There is no
+;; cumulativity (D5).
+
+(define (claim α β)
+  (->
+    ((r : dim)
+     (A : (Type α))
+     (B : (Type β))
+     (e
+       :
+       (productof
+         (0 f (-> ((_ : A)) B))
+         (1
+           (-> ((y : B))
+             ((inst is-contr (max α β))
+              (productof (0 a A) (1 (path B (f a) y)))))))))
+    (Type β))
+  (lambda ((r : dim) A B e) (V r A B e)))

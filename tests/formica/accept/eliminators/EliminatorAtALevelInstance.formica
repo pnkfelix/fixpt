@@ -1,0 +1,70 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; f {1} is f's body with 1 for u (docs/kernel/theory.md, row Δ1), the eliminator's own level argument
+;; included: the motive's universe (docs/kernel/eliminators.md, "The eliminator"). b is a variable, so
+;; neither side computes and the two eliminators are compared part by part.
+
+(data (PUnit u) () () (Type u) (ptt))
+
+(data (Bool) () () (Type 0) (false) (true))
+
+(define (f u)
+  (-> ((_ : Bool)) (Type u))
+  (lambda (b)
+    ((eliminator Bool (+ u 1))
+     (lambda (_) (Type u))
+     (inst PUnit u)
+     (inst PUnit u)
+     b)))
+
+(define (same)
+  (-> ((b : Bool))
+    (path
+      (Type 1)
+      ((inst f 1) b)
+      ((eliminator Bool 2)
+       (lambda (_) (Type 1))
+       (inst PUnit 1)
+       (inst PUnit 1)
+       b)))
+  (lambda (b) (cube (_) ((inst f 1) b))))
+
+(define (sameUnder w)
+  (-> ((_ : (Type w)) (b : Bool))
+    (path
+      (Type 1)
+      ((inst f 1) b)
+      ((eliminator Bool 2)
+       (lambda (_) (Type 1))
+       (inst PUnit 1)
+       (inst PUnit 1)
+       b)))
+  (lambda (_ b) (cube (_) ((inst f 1) b))))
+
+;; an eliminator's two level arguments, under an instance, in the other order
+(data (L u) ((A : (Type u))) () (Type u) (nil) (cons (_ : A) (_ : L)))
+
+(define (g k u)
+  (-> ((A : (Type u)) (_ : ((inst L u) A))) (Type k))
+  (lambda (A l)
+    ((eliminator L u (+ k 1))
+     A
+     (lambda (_) (Type k))
+     (inst PUnit k)
+     (lambda (_ _ _) (inst PUnit k))
+     l)))
+
+(define (sameG)
+  (-> ((A : (Type 2)) (l : ((inst L 2) A)))
+    (path
+      (Type 0)
+      ((inst g 0 2) A l)
+      ((eliminator L 2 1)
+       A
+       (lambda (_) (Type 0))
+       (inst PUnit 0)
+       (lambda (_ _ _) (inst PUnit 0))
+       l)))
+  (lambda (A l) (cube (_) ((inst g 0 2) A l))))

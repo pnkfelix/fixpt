@@ -1,0 +1,262 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; In a dead position, one whose cofibration hypotheses cannot hold together, nothing is typed, and the raw term that
+;; stands there is read as the empty system `[]` (docs/kernel/cubical.md "Dead positions"). The first
+;; group has `[]` written in several kinds of dead position: until that decision it was the only text that might stand
+;; there. The second has positions that are dead in one clause of a disjunctive hypothesis and live in another: those
+;; are not dead, and what they hold is typed.
+
+;; a tube on a false face, and the same composition without the tube: equal
+(define (falseTube)
+  (-> ((A : (Type 0)) (a : A)) A)
+  (lambda (A a) (hcom 0 1 A (((= 0 1) (z) (system))) a)))
+
+(define (noTube)
+  (-> ((A : (Type 0)) (a : A)) (path A (falseTube A a) (hcom 0 1 A () a)))
+  (lambda (A a) (cube (i) (hcom 0 1 A () a))))
+
+(define (bottomTube)
+  (-> ((A : (Type 0)) (a : A)) A)
+  (lambda (A a) (hcom 0 1 A ((#f (z) (system))) a)))
+
+;; a partial element on a false cofibration: the type's codomain is dead too
+(define (underFalseProof)
+  (-> ((holds (= 0 1))) (system))
+  (lambda ((holds (= 0 1))) (system)))
+
+(define (contradiction)
+  (-> ((i : dim) (holds (and (= i 0) (= i 1)))) (system))
+  (lambda ((i : dim) (holds (and (= i 0) (= i 1)))) (system)))
+
+;; a component of a split, and of a system of types, on a face the hypothesis excludes
+(define (deadComponent)
+  (-> ((A : (Type 0)) (a : A) (i : dim) (holds (= i 0))) A)
+  (lambda (A a (i : dim) (holds (= i 0)))
+    (system ((= i 0) a) ((= i 1) (system)))))
+
+(define (deadTypeComponent)
+  (-> ((A : (Type 0)) (i : dim) (holds (= i 0))) (Type 0))
+  (lambda (A (i : dim) (holds (= i 0)))
+    (system ((= i 0) A) ((= i 1) (system)))))
+
+(define (afterTrueFace)
+  (-> ((A : (Type 0)) (a : A)) A)
+  (lambda (A a) (system (#t a) ((= 0 1) (system)))))
+
+;; a cubical subtype whose cofibration is false
+(define (emptyBoundary)
+  (-> ((A : (Type 0)) (a : A)) (sub A ((= 0 1) (system))))
+  (lambda (A a) (in-sub a)))
+
+;; a formal composite type, its box and its cap, under a hypothesis that excludes the tube's face
+(define (boxUnderAFace)
+  (-> ((A : (Type 0)) (a : A) (j : dim) (holds (= j 1)))
+    (hcom 0 1 (Type 0) (((= j 0) (z) (system))) A))
+  (lambda (A a (j : dim) (holds (= j 1)))
+    (box 0 1 A (((= j 0) (z) (system) (system))) a)))
+
+(define (capUnderAFace)
+  (->
+    ((A : (Type 0))
+     (j : dim)
+     (holds (= j 1))
+     (_ : (hcom 0 1 (Type 0) (((= j 0) (z) (system))) A)))
+    A)
+  (lambda (A (j : dim) (holds (= j 1)) b)
+    (cap 0 1 A (((= j 0) (z) (system))) b)))
+
+;; not dead: each component is live in one clause of the hypothesis
+(define (bothLive)
+  (-> ((A : (Type 0)) (a : A) (i : dim) (holds (or (= i 0) (= i 1)))) A)
+  (lambda (A a (i : dim) (holds (or (= i 0) (= i 1))))
+    (system ((= i 0) a) ((= i 1) a))))
+
+;; not dead: i = 0 ∧ j = 1 contradicts the clause i = j and is live in the clause k = 0
+(define (liveInTheOtherClause)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (i : dim)
+     (j : dim)
+     (k : dim)
+     (holds (or (= i j) (= k 0))))
+    A)
+  (lambda (A a (i : dim) (j : dim) (k : dim) (holds (or (= i j) (= k 0))))
+    (hcom 0 1 A (((and (= i 0) (= j 1)) (z) a)) a)))
+
+;; not dead: a face of an extension type with two clauses, its body a split on them
+(define (twoClauseFace)
+  (-> ((A : (Type 0)) (a : A)) (Type 0))
+  (lambda (A a)
+    (ext (i) A ((or (= i 0) (= i 1)) (system ((= i 0) a) ((= i 1) a))))))
+
+;; not dead: the inner face is on a dimension bound after the hypothesis was entered
+(define (laterDimension)
+  (-> ((A : (Type 0)) (a : A) (i : dim) (holds (= i 0)) (j : dim)) A)
+  (lambda (A a (i : dim) (holds (= i 0)) (j : dim))
+    (hcom 0 1 A (((= j 1) (z) a) ((= i j) (z) a)) a)))
+
+;; not dead: a cofibration variable can always hold
+(define (underAVariable)
+  (-> ((A : (Type 0)) (a : A) (α : cof) (i : dim) (holds (or α (= i 0)))) A)
+  (lambda (A a (α : cof) (i : dim) (holds (or α (= i 0))))
+    (hcom 0 1 A (((= i 1) (z) a)) a)))
+
+;; not dead, and cheap to see: the tube is passed over in all but one of the 2¹² branches
+(define (manyDisjunctions)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (i₀ : dim)
+     (i₁ : dim)
+     (i₂ : dim)
+     (i₃ : dim)
+     (i₄ : dim)
+     (i₅ : dim)
+     (i₆ : dim)
+     (i₇ : dim)
+     (i₈ : dim)
+     (i₉ : dim)
+     (j₀ : dim)
+     (j₁ : dim)
+     (holds (or (= i₀ 0) (= i₀ 1)))
+     (holds (or (= i₁ 0) (= i₁ 1)))
+     (holds (or (= i₂ 0) (= i₂ 1)))
+     (holds (or (= i₃ 0) (= i₃ 1)))
+     (holds (or (= i₄ 0) (= i₄ 1)))
+     (holds (or (= i₅ 0) (= i₅ 1)))
+     (holds (or (= i₆ 0) (= i₆ 1)))
+     (holds (or (= i₇ 0) (= i₇ 1)))
+     (holds (or (= i₈ 0) (= i₈ 1)))
+     (holds (or (= i₉ 0) (= i₉ 1)))
+     (holds (or (= j₀ 0) (= j₀ 1)))
+     (holds (or (= j₁ 0) (= j₁ 1))))
+    A)
+  (lambda
+    (A
+      a
+      (i₀ : dim)
+      (i₁ : dim)
+      (i₂ : dim)
+      (i₃ : dim)
+      (i₄ : dim)
+      (i₅ : dim)
+      (i₆ : dim)
+      (i₇ : dim)
+      (i₈ : dim)
+      (i₉ : dim)
+      (j₀ : dim)
+      (j₁ : dim)
+      (holds (or (= i₀ 0) (= i₀ 1)))
+      (holds (or (= i₁ 0) (= i₁ 1)))
+      (holds (or (= i₂ 0) (= i₂ 1)))
+      (holds (or (= i₃ 0) (= i₃ 1)))
+      (holds (or (= i₄ 0) (= i₄ 1)))
+      (holds (or (= i₅ 0) (= i₅ 1)))
+      (holds (or (= i₆ 0) (= i₆ 1)))
+      (holds (or (= i₇ 0) (= i₇ 1)))
+      (holds (or (= i₈ 0) (= i₈ 1)))
+      (holds (or (= i₉ 0) (= i₉ 1)))
+      (holds (or (= j₀ 0) (= j₀ 1)))
+      (holds (or (= j₁ 0) (= j₁ 1))))
+    (hcom
+      0
+      1
+      A
+      (((and
+          (= i₀ 0)
+          (= i₁ 0)
+          (= i₂ 0)
+          (= i₃ 0)
+          (= i₄ 0)
+          (= i₅ 0)
+          (= i₆ 0)
+          (= i₇ 0)
+          (= i₈ 0)
+          (= i₉ 0)
+          (= j₀ 0)
+          (= j₁ 0))
+        (z)
+        a))
+      a)))
+
+;; the same when the tube's face is itself a disjunction, so that no hypothesis settles the others at once
+(define (manyDisjunctionsAndOneMore)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (i₀ : dim)
+     (i₁ : dim)
+     (i₂ : dim)
+     (i₃ : dim)
+     (i₄ : dim)
+     (i₅ : dim)
+     (i₆ : dim)
+     (i₇ : dim)
+     (i₈ : dim)
+     (i₉ : dim)
+     (j₀ : dim)
+     (j₁ : dim)
+     (holds (or (= i₀ 0) (= i₀ 1)))
+     (holds (or (= i₁ 0) (= i₁ 1)))
+     (holds (or (= i₂ 0) (= i₂ 1)))
+     (holds (or (= i₃ 0) (= i₃ 1)))
+     (holds (or (= i₄ 0) (= i₄ 1)))
+     (holds (or (= i₅ 0) (= i₅ 1)))
+     (holds (or (= i₆ 0) (= i₆ 1)))
+     (holds (or (= i₇ 0) (= i₇ 1)))
+     (holds (or (= i₈ 0) (= i₈ 1)))
+     (holds (or (= i₉ 0) (= i₉ 1)))
+     (holds (or (= j₀ 0) (= j₀ 1)))
+     (holds (or (= j₁ 0) (= j₁ 1))))
+    A)
+  (lambda
+    (A
+      a
+      (i₀ : dim)
+      (i₁ : dim)
+      (i₂ : dim)
+      (i₃ : dim)
+      (i₄ : dim)
+      (i₅ : dim)
+      (i₆ : dim)
+      (i₇ : dim)
+      (i₈ : dim)
+      (i₉ : dim)
+      (j₀ : dim)
+      (j₁ : dim)
+      (holds (or (= i₀ 0) (= i₀ 1)))
+      (holds (or (= i₁ 0) (= i₁ 1)))
+      (holds (or (= i₂ 0) (= i₂ 1)))
+      (holds (or (= i₃ 0) (= i₃ 1)))
+      (holds (or (= i₄ 0) (= i₄ 1)))
+      (holds (or (= i₅ 0) (= i₅ 1)))
+      (holds (or (= i₆ 0) (= i₆ 1)))
+      (holds (or (= i₇ 0) (= i₇ 1)))
+      (holds (or (= i₈ 0) (= i₈ 1)))
+      (holds (or (= i₉ 0) (= i₉ 1)))
+      (holds (or (= j₀ 0) (= j₀ 1)))
+      (holds (or (= j₁ 0) (= j₁ 1))))
+    (hcom
+      0
+      1
+      A
+      (((and
+          (= i₀ 1)
+          (= i₁ 1)
+          (= i₂ 1)
+          (= i₃ 1)
+          (= i₄ 1)
+          (= i₅ 1)
+          (= i₆ 1)
+          (= i₇ 1)
+          (= i₈ 1)
+          (= i₉ 1)
+          (= j₀ 1)
+          (= j₁ 1)
+          (or (= i₀ i₁) (= i₁ i₂) (= i₂ i₃)))
+        (z)
+        a))
+      a)))

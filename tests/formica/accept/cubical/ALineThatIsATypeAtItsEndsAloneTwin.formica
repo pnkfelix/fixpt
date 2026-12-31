@@ -1,0 +1,13 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The nearby text that is well typed.
+
+(define (t)
+  (->
+    ((p : (path (Type 1) (Type 0) (Type 0)))
+     (f : (-> ((i : dim)) (Type 0)))
+     (_ : (f 0)))
+    (f 1))
+  (lambda (p f x) (coe 0 1 (i) (f i) x)))

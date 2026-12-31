@@ -1,0 +1,47 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; (twin of accept/core/ReplayNeSpill): two of the twelve frames swapped.
+(define (ap) (-> ((A : (Type 0)) (_ : A)) A) (lambda (A x) x))
+
+(define (F)
+  (-> ((_ : (Type 0))) (Type 0))
+  (lambda (N)
+    (->
+      ((_ : N)
+       (_ : N)
+       (_ : N)
+       (_ : N)
+       (_ : N)
+       (_ : N)
+       (_ : N)
+       (_ : N)
+       (_ : N)
+       (_ : N)
+       (_ : N)
+       (_ : N))
+      N)))
+
+(define (bad)
+  (->
+    ((N : (Type 0))
+     (h : (F N))
+     (x1 : N)
+     (x2 : N)
+     (x3 : N)
+     (x4 : N)
+     (x5 : N)
+     (x6 : N)
+     (x7 : N)
+     (x8 : N)
+     (x9 : N)
+     (x10 : N)
+     (x11 : N)
+     (x12 : N))
+    (path
+      N
+      (ap (F N) h x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12)
+      (h x1 x2 x3 x4 x5 x6 x7 x8 x10 x9 x11 x12)))
+  (lambda (N h x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12)
+    (cube (_) (h x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12))))

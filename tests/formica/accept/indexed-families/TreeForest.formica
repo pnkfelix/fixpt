@@ -1,0 +1,47 @@
+;; expect: accept
+;; stage: K2b
+;; nf: three
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A mutual declaration whose sorts have DIFFERENT index telescopes — rose trees unindexed,
+;; forests indexed by their length — written in the per-sort form `data A (ps) : T₁ | B : T₂`
+;; (the shared form `data A | B (ps) : T` gives every sort the same declared type). The kernel
+;; always allowed this (one telescope per sort, docs/kernel/signatures.md); the text format now
+;; says it. Each constructor targets its own sort at that sort's indices, and a recursive
+;; argument into the other sort is written at that sort's indices too.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data-group () ((A : (Type 0))) (Type 0) ((Tree) (Forest (_ : ℕ)))
+  (node (_ : A) (n : ℕ) (_ : (Forest n)) (target Tree))
+  (fnil (target Forest zero))
+  (fcons (n : ℕ) (_ : Tree) (_ : (Forest n)) (target Forest (suc n))))
+
+(define (add)
+  (-> ((_ : ℕ) (_ : ℕ)) ℕ)
+  (lambda (m n) ((eliminator ℕ 0) (lambda (_) ℕ) n (lambda (_ k) (suc k)) m)))
+
+;; the number of nodes, by the one mutual eliminator (two motives, three methods)
+(define (size)
+  (-> ((A : (Type 0)) (_ : (Tree A))) ℕ)
+  (lambda (A t)
+    ((eliminator Tree 0)
+     A
+     (lambda (_) ℕ)
+     (lambda (_ _) ℕ)
+     (lambda (a n f sf) (suc sf))
+     zero
+     (lambda (n t st f sf) (add st sf))
+     t)))
+
+(define (three)
+  ℕ
+  (size
+    ℕ
+    (node
+      zero
+      (suc (suc zero))
+      (fcons
+        (suc zero)
+        (node zero zero fnil)
+        (fcons zero (node zero zero fnil) fnil)))))

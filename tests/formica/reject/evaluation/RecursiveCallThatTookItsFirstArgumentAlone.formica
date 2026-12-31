@@ -1,0 +1,36 @@
+;; expect: reject TypeMismatch claim
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A call is noted only if the hypothesis took every argument at once. In ih p u it takes p alone. Noted with two
+;; entries, the field n would stand for p, and p for u, at a type where any two are equal. At a = suc c and b = suc d the two are λ _. c and λ _. d.
+;; Twin: accept/evaluation/RecursiveCallThatTookItsFirstArgumentAloneTwin.core.antt.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (T) () () (Type 0) (leaf) (node (_ : T) (_ : ℕ)))
+
+(define (claim)
+  (->
+    ((P : (-> ((_ : (-> ((_ : (productof))) ℕ))) (Type 0)))
+     (a : ℕ)
+     (b : ℕ)
+     (u : (productof)))
+    (let
+      ((f
+         :
+         (-> ((_ : T) (_ : ℕ) (_ : (productof)) (_ : (productof))) ℕ)
+         (lambda (t)
+           ((eliminator T 0)
+            (lambda (_) (-> ((_ : ℕ) (_ : (productof)) (_ : (productof))) ℕ))
+            (lambda (x u v) x)
+            (lambda (l ih n x)
+              ((eliminator ℕ 0)
+               (lambda (_) (-> ((_ : (productof)) (_ : (productof))) ℕ))
+               (lambda (u v) zero)
+               (lambda (p _ u) (ih p u))
+               x))
+            t))))
+      (-> ((_ : (P (f (node (node leaf zero) zero) (suc a) u))))
+        (P (f (node (node leaf zero) zero) (suc b) u)))))
+  (lambda (P a b u h) h))

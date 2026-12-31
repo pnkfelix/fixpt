@@ -1,0 +1,18 @@
+;; expect: accept
+;; stage: K1
+;; theory: J0.5b, J0.5c, C6.2
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J0's fifth rule with row C6: where φ ∧ ψ is true, φ is and ψ is.
+
+(define (row)
+  (->
+    ((φ : cof)
+     (ψ : cof)
+     (A : (Type 0))
+     (_ : (-> ((holds φ)) A))
+     (_ : (-> ((holds ψ)) A))
+     (holds (and φ ψ)))
+    (productof (0 A) (1 A)))
+  (lambda ((φ : cof) (ψ : cof) A u v (holds (and φ ψ)))
+    (product (0 (u holds)) (1 (v holds)))))

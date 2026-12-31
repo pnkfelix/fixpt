@@ -1,0 +1,39 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/extension-types.md §12, "The type of a stuck term", the row `n a`: `B[a/x]`, where `ty(n)` is `(x : A) → B`.
+
+(define (once)
+  (->
+    ((A : (Type 0))
+     (g : (-> ((_ : A)) A))
+     (f : (-> ((x : A)) (path A x (g x))))
+     (a : A))
+    (path A (at (f a) 1) (g a)))
+  (lambda (A g f a) (cube (_) (g a))))
+
+(define (twice)
+  (->
+    ((A : (Type 0)) (f : (-> ((x : A) (y : A)) (path A y x))) (a : A) (b : A))
+    (path A (at (f a b) 0) b))
+  (lambda (A f a b) (cube (_) b)))
+
+(define (at-a-dimension)
+  (->
+    ((A : (Type 0))
+     (h : (-> ((_ : dim)) A))
+     (f : (-> ((k : dim)) (path A (h k) (h k))))
+     (k : dim))
+    (path A (at (f k) 0) (h k)))
+  (lambda (A h f (k : dim)) (cube (_) (h k))))
+
+(define (out)
+  (->
+    ((A : (Type 0))
+     (φ : cof)
+     (g : (-> ((y : A)) (sub A (φ y))))
+     (y : A)
+     (holds φ))
+    (path A (out-sub (g y)) y))
+  (lambda (A (φ : cof) g y (holds φ)) (cube (_) y)))

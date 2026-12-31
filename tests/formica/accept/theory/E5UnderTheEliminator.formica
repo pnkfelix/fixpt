@@ -1,0 +1,23 @@
+;; expect: accept
+;; stage: K2a
+;; theory: E5
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Congruence: two stuck eliminators are equal, whatever heads their subjects, also at an argument.
+
+(data (Void) () () (Type 0))
+
+(define (row)
+  (->
+    ((A : (Type 0))
+     (P : (Type 0))
+     (n : (-> ((_ : P)) Void))
+     (p : P)
+     (y : Void)
+     (a : A))
+    (path
+      A
+      ((eliminator Void 0) (lambda (_) (-> ((_ : A)) A)) (n p) a)
+      ((eliminator Void 0) (lambda (_) (-> ((_ : A)) A)) y a)))
+  (lambda (A P n p y a)
+    (cube (_) ((eliminator Void 0) (lambda (_) (-> ((_ : A)) A)) y a))))

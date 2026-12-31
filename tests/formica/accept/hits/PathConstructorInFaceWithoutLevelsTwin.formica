@@ -1,0 +1,12 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The constructor at the declaration's level parameter.
+
+(data (T α) ((A : (Type α))) () (Type α)
+  (pt)
+  (seg (i : dim) ((= i 0) pt) ((= i 1) pt))
+  (ln (i : dim) ((= i 0) (seg i))))
+
+(define (use α) (-> ((A : (Type α))) ((inst T α) A)) (lambda (A) pt))

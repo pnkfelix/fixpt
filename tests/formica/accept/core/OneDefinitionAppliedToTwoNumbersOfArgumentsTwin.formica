@@ -1,0 +1,17 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Both sides are `g` at a call of one definition, `idf`, with three arguments on one side and two on the other.
+;; Unfolded, each is `s z` (docs/kernel/theory.md, Δ1 and P1).
+;; Twin of reject/core/OneDefinitionAppliedToTwoNumbersOfArguments.core.antt.
+
+(data (N) () () (Type 0) (z) (s (_ : N)))
+
+(define (g) (-> ((_ : N)) N) (lambda (y) y))
+
+(define (idf) (-> ((A : (Type 0)) (_ : A)) A) (lambda (A y) y))
+
+(define (thm)
+  (path N (g (idf (-> ((_ : N)) N) (lambda (y) (s y)) z)) (g (idf N (s z))))
+  (cube (_) (g (idf (-> ((_ : N)) N) (lambda (y) (s y)) z))))

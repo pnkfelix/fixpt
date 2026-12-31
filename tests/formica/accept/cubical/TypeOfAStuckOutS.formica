@@ -1,0 +1,58 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/extension-types.md §12, "The type of a stuck term", the row `out_s n`: `A`, where `ty(n)` is `A [φ ↦ u]`; and the
+;; evaluation of `out_s t` itself, which takes the system of `ty(t)`.
+
+(define (a-path-in-a-subtype)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (b : A)
+     (φ : cof)
+     (q : (path A a b))
+     (x : (sub (path A a b) (φ q))))
+    (path A (at (out-sub x) 0) a))
+  (lambda (A a b (φ : cof) q x) (cube (_) a)))
+
+(define (on-its-face)
+  (->
+    ((A : (Type 0))
+     (φ : cof)
+     (u : (-> ((holds φ)) A))
+     (x : (sub A (φ (u holds))))
+     (holds φ))
+    (path A (out-sub x) (u holds)))
+  (lambda (A (φ : cof) u x (holds φ)) (cube (_) (u holds))))
+
+(define (where-the-face-is-true)
+  (-> ((A : (Type 0)) (a : A) (x : (sub A (#t a)))) (path A (out-sub x) a))
+  (lambda (A a x) (cube (_) a)))
+
+(define (later)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (i : dim)
+     (x : (sub A ((= i 0) a)))
+     (holds (= i 0)))
+    (path A (out-sub x) a))
+  (lambda (A a (i : dim) x)
+    (let ((v : A (out-sub x))) (lambda ((holds (= i 0))) (cube (_) v)))))
+
+(define (twice)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (φ : cof)
+     (ψ : cof)
+     (x : (sub (sub A (φ a)) (ψ (in-sub a))))
+     (holds φ))
+    (path A (out-sub (out-sub x)) a))
+  (lambda (A a (φ : cof) (ψ : cof) x (holds φ)) (cube (_) a)))
+
+(define (beta)
+  (-> ((A : (Type 0)) (a : A) (φ : cof))
+    (path A (out-sub (the (sub A (φ a)) (in-sub a))) a))
+  (lambda (A a (φ : cof)) (cube (_) a)))

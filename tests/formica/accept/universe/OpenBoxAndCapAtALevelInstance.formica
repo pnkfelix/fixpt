@@ -1,0 +1,115 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A definition used at level arguments is its body with those levels put for its parameters
+;; (docs/kernel/theory.md, row Δ1). Asked of a box's sides and a cap's tubes where r, s and φ are variables, so
+;; that neither computes, and then under r = s and under φ, where row P7 says what each is equal to.
+
+(define (viaCap u)
+  (->
+    ((r : dim)
+     (s : dim)
+     (φ : cof)
+     (b
+       :
+       (-> ((_ : (Type (+ u 1))) (z : dim) (holds (or (= z r) φ))) (Type 0)))
+     (t
+       :
+       (hcom r s (Type 0) ((φ (z) (b (Type u) z holds))) (b (Type u) r holds))))
+    (b (Type u) r holds))
+  (lambda ((r : dim) (s : dim) (φ : cof) b t)
+    (cap r s (b (Type u) r holds) ((φ (z) (b (Type u) z holds))) t)))
+
+(define (capLands)
+  (->
+    ((r : dim)
+     (s : dim)
+     (φ : cof)
+     (b : (-> ((_ : (Type 6)) (z : dim) (holds (or (= z r) φ))) (Type 0)))
+     (t
+       :
+       (hcom r s (Type 0) ((φ (z) (b (Type 5) z holds))) (b (Type 5) r holds))))
+    (sub
+      (b (Type 5) r holds)
+      ((or (= r s) φ)
+       (system ((= r s) t) (φ (coe s r (z) (b (Type 5) z holds) t))))))
+  (lambda ((r : dim) (s : dim) (φ : cof) b t)
+    (in-sub ((inst viaCap 5) r s φ b t))))
+
+;; the cap is made first, where φ is a variable, and read under φ afterward
+(define (capMadeBeforeItsFace)
+  (->
+    ((r : dim)
+     (s : dim)
+     (φ : cof)
+     (b : (-> ((_ : (Type 6)) (z : dim) (holds (or (= z r) φ))) (Type 0)))
+     (t
+       :
+       (hcom r s (Type 0) ((φ (z) (b (Type 5) z holds))) (b (Type 5) r holds))))
+    (sub (b (Type 5) r holds) (φ (coe s r (z) (b (Type 5) z holds) t))))
+  (lambda ((r : dim) (s : dim) (φ : cof) b t)
+    (let ((y : (b (Type 5) r holds) ((inst viaCap 5) r s φ b t))) (in-sub y))))
+
+(define (viaBox u)
+  (->
+    ((r : dim)
+     (s : dim)
+     (φ : cof)
+     (b
+       :
+       (-> ((_ : (Type (+ u 1))) (z : dim) (holds (or (= z r) φ))) (Type 0)))
+     (x : (-> ((A : (Type (+ u 1))) (holds φ)) (b A s holds)))
+     (c
+       :
+       (-> ((A : (Type (+ u 1))))
+         (sub (b A r holds) (φ (coe s r (z) (b A z holds) (x A holds)))))))
+    (hcom r s (Type 0) ((φ (z) (b (Type u) z holds))) (b (Type u) r holds)))
+  (lambda ((r : dim) (s : dim) (φ : cof) b x c)
+    (box
+      r
+      s
+      (b (Type u) r holds)
+      ((φ (z) (b (Type u) z holds) (x (Type u) holds)))
+      (out-sub (c (Type u))))))
+
+(define (boxLands)
+  (->
+    ((r : dim)
+     (s : dim)
+     (φ : cof)
+     (b : (-> ((_ : (Type 6)) (z : dim) (holds (or (= z r) φ))) (Type 0)))
+     (x : (-> ((A : (Type 6)) (holds φ)) (b A s holds)))
+     (c
+       :
+       (-> ((A : (Type 6)))
+         (sub (b A r holds) (φ (coe s r (z) (b A z holds) (x A holds)))))))
+    (sub
+      (hcom r s (Type 0) ((φ (z) (b (Type 5) z holds))) (b (Type 5) r holds))
+      ((or (= r s) φ)
+       (system ((= r s) (out-sub (c (Type 5)))) (φ (x (Type 5) holds))))))
+  (lambda ((r : dim) (s : dim) (φ : cof) b x c)
+    (in-sub ((inst viaBox 5) r s φ b x c))))
+
+(define (sameBox)
+  (->
+    ((r : dim)
+     (s : dim)
+     (φ : cof)
+     (b : (-> ((_ : (Type 6)) (z : dim) (holds (or (= z r) φ))) (Type 0)))
+     (x : (-> ((A : (Type 6)) (holds φ)) (b A s holds)))
+     (c
+       :
+       (-> ((A : (Type 6)))
+         (sub (b A r holds) (φ (coe s r (z) (b A z holds) (x A holds)))))))
+    (path
+      (hcom r s (Type 0) ((φ (z) (b (Type 5) z holds))) (b (Type 5) r holds))
+      ((inst viaBox 5) r s φ b x c)
+      (box
+        r
+        s
+        (b (Type 5) r holds)
+        ((φ (z) (b (Type 5) z holds) (x (Type 5) holds)))
+        (out-sub (c (Type 5))))))
+  (lambda ((r : dim) (s : dim) (φ : cof) b x c)
+    (cube (_) ((inst viaBox 5) r s φ b x c))))

@@ -1,0 +1,20 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The frames that the evaluator builds (docs/soundness-ledger.md, I6): coe at a line of path types, applied. The evaluator builds p @ i with the line's ends at 0. On the right side the path that is coerced is η-expanded, and its p @ x takes the ends from the type of p.
+;; (It has no false twin: no text writes other ends after the dimension.)
+
+(define (row)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (a : (-> ((z : dim)) (A z)))
+     (b : (-> ((z : dim)) (A z)))
+     (p : (path (A 0) (a 0) (b 0)))
+     (i : dim))
+    (path
+      (A 1)
+      (at (coe 0 1 (z) (path (A z) (a z) (b z)) p) i)
+      (at (coe 0 1 (z) (path (A z) (a z) (b z)) (cube (x) (at p x))) i)))
+  (lambda (A a b p (i : dim))
+    (cube (_) (at (coe 0 1 (z) (path (A z) (a z) (b z)) p) i))))

@@ -1,0 +1,51 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; hcom at a Π, extension or record type whose codomain, family or field is a universe is well-typed
+;; by the Π, extension-type and record rules of docs/kernel/cubical.md whatever the codomain is, and
+;; the composite they push
+;; into the universe is the formal composite type of docs/kernel/universe.md — a type, so these
+;; definitions must be accepted.
+
+;; viaPi runs hcom at the extension type with no faces, Ext (j. Type 0) [].
+(define (viaPi)
+  (-> ((A : (Type 0)) (B : (Type 0)) (i : dim) (_ : dim)) (Type 0))
+  (lambda (A B (i : dim) (k : dim))
+    (at
+      (hcom 0 1 (ext (j) (Type 0)) (((= i 0) (z) (cube (j) A))) (cube (j) A))
+      k)))
+
+(define (viaFun)
+  (-> ((A : (Type 0)) (F : (-> ((_ : A)) (Type 0))) (i : dim) (_ : A))
+    (Type 0))
+  (lambda (A F (i : dim))
+    (hcom 0 1 (-> ((_ : A)) (Type 0)) (((= i 0) (z) F)) F)))
+
+(define (viaRec)
+  (-> ((A : (Type 0)) (a : A) (i : dim)) (productof (T (Type 0)) (t T)))
+  (lambda (A a (i : dim))
+    (hcom
+      0
+      1
+      (productof (T (Type 0)) (t T))
+      (((= i 0) (z) (product (T A) (t a))))
+      (product (T A) (t a)))))
+
+;; the stuck type can be named, coerced along (stuck), and reduces on its face
+(define (El)
+  (-> ((A : (Type 0)) (B : (Type 0)) (i : dim)) (Type 0))
+  (lambda (A B (i : dim)) (viaPi A B i 0)))
+
+(define (onFace)
+  (-> ((A : (Type 0)) (B : (Type 0)) (i : dim) (holds (= i 0)) (_ : A))
+    (El A B i))
+  (lambda (A B (i : dim) (holds (= i 0)) a) a))
+
+(define (stuckCoe)
+  (-> ((A : (Type 0)) (B : (Type 0)) (a : A)) (El A B 1))
+  (lambda (A B a) (coe 0 1 (i) (El A B i) a)))
+
+(define (secondField)
+  (-> ((A : (Type 0)) (a : A) (i : dim)) (extract (viaRec A a i) T))
+  (lambda (A a (i : dim)) (extract (viaRec A a i) t)))

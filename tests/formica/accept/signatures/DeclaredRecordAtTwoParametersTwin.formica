@@ -1,0 +1,12 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The two parameters are equal once the identity function is applied.
+
+(record (R) ((A : (Type 0))) (Type 0) (f A))
+
+(define (ok)
+  (-> ((A : (Type 0)) (_ : (R A)))
+    (R ((the (-> ((_ : (Type 0))) (Type 0)) (lambda (X) X)) A)))
+  (lambda (A r) r))

@@ -1,0 +1,13 @@
+;; expect: accept
+;; stage: K1
+;; theory: J5.i
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J5 with C3: the cofibration that λ [ψ]. writes is the form's φ up to
+;; equality of cofibrations, not letter for letter. (χ is not used: it is there for the refused
+;; fixtures beside this one.)
+
+(define (row)
+  (-> ((φ : cof) (ψ : cof) (χ : cof) (A : (Type 0)) (a : A) (holds (and φ ψ)))
+    A)
+  (lambda ((φ : cof) (ψ : cof) (χ : cof) A a (holds (and ψ φ))) a))

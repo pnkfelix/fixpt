@@ -1,0 +1,9 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; in_s checks agreement on EVERY clause of the subtype's cofibration: fine on i = 0, off on i = 1
+(define (bad)
+  (-> ((A : (Type 0)) (x : A) (y : A) (p : (path A x y)) (i : dim))
+    (sub A ((or (= i 0) (= i 1)) (system ((= i 0) x) ((= i 1) x)))))
+  (lambda (A x y p (i : dim)) (in-sub (at p i))))

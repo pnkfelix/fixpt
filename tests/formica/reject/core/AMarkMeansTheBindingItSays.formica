@@ -1,0 +1,10 @@
+;; expect: reject TypeMismatch t
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; source: docs/listing.md ("What a name means in core text"): x@1 is the outer x, of type B
+(data (N) () () (Type 0) (zero))
+
+(data (B) () () (Type 0) (tt))
+
+(define (t) (-> ((x : B) (x : N)) N) (lambda (x x~1) x))

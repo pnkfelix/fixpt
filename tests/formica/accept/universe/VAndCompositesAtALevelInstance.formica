@@ -1,0 +1,233 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A definition used at level arguments is its body with those levels put for its parameters
+;; (docs/kernel/theory.md, row Δ1). Asked of V, vin and vproj, at each end and at a variable, of box and cap
+;; on the diagonal, and of a box under its face.
+
+(define (vAtOne u) (Type (+ u 1)) (V 1 (system) (Type u) (system)))
+
+(define (atVAtOne)
+  (path (Type 6) (inst vAtOne 5) (Type 5))
+  (cube (_) (Type 5)))
+
+(define (vAtZero u)
+  (-> ((_ : ((inst equiv (+ u 1)) (Type u) (Type u)))) (Type (+ u 1)))
+  (lambda (e) (V 0 (Type u) (Type u) e)))
+
+(define (atVAtZero)
+  (-> ((e : ((inst equiv 6) (Type 5) (Type 5))))
+    (path (Type 6) ((inst vAtZero 5) e) (Type 5)))
+  (lambda (e) (cube (_) (Type 5))))
+
+(define (vinAtOne u)
+  (->
+    ((T : (-> ((_ : (Type (+ u 1)))) (Type 0)))
+     (a : (-> ((A : (Type (+ u 1)))) (T A))))
+    (T (Type u)))
+  (lambda (T a) (vin 1 (system) (T (Type u)) (system) (system) (a (Type u)))))
+
+(define (atVinAtOne)
+  (-> ((T : (-> ((_ : (Type 6))) (Type 0))) (a : (-> ((A : (Type 6))) (T A))))
+    (path (T (Type 5)) ((inst vinAtOne 5) T a) (a (Type 5))))
+  (lambda (T a) (cube (_) (a (Type 5)))))
+
+(define (vinAtZero u)
+  (->
+    ((T : (-> ((_ : (Type (+ u 1)))) (Type 0)))
+     (e : (-> ((A : (Type (+ u 1)))) ((inst equiv 0) (T A) (T A))))
+     (a : (-> ((A : (Type (+ u 1)))) (T A))))
+    (T (Type u)))
+  (lambda (T e a)
+    (vin
+      0
+      (T (Type u))
+      (T (Type u))
+      (e (Type u))
+      (a (Type u))
+      ((extract (e (Type u)) 0) (a (Type u))))))
+
+(define (atVinAtZero)
+  (->
+    ((T : (-> ((_ : (Type 6))) (Type 0)))
+     (e : (-> ((A : (Type 6))) ((inst equiv 0) (T A) (T A))))
+     (a : (-> ((A : (Type 6))) (T A))))
+    (path (T (Type 5)) ((inst vinAtZero 5) T e a) (a (Type 5))))
+  (lambda (T e a) (cube (_) (a (Type 5)))))
+
+(define (vprojAtOne u)
+  (->
+    ((T : (-> ((_ : (Type (+ u 1)))) (Type 0)))
+     (a : (-> ((A : (Type (+ u 1)))) (T A))))
+    (T (Type u)))
+  (lambda (T a) (vproj 1 (system) (T (Type u)) (system) (a (Type u)))))
+
+(define (atVprojAtOne)
+  (-> ((T : (-> ((_ : (Type 6))) (Type 0))) (a : (-> ((A : (Type 6))) (T A))))
+    (path (T (Type 5)) ((inst vprojAtOne 5) T a) (a (Type 5))))
+  (lambda (T a) (cube (_) (a (Type 5)))))
+
+(define (vprojAtZero u)
+  (->
+    ((T : (-> ((_ : (Type (+ u 1)))) (Type 0)))
+     (e : (-> ((A : (Type (+ u 1)))) ((inst equiv 0) (T A) (T A))))
+     (a : (-> ((A : (Type (+ u 1)))) (T A))))
+    (T (Type u)))
+  (lambda (T e a)
+    (vproj 0 (T (Type u)) (T (Type u)) (e (Type u)) (a (Type u)))))
+
+(define (atVprojAtZero)
+  (->
+    ((T : (-> ((_ : (Type 6))) (Type 0)))
+     (e : (-> ((A : (Type 6))) ((inst equiv 0) (T A) (T A))))
+     (a : (-> ((A : (Type 6))) (T A))))
+    (path
+      (T (Type 5))
+      ((inst vprojAtZero 5) T e a)
+      ((extract (e (Type 5)) 0) (a (Type 5)))))
+  (lambda (T e a) (cube (_) ((extract (e (Type 5)) 0) (a (Type 5))))))
+
+(define (boxOnTheDiagonal u)
+  (->
+    ((j : dim)
+     (T : (-> ((_ : (Type (+ u 1)))) (Type 0)))
+     (a : (-> ((A : (Type (+ u 1)))) (T A))))
+    (T (Type u)))
+  (lambda ((j : dim) T a)
+    (box
+      0
+      0
+      (T (Type u))
+      (((= j 0) (z) (T (Type u)) (a (Type u))))
+      (a (Type u)))))
+
+(define (atBox)
+  (->
+    ((j : dim)
+     (T : (-> ((_ : (Type 6))) (Type 0)))
+     (a : (-> ((A : (Type 6))) (T A))))
+    (path (T (Type 5)) ((inst boxOnTheDiagonal 5) j T a) (a (Type 5))))
+  (lambda ((j : dim) T a) (cube (_) (a (Type 5)))))
+
+(define (boxUnderItsFace u)
+  (->
+    ((T : (-> ((_ : (Type (+ u 1)))) (Type 0)))
+     (a : (-> ((A : (Type (+ u 1)))) (T A))))
+    (T (Type u)))
+  (lambda (T a)
+    (box
+      0
+      1
+      (T (Type u))
+      ((#t (z) (T (Type u)) (a (Type u))))
+      (coe 1 0 (z) (T (Type u)) (a (Type u))))))
+
+(define (atBoxUnderItsFace)
+  (-> ((T : (-> ((_ : (Type 6))) (Type 0))) (a : (-> ((A : (Type 6))) (T A))))
+    (path (T (Type 5)) ((inst boxUnderItsFace 5) T a) (a (Type 5))))
+  (lambda (T a) (cube (_) (a (Type 5)))))
+
+(define (capOnTheDiagonal u)
+  (->
+    ((j : dim)
+     (T : (-> ((_ : (Type (+ u 1)))) (Type 0)))
+     (a : (-> ((A : (Type (+ u 1)))) (T A))))
+    (T (Type u)))
+  (lambda ((j : dim) T a)
+    (cap 0 0 (T (Type u)) (((= j 0) (z) (T (Type u)))) (a (Type u)))))
+
+(define (atCap)
+  (->
+    ((j : dim)
+     (T : (-> ((_ : (Type 6))) (Type 0)))
+     (a : (-> ((A : (Type 6))) (T A))))
+    (path (T (Type 5)) ((inst capOnTheDiagonal 5) j T a) (a (Type 5))))
+  (lambda ((j : dim) T a) (cube (_) (a (Type 5)))))
+
+(define (viaV u)
+  (->
+    ((i : dim)
+     (T : (-> ((_ : (Type (+ u 1)))) (Type 0)))
+     (e : (-> ((A : (Type (+ u 1)))) ((inst equiv 0) (T A) (T A)))))
+    (Type 0))
+  (lambda ((i : dim) T e) (V i (T (Type u)) (T (Type u)) (e (Type u)))))
+
+(define (atV)
+  (->
+    ((i : dim)
+     (T : (-> ((_ : (Type 6))) (Type 0)))
+     (e : (-> ((A : (Type 6))) ((inst equiv 0) (T A) (T A)))))
+    (path
+      (Type 0)
+      ((inst viaV 5) i T e)
+      (V i (T (Type 5)) (T (Type 5)) (e (Type 5)))))
+  (lambda ((i : dim) T e)
+    (cube (_) (V i (T (Type 5)) (T (Type 5)) (e (Type 5))))))
+
+(define (viaVin u)
+  (->
+    ((i : dim)
+     (T : (-> ((_ : (Type (+ u 1)))) (Type 0)))
+     (e : (-> ((A : (Type (+ u 1)))) ((inst equiv 0) (T A) (T A))))
+     (a : (-> ((A : (Type (+ u 1)))) (T A))))
+    (V i (T (Type u)) (T (Type u)) (e (Type u))))
+  (lambda ((i : dim) T e a)
+    (vin
+      i
+      (T (Type u))
+      (T (Type u))
+      (e (Type u))
+      (a (Type u))
+      ((extract (e (Type u)) 0) (a (Type u))))))
+
+(define (atVin)
+  (->
+    ((i : dim)
+     (T : (-> ((_ : (Type 6))) (Type 0)))
+     (e : (-> ((A : (Type 6))) ((inst equiv 0) (T A) (T A))))
+     (a : (-> ((A : (Type 6))) (T A))))
+    (path
+      (V i (T (Type 5)) (T (Type 5)) (e (Type 5)))
+      ((inst viaVin 5) i T e a)
+      (vin
+        i
+        (T (Type 5))
+        (T (Type 5))
+        (e (Type 5))
+        (a (Type 5))
+        ((extract (e (Type 5)) 0) (a (Type 5))))))
+  (lambda ((i : dim) T e a)
+    (cube
+      (_)
+      (vin
+        i
+        (T (Type 5))
+        (T (Type 5))
+        (e (Type 5))
+        (a (Type 5))
+        ((extract (e (Type 5)) 0) (a (Type 5)))))))
+
+(define (viaVproj u)
+  (->
+    ((i : dim)
+     (T : (-> ((_ : (Type (+ u 1)))) (Type 0)))
+     (e : (-> ((A : (Type (+ u 1)))) ((inst equiv 0) (T A) (T A))))
+     (t : (V i (T (Type u)) (T (Type u)) (e (Type u)))))
+    (T (Type u)))
+  (lambda ((i : dim) T e t)
+    (vproj i (T (Type u)) (T (Type u)) (e (Type u)) t)))
+
+;; the value is made first (bound by a let), where i is a variable, and read under i's faces afterward
+(define (vprojLands)
+  (->
+    ((i : dim)
+     (T : (-> ((_ : (Type 6))) (Type 0)))
+     (e : (-> ((A : (Type 6))) ((inst equiv 0) (T A) (T A))))
+     (t : (V i (T (Type 5)) (T (Type 5)) (e (Type 5)))))
+    (sub
+      (T (Type 5))
+      ((or (= i 0) (= i 1))
+       (system ((= i 0) ((extract (e (Type 5)) 0) t)) ((= i 1) t)))))
+  (lambda ((i : dim) T e t)
+    (let ((y : (T (Type 5)) ((inst viaVproj 5) i T e t))) (in-sub y))))

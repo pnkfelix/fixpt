@@ -1,0 +1,29 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The reader weakens both endpoints of a path type under the path's binder (Terms::pathp, Terms::shift). Here an endpoint is a `let` whose
+;; body mentions the variable it binds and the variables bound just outside the path type: the first keeps its index, the others are raised.
+;; With the cutoff not raised under `let` y is taken for the path's dimension and this file is refused.
+;; None of the 305 core fixtures with a path in them saw that fault.
+(define (t)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (f : (-> ((_ : A) (_ : B)) A))
+     (b : B)
+     (a : A))
+    (path A (let ((y : B b)) (f a y)) (f a b)))
+  (lambda (A B f b a) (cube (_) (f a b))))
+
+(define (u)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (f : (-> ((_ : A) (_ : B)) A))
+     (b : B)
+     (a : A)
+     (q : (path A (let ((y : B b)) (f a y)) a))
+     (r : dim))
+    A)
+  (lambda (A B f b a q (r : dim)) (at q r)))

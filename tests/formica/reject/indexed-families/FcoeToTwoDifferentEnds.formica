@@ -1,0 +1,20 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; fcoe r s (z. X ps ē) t is a VALUE of an indexed sort unless r = s, also along a constant index
+;; line (docs/kernel/kan-data.md "Why fcoe along a judgmentally constant index line cannot
+;; reduce"). Values are equal when all their parts are: r, s, the line and the argument
+;; (Cavallo–Harper Fig. 4). The line is constant so that both sides have the type Id A a a; the
+;; ends i and j are distinct generic dimensions.
+;; Twin: accept/indexed-families/FcoeToTwoDifferentEndsTwin.core.antt.
+
+(data (Id) ((A : (Type 0)) (a : A)) ((b : A)) (Type 0) (refl (target a)))
+
+(define (bad)
+  (-> ((A : (Type 0)) (a : A) (i : dim) (j : dim))
+    (path
+      (Id A a a)
+      (fcoe 0 i (z) (Id A a a) refl)
+      (fcoe 0 j (z) (Id A a a) refl)))
+  (lambda (A a (i : dim) (j : dim)) (cube (_) (fcoe 0 i (z) (Id A a a) refl))))

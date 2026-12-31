@@ -1,0 +1,11 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; At a sort without indices the coercion along a line of parameters is written coe.
+
+(data (List) ((A : (Type 0))) () (Type 0) (nil) (cons (_ : A) (_ : List)))
+
+(define (ok)
+  (-> ((A : (-> ((_ : dim)) (Type 0))) (xs : (List (A 0)))) (List (A 1)))
+  (lambda (A xs) (coe 0 1 (z) (List (A z)) xs)))

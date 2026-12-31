@@ -1,0 +1,141 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Conversion takes `λ x̄. f x̄` for `f` where `f` names none of `x̄`. Each path below is true by η. From `twice` on
+;; `f` names one of them, so the closure has to be compared under its binders. In `late` it stands past the 32 nodes that are read.
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (id) (-> ((_ : ℕ)) ℕ) (lambda (n) n))
+
+(define (one)
+  (-> ((f : (-> ((_ : ℕ)) ℕ))) (path (-> ((_ : ℕ)) ℕ) (lambda (x) (f x)) f))
+  (lambda (f) (cube (_) f)))
+
+(define (two)
+  (-> ((f : (-> ((_ : ℕ) (_ : ℕ) (_ : ℕ)) ℕ)) (a : ℕ))
+    (path (-> ((_ : ℕ) (_ : ℕ)) ℕ) (lambda (x y) (f a x y)) (f a)))
+  (lambda (f a) (cube (_) (f a))))
+
+(define (twice)
+  (-> ((f : (-> ((_ : ℕ) (_ : ℕ)) ℕ)))
+    (path (-> ((_ : ℕ)) ℕ) (lambda (x) (f x x)) (lambda (y) (id (f y y)))))
+  (lambda (f) (cube (_) (lambda (z) (id (f z z))))))
+
+(define (first)
+  (-> ((f : (-> ((_ : ℕ) (_ : ℕ) (_ : ℕ)) ℕ)))
+    (path
+      (-> ((_ : ℕ) (_ : ℕ)) ℕ)
+      (lambda (x y) (f y x y))
+      (lambda (x y) (id (f y x y)))))
+  (lambda (f) (cube (_) (lambda (x y) (id (f y x y))))))
+
+(define (head)
+  (path
+    (-> ((_ : (-> ((_ : ℕ)) ℕ)) (_ : (-> ((_ : ℕ)) ℕ)) (_ : ℕ)) ℕ)
+    (lambda (g h x) (g x))
+    (lambda (g h) g))
+  (cube (_) (lambda (g h) g)))
+
+(define (self)
+  (path
+    (-> ((_ : (-> ((_ : (-> ((_ : ℕ)) ℕ))) ℕ)) (_ : (-> ((_ : ℕ)) ℕ))) ℕ)
+    (lambda (g h) (g h))
+    (lambda (g) g))
+  (cube (_) (lambda (g) g)))
+
+(define (big)
+  ℕ
+  (suc
+    (suc
+      (suc
+        (suc
+          (suc
+            (suc
+              (suc
+                (suc
+                  (suc
+                    (suc
+                      (suc
+                        (suc
+                          (suc
+                            (suc
+                              (suc
+                                (suc
+                                  (suc
+                                    (suc
+                                      (suc
+                                        (suc
+                                          (suc
+                                            (suc
+                                              (suc
+                                                (suc
+                                                  (suc
+                                                    (suc
+                                                      (suc
+                                                        (suc
+                                                          (suc
+                                                            (suc
+                                                              (suc
+                                                                (suc
+                                                                  (suc
+                                                                    (suc
+                                                                      (suc
+                                                                        (suc
+                                                                          (suc
+                                                                            (suc
+                                                                              (suc
+                                                                                (suc
+                                                                                  zero)))))))))))))))))))))))))))))))))))))))))
+
+(define (late)
+  (-> ((f : (-> ((_ : ℕ) (_ : ℕ) (_ : ℕ)) ℕ)))
+    (path
+      (-> ((_ : ℕ)) ℕ)
+      (lambda (x)
+        (f
+          x
+          (suc
+            (suc
+              (suc
+                (suc
+                  (suc
+                    (suc
+                      (suc
+                        (suc
+                          (suc
+                            (suc
+                              (suc
+                                (suc
+                                  (suc
+                                    (suc
+                                      (suc
+                                        (suc
+                                          (suc
+                                            (suc
+                                              (suc
+                                                (suc
+                                                  (suc
+                                                    (suc
+                                                      (suc
+                                                        (suc
+                                                          (suc
+                                                            (suc
+                                                              (suc
+                                                                (suc
+                                                                  (suc
+                                                                    (suc
+                                                                      (suc
+                                                                        (suc
+                                                                          (suc
+                                                                            (suc
+                                                                              (suc
+                                                                                (suc
+                                                                                  (suc
+                                                                                    (suc
+                                                                                      (suc
+                                                                                        (suc
+                                                                                          zero))))))))))))))))))))))))))))))))))))))))
+          x))
+      (lambda (y) (id (f y big y)))))
+  (lambda (f) (cube (_) (lambda (z) (id (f z big z))))))

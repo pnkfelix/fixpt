@@ -1,0 +1,57 @@
+;; expect: accept
+;; stage: K2a
+;; nf: sixteen
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The natural numbers as a data declaration (docs/kernel/signatures.md, "Familiar cases":
+;; ℕ : N : · →Ext U, zero : N, suc : (n : N) → N) and arithmetic through the derived
+;; eliminator only (docs/kernel/eliminators.md: elim P m_z m_s (suc n) ≡ m_s n (elim P m_z m_s n),
+;; the hypothesis passed lazily). `elim ℕ {κ}` takes the motive's universe as its one level
+;; argument. The normal form of `sixteen` pins that ι computes.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (one) ℕ (suc zero))
+
+(define (add)
+  (-> ((_ : ℕ) (_ : ℕ)) ℕ)
+  (lambda (m n)
+    ((eliminator ℕ 0) (lambda (_) ℕ) n (lambda (k ih) (suc ih)) m)))
+
+(define (mul)
+  (-> ((_ : ℕ) (_ : ℕ)) ℕ)
+  (lambda (m n)
+    ((eliminator ℕ 0) (lambda (_) ℕ) zero (lambda (k ih) (add n ih)) m)))
+
+(define (two) ℕ (add one one))
+
+(define (four) ℕ (mul two two))
+
+(define (sixteen) ℕ (mul four four))
+
+;; large elimination: a type by recursion on a number
+(define (Iter)
+  (-> ((_ : (Type 0)) (_ : ℕ)) (Type 0))
+  (lambda (A n)
+    ((eliminator ℕ 1)
+     (lambda (_) (Type 0))
+     A
+     (lambda (k T) (-> ((_ : A)) T))
+     n)))
+
+;; Iter A 2 is A → A → A, definitionally
+(define (constTwice)
+  (-> ((A : (Type 0)) (_ : A)) (Iter A two))
+  (lambda (A a x y) a))
+
+;; definitional equalities stated in-language (EqN f g is inhabited by λ P p. p iff f ≡ g)
+(define (EqN)
+  (-> ((_ : ℕ) (_ : ℕ)) (Type 1))
+  (lambda (m n) (-> ((P : (-> ((_ : ℕ)) (Type 0))) (_ : (P m))) (P n))))
+
+(define (addTwoTwo) (EqN (add two two) four) (lambda (P p) p))
+
+;; a stuck eliminator: add m two does not reduce, add two m does (by two ι steps)
+(define (addTwoLeft)
+  (-> ((m : ℕ)) (EqN (add two m) (suc (suc m))))
+  (lambda (m P p) p))

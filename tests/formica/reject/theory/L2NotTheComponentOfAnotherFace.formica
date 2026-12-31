@@ -1,0 +1,13 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K1
+;; theory: L2.1
+;; twin: accept/theory/L2TheSplitIsItsComponentWhereAFaceHolds.core.antt; broken: the face of the component named holds under one disjunct only
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row L2: the split equals tₖ WHERE φₖ HOLDS. Under i = 1 this one is b,
+;; not a.
+
+(define (claim)
+  (-> ((A : (Type 0)) (a : A) (b : A) (i : dim) (holds (or (= i 0) (= i 1))))
+    (path A (system ((= i 0) a) ((= i 1) b)) a))
+  (lambda (A a b (i : dim) (holds (or (= i 0) (= i 1)))) (cube (_) a)))

@@ -1,0 +1,45 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The honest twin of reject/indexed-families/LoopToIdNotRefl.core.antt: the circle's loop taken to
+;; Id S¹ base base by the Path→Id map and back to a path by J (docs/kernel/indexed-families.md:
+;; "the types are equivalent — CH §7.6 give the maps and leave the round trips to the reader; we
+;; make them a fixture"). Path→Id is coe in `Id A a –`, the value fcoe ∘ tcoe at the indexed sort
+;; (docs/kernel/kan-data.md "Coercion"): pathToId loop is an fcoe of refl along `i. Id S¹ base
+;; (loop i)`, not refl (the reject twin), and J computes on it by coe in the motive
+;; (docs/kernel/eliminators.md, the third computation rule), so `around` is loop up to a path —
+;; a composite whose x = 1 tube is loop, over a cap that is itself a constant composite at base
+;; (refl · loop, in effect) — and not ⟨_⟩ base
+;; (reject/indexed-families/LoopThroughIdNotConstant.core.antt).
+(data (S¹) () () (Type 0)
+  (base)
+  (loop (i : dim) ((= i 0) base) ((= i 1) base)))
+
+(data (Unit) () () (Type 0) (tt))
+
+(data (Id) ((A : (Type 0)) (a : A)) ((_ : A)) (Type 0) (refl (target a)))
+
+;; Path→Id is transport of refl in `Id A a –`; coe at the indexed sort is the value fcoe ∘ tcoe
+;; (docs/kernel/kan-data.md "Coercion"). Written beneath a Π from when coe headed by Id was refused;
+;; the detour is harmless and kept.
+(define (pathToId)
+  (-> ((A : (Type 0)) (a : A) (b : A) (_ : (path A a b))) (Id A a b))
+  (lambda (A a b p)
+    ((coe 0 1 (i) (-> ((_ : Unit)) (Id A a (at p i))) (lambda (_) refl)) tt)))
+
+(define (idToPath)
+  (-> ((A : (Type 0)) (a : A) (b : A) (_ : (Id A a b))) (path A a b))
+  (lambda (A a b q)
+    ((eliminator Id 0) A a (lambda (b _) (path A a b)) (cube (_) a) b q)))
+
+(define (loopId)
+  (Id S¹ base base)
+  (pathToId S¹ base base (cube (i) (loop i))))
+
+(define (around) (path S¹ base base) (idToPath S¹ base base loopId))
+
+;; on refl itself the composite does compute, by J's ι: the constant path
+(define (onRefl)
+  (path (path S¹ base base) (idToPath S¹ base base refl) (cube (_) base))
+  (cube (_) (cube (_) base)))

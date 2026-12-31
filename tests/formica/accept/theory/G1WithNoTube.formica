@@ -1,0 +1,13 @@
+;; expect: accept
+;; stage: K2a
+;; theory: G1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row G1 at φ = ⊥: hcom with no tube still goes under the constructor.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (row)
+  (-> ((r : dim) (s : dim) (n : ℕ))
+    (path ℕ (hcom r s ℕ () (suc n)) (suc (hcom r s ℕ () n))))
+  (lambda ((r : dim) (s : dim) n) (cube (_) (hcom r s ℕ () (suc n)))))

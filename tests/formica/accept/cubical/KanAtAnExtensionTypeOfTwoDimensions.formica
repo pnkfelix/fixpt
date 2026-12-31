@@ -1,0 +1,66 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; coe and hcom at an extension type of TWO dimensions, written out (docs/kernel/cubical.md, "The Kan operations", the lines Ext;
+;; docs/kernel/theory.md, rows HE.1a and HE.2). The family and the boundary tell the two dimensions apart, so a rule that put the
+;; first for both, or the two in the other order, would give another term.
+;; fixtures/accept/theory/HE1aCoeAtAnExtensionType.core.antt and HE2HcomAtAnExtensionType.core.antt have one dimension.
+
+(define (coe-row)
+  (->
+    ((A : (-> ((_ : dim) (_ : dim) (_ : dim)) (Type 0)))
+     (u : (-> ((z : dim) (j : dim)) (A z 0 j)))
+     (r : dim)
+     (s : dim)
+     (e : (ext (i j) (A r i j) ((= i 0) (u r j)))))
+    (path
+      (ext (i j) (A s i j) ((= i 0) (u s j)))
+      (coe r s (z) (ext (i j) (A z i j) ((= i 0) (u z j))) e)
+      (cube
+        (i j)
+        (hcom
+          r
+          s
+          (A s i j)
+          (((= i 0) (z) (coe z s (w) (A w i j) (u z j))))
+          (coe r s (w) (A w i j) (at e i j))))))
+  (lambda (A u (r : dim) (s : dim) e)
+    (cube (_) (coe r s (z) (ext (i j) (A z i j) ((= i 0) (u z j))) e))))
+
+(define (hcom-row)
+  (->
+    ((A : (-> ((_ : dim) (_ : dim)) (Type 0)))
+     (u : (-> ((j : dim)) (A 0 j)))
+     (r : dim)
+     (s : dim)
+     (ψ : cof)
+     (t
+       :
+       (-> ((z : dim) (holds (or (= z r) ψ)))
+         (ext (i j) (A i j) ((= i 0) (u j))))))
+    (path
+      (ext (i j) (A i j) ((= i 0) (u j)))
+      (hcom
+        r
+        s
+        (ext (i j) (A i j) ((= i 0) (u j)))
+        ((ψ (z) (t z holds)))
+        (t r holds))
+      (cube
+        (i j)
+        (hcom
+          r
+          s
+          (A i j)
+          (((= i 0) (_) (u j)) (ψ (z) (at (t z holds) i j)))
+          (at (t r holds) i j)))))
+  (lambda (A u (r : dim) (s : dim) (ψ : cof) t)
+    (cube
+      (_)
+      (hcom
+        r
+        s
+        (ext (i j) (A i j) ((= i 0) (u j)))
+        ((ψ (z) (t z holds)))
+        (t r holds)))))

@@ -1,0 +1,31 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Under j = 0 the composite is its tube at k := 1 (docs/kernel/theory.md, row H5), so the first field is f 1.
+;; Twin of reject/cubical/SubstitutionReachesARecordsFirstFieldUnderAConstructor.core.antt.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (B) () () (Type 0) (mk (_ : (productof (fst ℕ) (snd ℕ)))))
+
+(define (claim)
+  (->
+    ((C : (Type 0))
+     (f : (-> ((_ : dim)) ℕ))
+     (h : (-> ((_ : B)) C))
+     (Q : (-> ((_ : C)) (Type 0)))
+     (j : dim)
+     (_
+       :
+       (Q
+         (hcom
+           0
+           1
+           C
+           (((= j 0) (k) (h (mk (product (fst (f k)) (snd zero))))))
+           (h (mk (product (fst (f 0)) (snd zero)))))))
+     (m : dim)
+     (holds (= j 0)))
+    (Q (h (mk (product (fst (f 1)) (snd zero))))))
+  (lambda (C f h Q (j : dim) y (m : dim) (holds (= j 0))) y))

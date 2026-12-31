@@ -1,0 +1,24 @@
+;; expect: reject IndexMismatch bad
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; An index telescope whose second entry DEPENDS on the first, Δ = (n : ℕ) (i : Fin n)
+;; (docs/kernel/signatures.md: Δ is "an ambient telescope over Γ_P", each index term checked "at
+;; the index types instantiated at the parameters and the earlier terms"). The second index is
+;; matched by conversion like the first (CH's introduction rule): atZero (suc zero) builds
+;; At (suc (suc zero)) (fzero (suc zero)), and checked against At (suc (suc zero)) (fsuc …) the
+;; first index agrees and the second does not. The twin, fixtures/accept/indexed-families/
+;; DependentIndexTelescopeTwin.core.antt, uses the family honestly and eliminates over both indices.
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Fin) () ((_ : ℕ)) (Type 0)
+  (fzero (n : ℕ) (target (suc n)))
+  (fsuc (n : ℕ) (_ : (Fin n)) (target (suc n))))
+
+(data (At) () ((n : ℕ) (_ : (Fin n))) (Type 0)
+  (atZero (n : ℕ) (target (suc n) (fzero n)))
+  (atSuc (n : ℕ) (i : (Fin n)) (_ : (At n i)) (target (suc n) (fsuc n i))))
+
+(define (bad)
+  (At (suc (suc zero)) (fsuc (suc zero) (fzero zero)))
+  (atZero (suc zero)))

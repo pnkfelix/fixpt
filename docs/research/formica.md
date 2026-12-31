@@ -74,56 +74,19 @@ Fully explicit: no implicit arguments, no inference beyond bidirectional
 checking. Where FX-26 has a word for the thing, it is used
 (`productof`, `product`, `extract`, `the`).
 
-```
-level  ::= n | a | (+ a n) | (max level level …)      ; a: a level parameter
-r, s   ::= 0 | 1 | i                                  ; dimensions
-phi    ::= (= r s) | (and phi …) | (or phi …) | #t | #f | a
-                                                      ; cofibrations; a: a variable
-
-binder ::= (x : T) | (i : dim) | (a : cof) | (holds phi)
-bound  ::= x | (i : dim) | (a : cof) | (holds phi)
-
-T, t, u ::=
-    x | (the T t) | (let ((x : T t)) u)
-  | (Type level)
-  | (-> (binder …) T) | (lambda (bound …) t) | (t u …)
-  | (productof (f T) …) | (product (f t) …) | (extract t f)
-  | (ext (i …) T (phi u) …) | (cube (i …) t) | (at t r …)
-  | (sub T (phi u) …) | (in-sub t) | (out-sub t)
-  | (system (phi t) …)
-  | (coe r s (i) T t)
-  | (hcom r s T ((phi (j) t) …) u)
-  | (inst c level …)                                  ; a constant at levels
-  | (elim X (level …) (param …) (motive …) (method …) (index …) t)
-  | (V r A B e) | (vin r A B e u v) | (vproj r A B e t)          ; stage 3
-  | (box r s A ((phi (j) B u) …) t) | (cap r s A ((phi (j) B) …) t)
-```
+**The grammar is `docs/formica-rules.md`, §1**, which replaced the one that
+stood here. Writing the rules, and then translating the fixtures, found six
+faults in it; §15 there lists them.
 
 - `dim`, `cof` and `(holds phi)` are **not types**. They stand only as a
   binder's sort. Nothing returns one, and no product holds one.
-- `(path T a b)` is written for `(ext (i) T ((= i 0) a) ((= i 1) b))`, `i`
-  new, and `(path-over (i) T a b)` where `T` mentions `i`. Both expand
-  before the kernel, so `path` is no kernel form.
 - `(phi u)` in `ext`, `sub` and `system` gives a value on a *face*: what the
   term must equal wherever `phi` holds.
-- `0` and `1` are dimensions only where a dimension is wanted. A number is
-  otherwise a level or a literal; the grammar's places tell them apart.
-
-Items, in order, each naming only earlier ones:
-
-```
-(define (c level-param …) T t)
-(axiom  (c level-param …) T)
-(data (X level-param …) ((p : T) …) ((q : T) …) (Type level)  ; parameters, indices
-  (c (x : T) … (i : dim) … (target u …) (phi u) …) …)        ; constructors, their faces
-```
-
-A program must accept each axiom by name, and what rests on one says so.
-
-Types that refer to each other are one `data` item, several names sharing the
-parameters and the level, as AnTT's are; its eliminators take a motive for
-each. An FX `define-datatypes #:generative` group is one such item, if its
-members share their parameters. The grammar above shows a group of one.
+- A program must accept each axiom by name, and what rests on one says so.
+- Types that refer to each other are one `data-group`, sharing the parameters
+  and the level, as AnTT's are; its eliminators take a motive for each. An FX
+  `define-datatypes #:generative` group is one, if its members share their
+  parameters.
 
 ## 4. Judgments and the context
 
@@ -219,6 +182,13 @@ Each type former then says how both compute:
 does not vary is *not* the identity by computation, only up to a path. The
 elaborator, not the kernel, should make that painless.
 
+**Repeated work is counted from the start.** Each evaluator counts its steps,
+the terms it evaluates again under the same assumptions, and the equations it
+decides again, and a test can bound them. The reason is `pnkfelix/rattatap`'s
+bootstrap of AnTT: 17 minutes without sharing, seconds with it. What is shared
+must be kept with what was assumed, since a finished term may step again when
+more is assumed (rule EV.1).
+
 ## 7. Data
 
 A declaration gives parameters, indices, a level and constructors. A
@@ -275,7 +245,7 @@ Each stage is both twins, their comparison, and the imported fixtures.
 
 | stage | adds | what it buys | aimed at |
 | --- | --- | --- | --- |
-| **K1** | §3 less data and the last two rows; `coe` and `hcom` at `->`, `productof`, `ext`; `coe` at `Type` | function extensionality, transport | `refl`, `sym`, `trans`, `cong`, function extensionality |
+| **K1** | the grammar less data, `V` and `box`; `coe` and `hcom` at `->`, `productof`, `ext`; `coe` at `Type` | function extensionality, transport | `refl`, `sym`, `trans`, `cong`, function extensionality |
 | **K2a** | data with no path constructor or index | naturals, integers, lists, induction | append is associative; the queue (§10) |
 | **K2b** | path constructors and indices | quotients, `Id`, bags | `bag` and `sum`; a set quotient |
 | **K3** | `V`, `box`, `cap`, `hcom` at `Type` | univalence | carry a proof between unary and binary naturals |
@@ -509,14 +479,14 @@ not legal advice)*.
 
 1. **What is FX27**, beyond FX-26 with Formica? If types or effects change,
    §10 should wait for it. The kernel need not.
-2. **Which twin first?** Recommended: Rust for K1, since its tests can start
-   on the fixtures at once, then FX-26 from the rules alone, which tests
-   whether the rules are complete. Then swap for K2.
-3. **Numbers**: binary numbers in the library, slower and trusting nothing
-   (recommended for now), or arithmetic built into the kernel?
-4. **May the fixtures be copied into fixpt**, 2,293 small Apache-2.0 files,
-   or read from a checkout beside it? Recommended: copied, as translated, so
-   the suite needs nothing outside.
+2. **Which twin first?** *Answered 2026-12-31, the user's "Go ahead":* Rust
+   for K1, since its tests can start on the fixtures at once, then FX-26 from
+   the rules alone, which tests whether the rules are complete. Then swap for
+   K2.
+3. **Numbers?** *Answered the same day:* binary numbers in the library, slower
+   and trusting nothing, for now; no arithmetic in the kernel.
+4. **May the fixtures be copied into fixpt?** *Answered the same day:* yes, as
+   translated, with their notices: `tests/formica/`.
 5. **Are proofs written in the program's file**, beside the contract, or in
    one of their own? Rattle separates them. Recommended: either, with a file
    apart as the custom, since proofs are long and readers want contracts.
@@ -529,10 +499,11 @@ not legal advice)*.
 
 ## 14. Next
 
-1. The numbered rules, all stages, as `docs/formica-rules.md`, each with the
-   row of AnTT's theory it comes from.
-2. The importer, and the fixtures sorted by the stage they need.
-3. K1, twice.
+1. *Done 2026-12-31.* The numbered rules, all stages: `docs/formica-rules.md`,
+   each with the row of AnTT's theory it comes from.
+2. *Done 2026-12-31.* The importer, `scripts/formica-import.py`, and the
+   fixtures by stage, `tests/formica/`: 2,074 of 2,293.
+3. K1, twice, once the user has read the rules.
 
 ## Sources
 

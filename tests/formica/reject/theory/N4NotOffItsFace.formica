@@ -1,0 +1,23 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K2b
+;; theory: N4
+;; twin: accept/theory/B1AFieldAppliedToExternalTerms.core.antt; broken: the dimension is a variable, so the face's equation does not hold
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row N4 holds wherever the face's equation is TRUE. At a generic
+;; dimension the constructor is not the face's term.
+
+(data (S) () () (Type 0) (b))
+
+(data (Q) () () (Type 0)
+  (hub (f : (-> ((_ : S)) Q)))
+  (sp
+    (s : S)
+    (f : (-> ((_ : S)) Q))
+    (i : dim)
+    ((= i 0) (hub f))
+    ((= i 1) (f s))))
+
+(define (claim)
+  (-> ((s : S) (f : (-> ((_ : S)) Q)) (i : dim)) (path Q (sp s f i) (f s)))
+  (lambda (s f (i : dim)) (cube (_) (f s))))

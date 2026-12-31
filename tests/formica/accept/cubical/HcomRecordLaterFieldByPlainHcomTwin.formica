@@ -1,0 +1,30 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The honest twin of reject/cubical/HcomRecordLaterFieldByPlainHcom: the second field of a
+;; composite at the product `{fst : A; snd : B}` is `com` along the constant line `z. B` — the
+;; plain composite of the COERCED second field (docs/kernel/cubical.md, the record rule) — and the
+;; first field is the plain composite at `A`.
+(define (g) (-> ((T : (Type 0)) (_ : T)) T) (lambda (T x) (hcom 0 1 T () x)))
+
+(define (Prod)
+  (-> ((A : (Type 0)) (B : (Type 0))) (Type 0))
+  (lambda (A B) (productof (fst A) (snd B))))
+
+(define (Sig)
+  (-> ((A : (Type 0)) (F : (-> ((_ : A)) (Type 0)))) (Type 0))
+  (lambda (A F) (productof (fst A) (snd (F fst)))))
+
+(define (sndIsCom)
+  (-> ((A : (Type 0)) (B : (Type 0)) (t : (Prod A B)))
+    (path
+      B
+      (extract (g (Prod A B) t) snd)
+      (hcom 0 1 B () (coe 0 1 (z) B (extract t snd)))))
+  (lambda (A B t) (cube (_) (extract (g (Prod A B) t) snd))))
+
+(define (fstIsHcom)
+  (-> ((A : (Type 0)) (B : (Type 0)) (t : (Prod A B)))
+    (path A (extract (g (Prod A B) t) fst) (hcom 0 1 A () (extract t fst))))
+  (lambda (A B t) (cube (_) (extract (g (Prod A B) t) fst))))

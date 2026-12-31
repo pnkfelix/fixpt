@@ -1,0 +1,16 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Both composite types have the cap P @ i.
+
+(define (ok)
+  (->
+    ((X : (Type 0))
+     (P : (path (Type 0) X X))
+     (Q : (path (Type 0) X X))
+     (i : dim)
+     (j : dim)
+     (_ : (hcom 0 j (Type 0) (((= i 0) (z) X)) (at P i))))
+    (hcom 0 j (Type 0) (((= i 0) (z) X)) (at P i)))
+  (lambda (X P Q (i : dim) (j : dim) x) x))

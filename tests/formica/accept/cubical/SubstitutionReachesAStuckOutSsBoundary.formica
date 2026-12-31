@@ -1,0 +1,36 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; As
+;; universe/SubstitutionReachesAStuckVprojsEquivalence, for the two boundaries of the cubical layer: a
+;; dimension substitution acts on the system that a stuck out_s keeps and on the boundary that an
+;; extension application's frame keeps (forcing under delayed substitutions).
+;; Each tube is evaluated at a generic k, where the elimination is stuck. Under j = 0 the composite
+;; is the tube at k := 1, and under i = 0 as well the elimination computes to its boundary, u 1.
+
+(define (outSReaches)
+  (->
+    ((A : (Type 0))
+     (u : (-> ((_ : dim)) A))
+     (i : dim)
+     (j : dim)
+     (x : (-> ((k : dim)) (sub A ((= i 0) (u k))))))
+    (sub A ((and (= i 0) (= j 0)) (u 1))))
+  (lambda (A u (i : dim) (j : dim) x)
+    (let
+      ((v : A (hcom 0 1 A (((= j 0) (k) (out-sub (x k)))) (out-sub (x 0)))))
+      (in-sub v))))
+
+(define (atReaches)
+  (->
+    ((A : (Type 0))
+     (u : (-> ((_ : dim)) A))
+     (v : (-> ((_ : dim)) A))
+     (i : dim)
+     (j : dim)
+     (p : (-> ((k : dim)) (path A (u k) (v k)))))
+    (sub A ((and (= i 0) (= j 0)) (u 1))))
+  (lambda (A u v (i : dim) (j : dim) p)
+    (let ((v : A (hcom 0 1 A (((= j 0) (k) (at (p k) i))) (at (p 0) i))))
+      (in-sub v))))

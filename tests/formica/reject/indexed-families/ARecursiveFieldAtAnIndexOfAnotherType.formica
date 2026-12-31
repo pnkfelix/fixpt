@@ -1,0 +1,12 @@
+;; expect: reject ExpectedDataType T
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The index terms of a recursive field are typed by the sort's index telescope (docs/kernel/signatures.md, the grammar's `ArgTy`:
+;; "the sort at any index (external terms)"). T is indexed over ℕ, and the field stands at Bool's `true`.
+
+(data (Bool) () () (Type 0) (true))
+
+(data (ℕ) () () (Type 0) (zero))
+
+(data (T) () ((_ : ℕ)) (Type 0) (c (_ : (T true)) (target zero)))

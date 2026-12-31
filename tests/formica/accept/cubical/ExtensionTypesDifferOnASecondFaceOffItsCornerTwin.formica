@@ -1,0 +1,15 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Both types have p on the second face.
+
+(define (ok)
+  (->
+    ((A : (Type 0))
+     (x : A)
+     (p : (path A x x))
+     (q : (path A x x))
+     (_ : (ext (i j) A ((= i 1) x) ((= j 0) (at p i)))))
+    (ext (i j) A ((= i 1) x) ((= j 0) (at p i))))
+  (lambda (A x p q s) s))

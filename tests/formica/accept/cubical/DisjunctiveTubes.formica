@@ -1,0 +1,44 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Tubes and partial elements on DISJUNCTIVE cofibrations, and splits inside tube bodies
+;; (cubical.md: a tube is checked per clause of its cofibration; eval splits φₖ into clauses).
+
+;; one tube on i=0 ∨ i=1 whose body is a split; equals the two-tube composite
+(define (oneTube)
+  (-> ((A : (Type 0)) (x : A) (y : A) (p : (path A x y)) (i : dim)) A)
+  (lambda (A x y p (i : dim))
+    (hcom
+      0
+      1
+      A
+      (((or (= i 0) (= i 1)) (j) (system ((= i 0) x) ((= i 1) (at p j)))))
+      x)))
+
+(define (twoTubes)
+  (-> ((A : (Type 0)) (x : A) (y : A) (p : (path A x y)) (i : dim)) A)
+  (lambda (A x y p (i : dim))
+    (hcom 0 1 A (((= i 0) (j) x) ((= i 1) (j) (at p j))) x)))
+
+(define (sameTubes)
+  (-> ((A : (Type 0)) (x : A) (y : A) (p : (path A x y)) (i : dim))
+    (path A (oneTube A x y p i) (twoTubes A x y p i)))
+  (lambda (A x y p (i : dim)) (cube (_) (oneTube A x y p i))))
+
+;; as a path it is p (up to the composite): endpoints
+(define (asPath)
+  (-> ((A : (Type 0)) (x : A) (y : A) (p : (path A x y))) (path A x y))
+  (lambda (A x y p) (cube (i) (oneTube A x y p i))))
+
+;; a Sub whose boundary is a split on a disjunction, opened under one disjunct
+(define (openHalf)
+  (->
+    ((A : (Type 0))
+     (x : A)
+     (y : A)
+     (i : dim)
+     (b : (sub A ((or (= i 0) (= i 1)) (system ((= i 0) x) ((= i 1) y)))))
+     (holds (= i 1)))
+    (path A (out-sub b) y))
+  (lambda (A x y (i : dim) b (holds (= i 1))) (cube (_) y)))

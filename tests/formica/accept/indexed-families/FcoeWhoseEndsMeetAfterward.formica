@@ -1,0 +1,36 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A formal coercion whose ends are equated afterward is its argument.
+
+(data (B) () () (Type 0) (tt) (ff))
+
+(axiom (A) (Type 0))
+
+(axiom (s) (-> ((_ : A)) A))
+
+(define (U) (Type 0) (productof))
+
+(axiom (Q) (-> ((T : (Type 0)) (_ : T)) (Type 0)))
+
+(data (Ix) () ((x : B)) (Type 0) (mk (target tt)))
+
+(define (id) (-> ((X : (Type 0)) (_ : X)) X) (lambda (X x) x))
+
+(define (t)
+  (->
+    ((r : dim)
+     (s : dim)
+     (I : (-> ((_ : dim)) B))
+     (v : (Ix (I r)))
+     (_ : (Q (Ix (I s)) (fcoe r s (z) (Ix (I z)) v))))
+    U)
+  (lambda ((r : dim) (s : dim) I v x)
+    (let ((y : (Q (Ix (I s)) (fcoe r s (z) (Ix (I z)) (id (Ix (I r)) v))) x))
+      (let
+        ((z
+           :
+           (-> ((holds (= r s))) (Q (Ix (I s)) v))
+           (lambda ((holds (= r s))) x)))
+        (product)))))

@@ -1,0 +1,18 @@
+;; expect: reject TypeMismatch t
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The clause j = 0 ∧ i = j is consistent: under it f i j is f 0 0 and nothing else follows.
+
+(axiom (A) (Type 0))
+
+(axiom (b) A)
+
+(axiom (f) (-> ((i : dim) (j : dim)) A))
+
+(axiom (P) (-> ((_ : A)) (Type 0)))
+
+(define (t)
+  (-> ((i : dim) (j : dim) (_ : (P (f i j))) (holds (and (= j 0) (= i j))))
+    (P b))
+  (lambda ((i : dim) (j : dim) x (holds (and (= j 0) (= i j)))) x))

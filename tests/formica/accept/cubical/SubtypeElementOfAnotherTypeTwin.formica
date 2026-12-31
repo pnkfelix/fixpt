@@ -1,0 +1,9 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; in_s of an element of the subtype's base.
+
+(data (Two) () () (Type 0) (a) (b))
+
+(define (ok) (sub Two ((= 0 1) (system))) (in-sub a))

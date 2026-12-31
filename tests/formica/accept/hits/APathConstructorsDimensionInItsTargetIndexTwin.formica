@@ -1,0 +1,15 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The target's index is `base`, which names no dimension.
+
+(data (S¹) () () (Type 0)
+  (base)
+  (loop (i : dim) ((= i 0) base) ((= i 1) base)))
+
+(data (D) () ((_ : S¹)) (Type 0)
+  (d (target base))
+  (c (i : dim) (target base) ((= i 0) d) ((= i 1) d)))
+
+(define (use) (D base) (c 0))

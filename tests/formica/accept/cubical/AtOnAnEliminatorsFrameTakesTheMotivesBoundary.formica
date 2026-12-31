@@ -1,0 +1,13 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Past an eliminator's frame the type is the motive at the scrutinee (docs/kernel/extension-types.md, section 12).
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (pick)
+  (->
+    ((A : (Type 0)) (a : A) (p : (path A a a)) (q : (path A a a)) (b : Bool))
+    (path A a a))
+  (lambda (A a p q b)
+    (cube (i) (at ((eliminator Bool 0) (lambda (_) (path A a a)) p q b) i))))

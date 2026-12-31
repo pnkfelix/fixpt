@@ -1,0 +1,18 @@
+;; expect: reject CannotInfer K
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; An external subterm of a face is scope-checked before the declaration is derived and TYPED only
+;; afterward (docs/kernel/hits.md "This stage": "the grammar is checked syntactically first; then …
+;; each face is typed"). Derivation computes nothing: a redex that a face wrote stays as written. So
+;; an untypable divergent term written directly in a face — Ω below — neither hangs nor exhausts
+;; memory: it is refused by the boundary check like any other un-annotated redex (it has no
+;; inferable head).
+
+(data (K) ((A : (Type 0))) () (Type 0)
+  (pt (_ : A))
+  (ln
+    (a : A)
+    (x : dim)
+    ((= x 0) (pt ((lambda (u) (u u)) (lambda (u) (u u)))))
+    ((= x 1) (pt a))))

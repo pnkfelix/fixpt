@@ -1,0 +1,14 @@
+;; expect: reject LevelArity claim
+;; stage: K2a
+;; theory: R8
+;; twin: accept/theory/R8AFormerAtItsDeclarationsLevels.core.antt; broken: the former is written at two levels
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, R8: the number of a former's level arguments is that of the
+;; declaration's parameters.
+
+(data (L u) ((A : (Type u))) () (Type u) (nil) (cons (_ : A) (_ : L)))
+
+(define (claim u k)
+  (-> ((A : (Type u))) (Type u))
+  (lambda (A) ((inst L u k) A)))

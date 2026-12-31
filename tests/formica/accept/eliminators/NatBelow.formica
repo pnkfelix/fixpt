@@ -1,0 +1,99 @@
+;; expect: accept
+;; stage: K2a
+;; nf: six
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Below / below / rec for ℕ written out by hand as checked definitions (part of
+;; "Below/rec/noConfusion for ℕ written out by hand"), the scheme an elaborator will use to
+;; compile structural recursion to the eliminator (docs/kernel/lowering-contract.md). Every
+;; type here is computed by large elimination, so checking this file exercises ι on types.
+;; `six` is double 3 computed through rec; its normal form pins the whole tower.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+;; the unit type at any universe, as a data type local to this file (Prim's Unit is the record
+;; with no fields; a core-format fixture sees no prelude)
+(data (PUnit ℓ) () () (Type ℓ) (tt))
+
+;; Below P n = P (n-1) × P (n-2) × … × PUnit, by recursion on n
+(define (Below ℓ)
+  (-> ((P : (-> ((_ : ℕ)) (Type ℓ))) (_ : ℕ)) (Type ℓ))
+  (lambda (P n)
+    ((eliminator ℕ (+ ℓ 1))
+     (lambda (_) (Type ℓ))
+     (inst PUnit ℓ)
+     (lambda (k B) (productof (fst (P k)) (snd B)))
+     n)))
+
+(define (below ℓ)
+  (->
+    ((P : (-> ((_ : ℕ)) (Type ℓ)))
+     (_ : (-> ((n : ℕ) (_ : ((inst Below ℓ) P n))) (P n)))
+     (n : ℕ))
+    ((inst Below ℓ) P n))
+  (lambda (P F n)
+    ((eliminator ℕ ℓ)
+     (lambda (n) ((inst Below ℓ) P n))
+     tt
+     (lambda (k b) (product (fst (F k b)) (snd b)))
+     n)))
+
+(define (rec ℓ)
+  (->
+    ((P : (-> ((_ : ℕ)) (Type ℓ)))
+     (_ : (-> ((n : ℕ) (_ : ((inst Below ℓ) P n))) (P n)))
+     (n : ℕ))
+    (P n))
+  (lambda (P F n) (F n ((inst below ℓ) P F n))))
+
+;; double by course-of-values recursion: F looks one step back through Below
+(define (double)
+  (-> ((_ : ℕ)) ℕ)
+  ((inst rec 0)
+   (lambda (_) ℕ)
+   (lambda (n)
+     ((eliminator ℕ 0)
+      (lambda (n) (-> ((_ : ((inst Below 0) (lambda (_) ℕ) n))) ℕ))
+      (lambda (_) zero)
+      (lambda (k _ b) (suc (suc (extract b fst))))
+      n))))
+
+(define (three) ℕ (suc (suc (suc zero))))
+
+(define (six) ℕ (double three))
+
+;; fib looks two steps back: the reason Below carries the whole prefix
+(define (fib)
+  (-> ((_ : ℕ)) ℕ)
+  ((inst rec 0)
+   (lambda (_) ℕ)
+   (lambda (n)
+     ((eliminator ℕ 0)
+      (lambda (n) (-> ((_ : ((inst Below 0) (lambda (_) ℕ) n))) ℕ))
+      (lambda (_) zero)
+      (lambda (k _)
+        ((eliminator ℕ 0)
+         (lambda (k) (-> ((_ : ((inst Below 0) (lambda (_) ℕ) (suc k)))) ℕ))
+         (lambda (_) (suc zero))
+         (lambda (j _ b)
+           ((eliminator ℕ 0)
+            (lambda (_) ℕ)
+            (extract (extract b snd) fst)
+            (lambda (_ ih) (suc ih))
+            (extract b fst)))
+         k))
+      n))))
+
+(define (add)
+  (-> ((_ : ℕ) (_ : ℕ)) ℕ)
+  (lambda (m n)
+    ((eliminator ℕ 0) (lambda (_) ℕ) n (lambda (k ih) (suc ih)) m)))
+
+(define (EqN)
+  (-> ((_ : ℕ) (_ : ℕ)) (Type 1))
+  (lambda (m n) (-> ((P : (-> ((_ : ℕ)) (Type 0))) (_ : (P m))) (P n))))
+
+(define (two) ℕ (suc (suc zero)))
+
+;; fib 6 = 8 = 6 + 2
+(define (fibSix) (EqN (fib six) (add six two)) (lambda (P p) p))

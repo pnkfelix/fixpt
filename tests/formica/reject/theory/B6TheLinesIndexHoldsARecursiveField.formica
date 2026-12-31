@@ -1,0 +1,18 @@
+;; expect: reject InvalidSignature Q
+;; stage: K2b
+;; theory: B6, S7
+;; twin: accept/theory/B6TheLinesIndexIsAnExternalTerm.core.antt; broken: the index is zero by β, but it holds the recursive field x (and, to type it, the sort Q)
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row B6 with 17.3: an external term mentions no recursive field.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Q) () ((_ : ℕ)) (Type 0)
+  (pt (target zero))
+  (cell
+    (x : (Q zero))
+    (i : dim)
+    (target zero)
+    ((= i 0)
+     (fcoe 0 1 (z) (Q ((the (-> ((_ : (Q zero))) ℕ) (lambda (_) zero)) x)) x))))

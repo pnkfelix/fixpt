@@ -1,0 +1,17 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/cubical.md, the cubical subtype: two elements of a subtype are equal where its face holds, and not for being elements of it.
+;; twin: accept/cubical/SubtypeBaseIsASubtype.core.antt; its `etaInner`; broken: no hypothesis
+(define (bad)
+  (->
+    ((A : (Type 0))
+     (φ : cof)
+     (ψ : cof)
+     (a : A)
+     (g : (-> ((_ : (sub (sub A (φ a)) (ψ (in-sub a))))) A))
+     (x : (sub (sub A (φ a)) (ψ (in-sub a))))
+     (y : (sub (sub A (φ a)) (ψ (in-sub a)))))
+    (path A (g x) (g y)))
+  (lambda (A (φ : cof) (ψ : cof) a g x y) (cube (_) (g x))))

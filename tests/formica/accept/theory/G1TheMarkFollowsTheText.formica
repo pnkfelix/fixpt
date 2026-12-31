@@ -1,0 +1,30 @@
+;; expect: accept
+;; stage: K2a
+;; theory: G1, R13, S10
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row R13, "Marks": the mark is com exactly when the field's raw type
+;; AS WRITTEN mentions an earlier field, also where it does so only inside a redex that discards it.
+;; S10 allows that. (The com's line is written _. B, the β-reduct of the field's type at the
+;; filler.)
+
+(data (D) ((A : (Type 0)) (B : (Type 0))) () (Type 0)
+  (mk (a : A) (b : ((the (-> ((_ : A)) (Type 0)) (lambda (_) B)) a))))
+
+(define (row)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (r : dim)
+     (s : dim)
+     (φ : cof)
+     (a : (-> ((_ : dim)) A))
+     (b : (-> ((_ : dim)) B)))
+    (path
+      (D A B)
+      (hcom r s (D A B) ((φ (y) (mk (a y) (b y)))) (mk (a r) (b r)))
+      (mk
+        (hcom r s A ((φ (y) (a y))) (a r))
+        (hcom r s B ((φ (y) (coe y s (_) B (b y)))) (coe r s (_) B (b r))))))
+  (lambda (A B (r : dim) (s : dim) (φ : cof) a b)
+    (cube (_) (hcom r s (D A B) ((φ (y) (mk (a y) (b y)))) (mk (a r) (b r))))))

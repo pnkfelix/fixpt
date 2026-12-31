@@ -1,0 +1,21 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A variable's arguments are compared pairwise, its dimension arguments too
+;; ("Flat structures are walked inside one step"): for g over 𝕀,
+;; `g 0 *` and `g 1 *` differ, so the constant line at one is no path to the other.
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (bad)
+  (-> ((g : (-> ((i : dim) (holds (or (= i 0) (= i 1)))) Bool)))
+    (path Bool (g 0 holds) (g 1 holds)))
+  (lambda (g) (cube (_) (g 0 holds))))
+
+;; what it would give (nothing reads past the refusal):
+(define (boom)
+  (path Bool true false)
+  (bad
+    (lambda ((i : dim) (holds (or (= i 0) (= i 1))))
+      (system ((= i 0) true) ((= i 1) false)))))

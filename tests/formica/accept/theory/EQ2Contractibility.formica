@@ -1,0 +1,15 @@
+;; expect: accept
+;; stage: K1
+;; theory: EQ2
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-universe.md, row EQ2: IsContr, applied, equals its body. The contraction goes
+;; TO the center: Path C c' c (theory.md, D17).
+
+(define (row α)
+  (-> ((C : (Type α)))
+    (path
+      (Type α)
+      ((inst is-contr α) C)
+      (productof (0 c C) (1 (-> ((c* : C)) (path C c* c))))))
+  (lambda (C) (cube (_) ((inst is-contr α) C))))

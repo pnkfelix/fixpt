@@ -1,0 +1,14 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K2a
+;; theory: G1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row G1 speaks of ONE constructor at cap and tubes. hcom of a variable
+;; at a plain sort is stuck.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (claim)
+  (-> ((r : dim) (s : dim) (φ : cof) (n : ℕ))
+    (path ℕ (hcom r s ℕ ((φ (_) n)) n) n))
+  (lambda ((r : dim) (s : dim) (φ : cof) n) (cube (_) n)))

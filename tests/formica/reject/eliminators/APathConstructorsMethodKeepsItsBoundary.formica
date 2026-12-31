@@ -1,0 +1,32 @@
+;; expect: reject BoundaryMismatch f5
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The method for a path constructor has the dependent reading of the constructor's faces for its
+;; boundary (docs/kernel/hits.md). Here the method `⟨i⟩ zero` does not end at `suc zero`. A checker
+;; whose method type had no boundary would admit this whole file, which ends in a closed term of
+;; `Empty`.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Empty) () () (Type 0))
+
+(data (Unit) () () (Type 0) (tt))
+
+(data (Id) ((A : (Type 0)) (a : A)) ((_ : A)) (Type 0) (refl (target a)))
+
+(define (IsZero)
+  (-> ((_ : ℕ)) (Type 0))
+  (lambda (k)
+    ((eliminator ℕ 1) (lambda (_) (Type 0)) Unit (lambda (_ _) Empty) k)))
+
+(data (M5) () () (Type 0) (z5) (o5) (s5 (i : dim) ((= i 0) z5) ((= i 1) o5)))
+
+(define (f5)
+  (-> ((_ : M5)) ℕ)
+  (lambda (x)
+    ((eliminator M5 0) (lambda (_) ℕ) zero (suc zero) (cube (i) zero) x)))
+
+(define (p5) (path ℕ zero (suc zero)) (cube (i) (f5 (s5 i))))
+
+(define (boom) Empty (coe 0 1 (i) (IsZero (at p5 i)) tt))

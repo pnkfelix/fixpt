@@ -1,0 +1,14 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The literal spelled with the type's field name, and its projection computing.
+;; Twin of reject/core/RecordLiteralNamesAnotherField.core.antt.
+
+(define (ok)
+  (-> ((A : (Type 0)) (_ : A)) (productof (x A)))
+  (lambda (A a) (product (x a))))
+
+(define (beta)
+  (-> ((A : (Type 0)) (a : A)) (path A (extract (ok A a) x) a))
+  (lambda (A a) (cube (_) a)))

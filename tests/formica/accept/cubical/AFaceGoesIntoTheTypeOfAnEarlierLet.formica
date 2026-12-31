@@ -1,0 +1,15 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; An equation of dimensions that is assumed goes into the type of an earlier local definition.
+
+(axiom (A) (Type 0))
+
+(data (D) ((x : A)) () (Type 0) (mk))
+
+(axiom (f) (-> ((i : dim)) A))
+
+(define (t)
+  (-> ((i : dim) (holds (= i 0))) (D (f 0)))
+  (lambda ((i : dim)) (let ((x : (D (f i)) mk)) (lambda ((holds (= i 0))) x))))

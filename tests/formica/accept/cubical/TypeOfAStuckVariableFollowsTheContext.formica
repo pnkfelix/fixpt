@@ -1,0 +1,72 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/extension-types.md §12, "The type of a stuck term", the row of a variable: its type is "the type that it was bound at,
+;; under every substitution for a dimension and every restriction that the context has undergone since". In each of these the
+;; variable is bound first, a face is assumed afterward, and only then is the variable applied.
+
+;; the boundary mentions a dimension that the face pins
+(define (the-boundary-moves)
+  (->
+    ((A : (Type 0))
+     (f : (-> ((_ : dim)) A))
+     (b : A)
+     (k : dim)
+     (p : (path A (f k) b))
+     (holds (= k 0)))
+    (path A (at p 0) (f 0)))
+  (lambda (A f b (k : dim) p (holds (= k 0))) (cube (_) (f 0))))
+
+;; the type is a V type, which is a path type on the face
+(define (a-v-type)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (a : A)
+     (b : A)
+     (e : ((inst equiv 0) (path A a b) B))
+     (k : dim)
+     (x : (V k (path A a b) B e))
+     (holds (= k 0)))
+    (path A (at x 0) a))
+  (lambda (A B a b e (k : dim) x (holds (= k 0))) (cube (_) a)))
+
+;; the type is a formal composite, which is its tube's far end on the face
+(define (a-composite)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (b : A)
+     (k : dim)
+     (x : (hcom 0 1 (Type 0) (((= k 0) (_) (path A a b))) (path A a b)))
+     (holds (= k 0)))
+    (path A (at x 1) b))
+  (lambda (A a b (k : dim) x (holds (= k 0))) (cube (_) b)))
+
+;; the type is stuck, and is a path type on the face
+(define (a-stuck-type)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (b : A)
+     (k : dim)
+     (T : (sub (Type 0) ((= k 1) (path A a b))))
+     (x : (out-sub T))
+     (holds (= k 1)))
+    (path A (at x 0) a))
+  (lambda (A a b (k : dim) T x (holds (= k 1))) (cube (_) a)))
+
+;; the same of a subtype: its face is a cofibration variable's, its element mentions the dimension
+(define (a-subtype)
+  (->
+    ((A : (Type 0))
+     (f : (-> ((_ : dim)) A))
+     (φ : cof)
+     (k : dim)
+     (x : (sub A (φ (f k))))
+     (holds (= k 1))
+     (holds φ))
+    (path A (out-sub x) (f 1)))
+  (lambda (A f (φ : cof) (k : dim) x (holds (= k 1)) (holds φ))
+    (cube (_) (f 1))))

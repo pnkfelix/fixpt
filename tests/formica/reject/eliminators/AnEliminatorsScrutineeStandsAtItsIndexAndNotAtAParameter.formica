@@ -1,0 +1,36 @@
+;; expect: reject IndexMismatch zero-is-one
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; As `AnEliminatorsScrutineeStandsAtEachOfItsIndices`, for the based identity family's shape: one
+;; parameter, one index. A checker whose eliminator took its scrutinee at the PARAMETER in the
+;; index's place would admit this whole file, which ends in a closed term of `Empty`.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Empty) () () (Type 0))
+
+(data (Unit) () () (Type 0) (tt))
+
+(data (Id) ((A : (Type 0)) (a : A)) ((_ : A)) (Type 0) (refl (target a)))
+
+(define (IsZero)
+  (-> ((_ : ℕ)) (Type 0))
+  (lambda (k)
+    ((eliminator ℕ 1) (lambda (_) (Type 0)) Unit (lambda (_ _) Empty) k)))
+
+(data (M10) ((a : ℕ)) ((_ : ℕ)) (Type 0) (rf10 (target a)))
+
+(define (zero-is-one)
+  (Id ℕ zero (suc zero))
+  ((eliminator M10 0) zero (lambda (b _) (Id ℕ zero b)) refl (suc zero) rf10))
+
+(define (boom)
+  Empty
+  ((eliminator Id 0)
+   ℕ
+   zero
+   (lambda (b _) (IsZero b))
+   tt
+   (suc zero)
+   zero-is-one))

@@ -1,0 +1,41 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A `box` is checked against the type that it carries (`docs/kernel/interface.md`, the bullet on errors). Here the two agree: that type
+;; does not compute (`unmet`); its ends meet (`met`); a face holds (`faced`); it computes to a composite type again (`metOnAComposite`,
+;; `facedOnAComposite`); the type expected is a definition (`byDefinition`). The reject fixtures `ABox…` and `AnOpenBox…` each break one.
+
+(data (Two) () () (Type 0) (a) (b))
+
+(define (unmet)
+  (-> ((j : dim)) (hcom 0 j (Type 0) () Two))
+  (lambda ((j : dim)) (box 0 j Two () a)))
+
+(define (met) Two (box 0 0 Two () a))
+
+(define (faced)
+  (-> ((j : dim)) Two)
+  (lambda ((j : dim)) (box 0 j Two ((#t (z) Two a)) a)))
+
+(define (metOnAComposite)
+  (-> ((j : dim) (x : (hcom 0 j (Type 0) () Two))) (hcom 0 j (Type 0) () Two))
+  (lambda ((j : dim) x) (box 0 0 (hcom 0 j (Type 0) () Two) () x)))
+
+(define (facedOnAComposite)
+  (-> ((j : dim) (x : (hcom 0 j (Type 0) () Two))) (hcom 0 j (Type 0) () Two))
+  (lambda ((j : dim) x)
+    (box
+      0
+      j
+      Two
+      ((#t (z) (hcom 0 z (Type 0) () Two) x))
+      (coe j 0 (z) (hcom 0 z (Type 0) () Two) x))))
+
+(define (CT)
+  (-> ((j : dim)) (Type 0))
+  (lambda ((j : dim)) (hcom 0 j (Type 0) () Two)))
+
+(define (byDefinition)
+  (-> ((j : dim)) (CT j))
+  (lambda ((j : dim)) (box 0 j Two () a)))

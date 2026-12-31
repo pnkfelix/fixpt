@@ -1,0 +1,20 @@
+;; expect: accept
+;; stage: K2a
+;; theory: E5
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A stuck composite of a stuck coercion is an element like any other.
+
+(data (Void) ((A : (Type 0))) () (Type 0))
+
+(define (row)
+  (->
+    ((L : (-> ((_ : dim)) (Type 0)))
+     (φ : cof)
+     (x : (Void (L 0)))
+     (t : (-> ((_ : dim)) (Void (L 1)))))
+    (path
+      (Void (L 1))
+      (coe 0 1 (i) (Void (L i)) x)
+      (hcom 0 1 (Void (L 1)) ((φ (y) (t y))) (t 0))))
+  (lambda (L (φ : cof) x t) (cube (_) (coe 0 1 (i) (Void (L i)) x))))

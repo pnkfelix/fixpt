@@ -1,0 +1,8 @@
+;; expect: reject LevelTooLarge inst_
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; a level ARGUMENT past INPUT_MAX is refused like a written universe
+(define (up α) (Type (+ α 1)) (Type α))
+
+(define (inst_) (Type 16777216) (inst up 16777217))

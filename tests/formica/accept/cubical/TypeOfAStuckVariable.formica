@@ -1,0 +1,44 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/extension-types.md §12, "The type of a stuck term", the row of a variable. `p @ r` writes no boundary. Where a face of the
+;; type of `p` holds at `r`, it is that face's component: at once, or when a later face makes it hold.
+
+(define (at-zero)
+  (-> ((A : (Type 0)) (a : A) (b : A) (p : (path A a b))) (path A (at p 0) a))
+  (lambda (A a b p) (cube (_) a)))
+
+(define (at-one)
+  (-> ((A : (Type 0)) (a : A) (b : A) (p : (path A a b))) (path A (at p 1) b))
+  (lambda (A a b p) (cube (_) b)))
+
+(define (on-a-diagonal)
+  (-> ((A : (Type 0)) (a : A) (s : (ext (i j) A ((= i j) a))) (k : dim))
+    (path A (at s k k) a))
+  (lambda (A a s (k : dim)) (cube (_) a)))
+
+;; stuck where it is made, and the face comes to hold afterward
+(define (later)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (b : A)
+     (p : (path A a b))
+     (i : dim)
+     (holds (= i 0)))
+    (path A (at p i) a))
+  (lambda (A a b p (i : dim))
+    (let ((v : A (at p i))) (lambda ((holds (= i 0))) (cube (_) v)))))
+
+(define (later-on-a-diagonal)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (s : (ext (i j) A ((= i j) a)))
+     (k : dim)
+     (l : dim)
+     (holds (= k l)))
+    (path A (at s k l) a))
+  (lambda (A a s (k : dim) (l : dim))
+    (let ((v : A (at s k l))) (lambda ((holds (= k l))) (cube (_) v)))))

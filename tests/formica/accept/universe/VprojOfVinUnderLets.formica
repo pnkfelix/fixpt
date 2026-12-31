@@ -1,0 +1,36 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; vproj of a vin that is bound by a let under a let is its second component.
+
+(axiom (A) (Type 0))
+
+(axiom (a) A)
+
+(axiom (b) A)
+
+(axiom (P) (-> ((_ : A)) (Type 0)))
+
+(axiom (e) ((inst equiv 0) A A))
+
+(define (ida) (-> ((_ : A)) A) (lambda (x) x))
+
+(define (t)
+  (->
+    ((i : dim)
+     (_
+       :
+       (let
+         ((u
+            :
+            (V i A A e)
+            (let ((x : A a)) (vin i A A e x ((extract e 0) x)))))
+         (P (vproj i A A e u)))))
+    (let
+      ((v
+         :
+         (V i A A e)
+         (let ((x : A (ida a))) (vin i A A e x ((extract e 0) x)))))
+      (P (vproj i A A e v))))
+  (lambda ((i : dim) x) x))

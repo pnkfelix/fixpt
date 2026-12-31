@@ -1,0 +1,43 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The other conjunct of box-η (see BoxEtaSide.core.antt): the side IS t, the cap is an arbitrary
+;; element agreeing with K t = true under j = 0, so the box typechecks; generically `out_s a` is
+;; not `cap t`, and only the cap conjunct rejects `bad`.
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (K) (-> ((_ : Bool)) Bool) (lambda (_) true))
+
+(define (IsEquivK)
+  (Type 0)
+  (-> ((b : Bool)) ((inst is-contr 0) ((inst fiber 0) Bool Bool K b))))
+
+(define (kEquiv)
+  (-> ((_ : IsEquivK)) ((inst equiv 0) Bool Bool))
+  (lambda (c) (product (0 K) (1 c))))
+
+(define (uaK)
+  (-> ((_ : IsEquivK)) (path (Type 0) Bool Bool))
+  (lambda (c) (cube (x) (V x Bool Bool (kEquiv c)))))
+
+(define (FK)
+  (-> ((_ : IsEquivK) (_ : dim)) (Type 0))
+  (lambda (c (j : dim))
+    (hcom 1 0 (Type 0) (((= j 0) (z) (at (uaK c) z))) Bool)))
+
+;; the side IS t; the cap is an arbitrary a agreeing with K t = true under j = 0: typechecks, but
+;; generically out_s a is not cap t — only the cap conjunct of box-η rejects it
+(define (mk)
+  (->
+    ((c : IsEquivK) (j : dim) (t : (FK c j)) (a : (sub Bool ((= j 0) true))))
+    (FK c j))
+  (lambda (c (j : dim) t a)
+    (box 1 0 Bool (((= j 0) (z) (at (uaK c) z) t)) (out-sub a))))
+
+(define (bad)
+  (->
+    ((c : IsEquivK) (j : dim) (t : (FK c j)) (a : (sub Bool ((= j 0) true))))
+    (path (FK c j) (mk c j t a) t))
+  (lambda (c (j : dim) t a) (cube (_) t)))

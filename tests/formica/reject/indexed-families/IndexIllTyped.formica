@@ -1,0 +1,12 @@
+;; expect: reject TypeMismatch Vec
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Index terms are checked against the index telescope instantiated at the parameters
+;; (docs/kernel/signatures.md R1, "index/instance terms at the index types"). `Vec A`'s index is
+;; a number; `vnil` here targets `Vec A A`, the parameter in index position, a type where an ℕ
+;; is required — refused when the signature is checked, before anything is derived.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Vec) ((A : (Type 0))) ((_ : ℕ)) (Type 0) (vnil (target A)))

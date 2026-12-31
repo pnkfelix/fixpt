@@ -1,0 +1,144 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Cavallo–Harper's "globular" torus (CHTT Part IV §7.2, second presentation): the square's x-faces
+;; are the point and its y-faces are COMPOSITES of boundary terms —
+;;   surf : x y. [x=0 ↦ b | x=1 ↦ b | y=0 ↦ fhcom 0 1 (loopa x; x=0 ↦ z.b, x=1 ↦ z.loopb z)
+;;                                  | y=1 ↦ fhcom 0 1 (loopb x; x=0 ↦ z.b, x=1 ↦ z.loopa z)]
+;; An `hcom` at the sort instance whose cap and tubes are boundary terms is a boundary term (CH Fig. 2,
+;; fhcom; docs/kernel/hits.md "This stage"); the corners agree because under x = ε the composite
+;; reduces to its true tube's end (`b`, resp. `loopb 1 ≡ b`). Its DEPENDENT reading is com in the
+;; motive along the filler (CH Def. 6.24): the method for `surf` is the extension type over the
+;; square whose y-faces are `com 0 1 (z. P (F x z)) [x=0 ↦ z. mb | x=1 ↦ z. mlb @ z] (mla @ x)` with F the
+;; filler — written out by hand below (as hcom-after-coe, which is how the kernel spells com), so
+;; `ind` checks only if the kernel derived exactly that. ι on `surf x y` at variables by refl.
+
+(data (T) () () (Type 0)
+  (b)
+  (loopa (x : dim) ((= x 0) b) ((= x 1) b))
+  (loopb (x : dim) ((= x 0) b) ((= x 1) b))
+  (surf
+    (x : dim)
+    (y : dim)
+    ((= x 0) b)
+    ((= x 1) b)
+    ((= y 0) (hcom 0 1 T (((= x 0) (z) b) ((= x 1) (z) (loopb z))) (loopa x)))
+    ((= y 1) (hcom 0 1 T (((= x 0) (z) b) ((= x 1) (z) (loopa z))) (loopb x)))))
+
+;; the fillers of the two composite faces, and the faces by computation
+(define (Fa)
+  (-> ((_ : dim) (_ : dim)) T)
+  (lambda ((x : dim) (z : dim))
+    (hcom 0 z T (((= x 0) (z) b) ((= x 1) (z) (loopb z))) (loopa x))))
+
+(define (Fb)
+  (-> ((_ : dim) (_ : dim)) T)
+  (lambda ((x : dim) (z : dim))
+    (hcom 0 z T (((= x 0) (z) b) ((= x 1) (z) (loopa z))) (loopb x))))
+
+(define (face-y0)
+  (-> ((x : dim)) (path T (surf x 0) (Fa x 1)))
+  (lambda ((x : dim)) (cube (_) (Fa x 1))))
+
+(define (corner) (path T (surf 1 0) b) (cube (_) b))
+
+;; the y-endpoints of the method, read dependently: com along the filler, as hcom after coe
+(define (Ea)
+  (->
+    ((P : (-> ((_ : T)) (Type 0)))
+     (mb : (P b))
+     (mla : (path-over (x) (P (loopa x)) mb mb))
+     (mlb : (path-over (x) (P (loopb x)) mb mb))
+     (x : dim))
+    (P (Fa x 1)))
+  (lambda (P mb mla mlb (x : dim))
+    (hcom
+      0
+      1
+      (P (Fa x 1))
+      (((= x 0) (z) (coe z 1 (z) (P (Fa x z)) mb))
+       ((= x 1) (z) (coe z 1 (z) (P (Fa x z)) (at mlb z))))
+      (coe 0 1 (z) (P (Fa x z)) (at mla x)))))
+
+(define (Eb)
+  (->
+    ((P : (-> ((_ : T)) (Type 0)))
+     (mb : (P b))
+     (mla : (path-over (x) (P (loopa x)) mb mb))
+     (mlb : (path-over (x) (P (loopb x)) mb mb))
+     (x : dim))
+    (P (Fb x 1)))
+  (lambda (P mb mla mlb (x : dim))
+    (hcom
+      0
+      1
+      (P (Fb x 1))
+      (((= x 0) (z) (coe z 1 (z) (P (Fb x z)) mb))
+       ((= x 1) (z) (coe z 1 (z) (P (Fb x z)) (at mla z))))
+      (coe 0 1 (z) (P (Fb x z)) (at mlb x)))))
+
+(define (ind)
+  (->
+    ((P : (-> ((_ : T)) (Type 0)))
+     (mb : (P b))
+     (mla : (path-over (x) (P (loopa x)) mb mb))
+     (mlb : (path-over (x) (P (loopb x)) mb mb))
+     (ms
+       :
+       (ext
+         (x y)
+         (P (surf x y))
+         ((= x 0) mb)
+         ((= x 1) mb)
+         ((= y 0) (Ea P mb mla mlb x))
+         ((= y 1) (Eb P mb mla mlb x))))
+     (t : T))
+    (P t))
+  (lambda (P mb mla mlb ms t) ((eliminator T 0) P mb mla mlb ms t)))
+
+(define (ind-surf)
+  (->
+    ((P : (-> ((_ : T)) (Type 0)))
+     (mb : (P b))
+     (mla : (path-over (x) (P (loopa x)) mb mb))
+     (mlb : (path-over (x) (P (loopb x)) mb mb))
+     (ms
+       :
+       (ext
+         (x y)
+         (P (surf x y))
+         ((= x 0) mb)
+         ((= x 1) mb)
+         ((= y 0) (Ea P mb mla mlb x))
+         ((= y 1) (Eb P mb mla mlb x))))
+     (x : dim)
+     (y : dim))
+    (path (P (surf x y)) (ind P mb mla mlb ms (surf x y)) (at ms x y)))
+  (lambda (P mb mla mlb ms (x : dim) (y : dim)) (cube (_) (at ms x y))))
+
+;; and under y = 0 at a variable x the elimination IS the com (the boundary of the type of ms, value route)
+(define (cached)
+  (->
+    ((P : (-> ((_ : T)) (Type 0)))
+     (mb : (P b))
+     (mla : (path-over (x) (P (loopa x)) mb mb))
+     (mlb : (path-over (x) (P (loopb x)) mb mb))
+     (ms
+       :
+       (ext
+         (x y)
+         (P (surf x y))
+         ((= x 0) mb)
+         ((= x 1) mb)
+         ((= y 0) (Ea P mb mla mlb x))
+         ((= y 1) (Eb P mb mla mlb x))))
+     (x : dim)
+     (y : dim)
+     (u : (P (surf x y)))
+     (_
+       :
+       (path (P (surf x y)) ((eliminator T 0) P mb mla mlb ms (surf x y)) u))
+     (holds (= y 0)))
+    (path (P (Fa x 1)) (Ea P mb mla mlb x) u))
+  (lambda (P mb mla mlb ms (x : dim) (y : dim) u α (holds (= y 0))) α))

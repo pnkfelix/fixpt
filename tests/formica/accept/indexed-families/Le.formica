@@ -1,0 +1,59 @@
+;; expect: accept
+;; stage: K2b
+;; nf: proof
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; m ≤ n as a family with TWO indices (docs/kernel/signatures.md: the index telescope Δ is a
+;; telescope): `lz n : Le zero n`, `ls m n : Le m n → Le (suc m) (suc n)`.
+;; Its eliminator's motive takes both indices before the proof; `le-suc` (weakening on the
+;; right) is by induction on the proof with the motive refined at both, `le-refl` by
+;; induction on ℕ. `proof : Le 1 3` is built from them and its normal form is the canonical
+;; derivation, so ι at two refined indices is pinned.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Le) () ((_ : ℕ) (_ : ℕ)) (Type 0)
+  (lz (n : ℕ) (target zero n))
+  (ls (m : ℕ) (n : ℕ) (_ : (Le m n)) (target (suc m) (suc n))))
+
+(define (le-refl)
+  (-> ((n : ℕ)) (Le n n))
+  (lambda (n)
+    ((eliminator ℕ 0)
+     (lambda (k) (Le k k))
+     (lz zero)
+     (lambda (k ih) (ls k k ih))
+     n)))
+
+(define (le-suc)
+  (-> ((m : ℕ) (n : ℕ) (_ : (Le m n))) (Le m (suc n)))
+  (lambda (m n p)
+    ((eliminator Le 0)
+     (lambda (a b _) (Le a (suc b)))
+     (lambda (k) (lz (suc k)))
+     (lambda (j k q ih) (ls j (suc k) ih))
+     m
+     n
+     p)))
+
+(define (le-plus)
+  (-> ((m : ℕ) (n : ℕ) (_ : (Le m n)) (k : ℕ))
+    (Le m ((eliminator ℕ 0) (lambda (_) ℕ) n (lambda (_ ih) (suc ih)) k)))
+  (lambda (m n p k)
+    ((eliminator ℕ 0)
+     (lambda (k)
+       (Le m ((eliminator ℕ 0) (lambda (_) ℕ) n (lambda (_ ih) (suc ih)) k)))
+     p
+     (lambda (j ih)
+       (le-suc
+         m
+         ((eliminator ℕ 0) (lambda (_) ℕ) n (lambda (_ ih) (suc ih)) j)
+         ih))
+     k)))
+
+(define (one) ℕ (suc zero))
+
+;; 1 ≤ 1 + 2
+(define (proof)
+  (Le one (suc (suc one)))
+  (le-plus one one (le-refl one) (suc (suc zero))))

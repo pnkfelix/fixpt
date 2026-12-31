@@ -1,0 +1,36 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The type of r.p names the first field, sixteen fields back, so r.p @ 0 is g r.a.
+;; Twin of reject/core/ALateFieldsTypeNamesTheFirstField.core.antt.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (claim)
+  (-> ((g : (-> ((_ : ℕ)) ℕ)) (Q : (-> ((_ : ℕ)) (Type 0))))
+    (let
+      ((R
+         :
+         (Type 0)
+         (productof
+           (a ℕ)
+           (b1 ℕ)
+           (b2 ℕ)
+           (b3 ℕ)
+           (b4 ℕ)
+           (b5 ℕ)
+           (b6 ℕ)
+           (b7 ℕ)
+           (b8 ℕ)
+           (b9 ℕ)
+           (b10 ℕ)
+           (b11 ℕ)
+           (b12 ℕ)
+           (b13 ℕ)
+           (b14 ℕ)
+           (b15 ℕ)
+           (p (path ℕ (g a) (g a))))))
+      (-> ((r : R) (s : R) (_ : (Q (at (extract r p) 0))))
+        (Q (g (extract r a))))))
+  (lambda (g Q r s h) h))

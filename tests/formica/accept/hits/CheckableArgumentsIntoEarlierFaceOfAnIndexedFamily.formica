@@ -1,0 +1,37 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; As CheckableArgumentIntoEarlierFace in an indexed family: the earlier constructor's target index
+;; mentions such an argument, `Z A (g n)` (docs/kernel/hits.md, "External arguments are bound").
+;; (The derivation binds no argument of an earlier path constructor: its method takes each as it is given.)
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Z) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (pt (n : ℕ) (_ : A) (target n))
+  (ln
+    (g : (-> ((_ : ℕ)) ℕ))
+    (n : ℕ)
+    (h : (-> ((_ : A)) A))
+    (a : A)
+    (x : dim)
+    (target (g n))
+    ((= x 0) (pt (g n) (h a)))
+    ((= x 1) (pt (g n) a)))
+  (sq
+    (n : ℕ)
+    (a : A)
+    (x : dim)
+    (y : dim)
+    (target n)
+    ((= x 0) (pt n a))
+    ((= x 1) (pt n a))
+    ((= y 0)
+     (ln (system (#t (lambda (k) k))) n (system (#t (lambda (b) b))) a x))
+    ((= y 1)
+     (ln
+       (let ((q : ℕ n)) (lambda (k) k))
+       (system (#t n))
+       (lambda (b) b)
+       (system (#t a))
+       x))))

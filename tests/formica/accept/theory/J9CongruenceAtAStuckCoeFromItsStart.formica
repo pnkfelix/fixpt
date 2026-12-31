@@ -1,0 +1,23 @@
+;; expect: accept
+;; stage: K1
+;; theory: J9.q, H4.1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J9: equals for equals. Along a variable line coe does not compute. On the
+;; right its start is 0 by a hypothesis (C4), and its line and its argument are respelled. P is a
+;; loop of types, so x is in the line at 0 and at 1.
+
+(define (row)
+  (->
+    ((X : (Type 0))
+     (P : (path (Type 0) X X))
+     (x : X)
+     (i : dim)
+     (j : dim)
+     (holds (= i 0)))
+    (path
+      (at P j)
+      (coe 0 j (k) (at P k) x)
+      (coe i j (k) (at (the (path (Type 0) X X) P) k) (the X x))))
+  (lambda (X P x (i : dim) (j : dim) (holds (= i 0)))
+    (cube (_) (coe 0 j (k) (at P k) x))))

@@ -1,0 +1,17 @@
+;; expect: reject ExpectedVType bad
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The type expected is looked at first: it is a V type, at another dimension than the `vin`'s 0.
+;; (`docs/kernel/interface.md`, the bullet on errors, says which of four kinds a `vin` or a `box` gets.)
+;; twin: accept/universe/AVinAtTheTypeThatItCarries.core.antt; its `atZero`; broken: the type expected
+
+(define (bad)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (j : dim)
+     (a : A))
+    (V j A B e))
+  (lambda (A B e (j : dim) a) (vin 0 A B e a ((extract e 0) a))))

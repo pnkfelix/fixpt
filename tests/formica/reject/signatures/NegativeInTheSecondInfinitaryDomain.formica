@@ -1,0 +1,13 @@
+;; expect: reject NotStrictlyPositive D
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; No infinitary domain mentions the sort, the second no more than the first (docs/kernel/theory-data.md, S4).
+;; twin: accept/signatures/TwoInfinitaryDomainsTwin.core.antt; broken: the second domain
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Empty) () () (Type 0))
+
+(data (D) () () (Type 0)
+  (c (_ : (-> ((_ : ℕ) (_ : (-> ((_ : D)) Empty))) D))))

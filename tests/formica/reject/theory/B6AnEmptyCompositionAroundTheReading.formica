@@ -1,0 +1,47 @@
+;; expect: reject TypeMismatch claim
+;; stage: K2b
+;; theory: B6ᴰ
+;; twin: accept/theory/B6ReadInTheMotive.core.antt; broken: an hcom with no tube is put round the coe
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, 19.2, clause B6: the reading IS the coe. An hcom with no tube round
+;; it is another term (hcom with no tube is not its cap), so the hand-written method type is not the
+;; derived one.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (F) () ((_ : ℕ)) (Type 0)
+  (c (n : ℕ) (target n))
+  (p
+    (h : (ext (j) ℕ))
+    (i : dim)
+    (k : dim)
+    (target (at h 1))
+    ((= i 0) (fcoe k 1 (z) (F (at h z)) (c (at h k))))))
+
+(define (claim)
+  (->
+    ((P : (-> ((n : ℕ) (_ : (F n))) (Type 0)))
+     (mc : (-> ((n : ℕ)) (P n (c n))))
+     (mp
+       :
+       (-> ((h : (ext (j) ℕ)))
+         (ext
+           (i k)
+           (P (at h 1) (p h i k))
+           ((= i 0)
+            (hcom
+              0
+              1
+              (P (at h 1) (fcoe k 1 (z) (F (at h z)) (c (at h k))))
+              ()
+              (coe
+                k
+                1
+                (w)
+                (P (at h w) (fcoe k w (z) (F (at h z)) (c (at h k))))
+                (mc (at h k))))))))
+     (n : ℕ)
+     (x : (F n)))
+    (P n x))
+  (lambda (P mc mp n x) ((eliminator F 0) P mc mp n x)))

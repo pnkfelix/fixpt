@@ -1,0 +1,8 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Inside its own declaration a sort stands at the declaration's own level parameters. Levels are
+;; compared by value there as everywhere: `ℓ ⊔ 0` is `ℓ`, so `W {ℓ ⊔ 0} A` is `W A`.
+
+(data (W ℓ) ((A : (Type ℓ))) () (Type ℓ) (sup (_ : A) (_ : W)))

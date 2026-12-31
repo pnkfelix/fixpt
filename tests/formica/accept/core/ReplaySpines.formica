@@ -1,0 +1,323 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Evaluation — the postponed replay of argument frames over a glued value, across the shapes
+;; it can meet (the bulk append): glued heads whose unfolding is
+;; glued again, neutral heads carrying extension / unstable / eliminator / projection frames,
+;; composition heads — each applied through a definition so that the arguments arrive by the
+;; Elims replay, and each compared against the directly written term, often under a face
+;; assumed after the value was built.
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (add)
+  (-> ((_ : ℕ) (_ : ℕ)) ℕ)
+  (lambda (m n)
+    ((eliminator ℕ 0) (lambda (_) ℕ) n (lambda (k ih) (suc ih)) m)))
+
+(define (one) ℕ (suc zero))
+
+(define (two) ℕ (suc one))
+
+(define (three) ℕ (suc two))
+
+(define (F) (Type 0) (-> ((_ : ℕ) (_ : ℕ)) ℕ))
+
+(define (F3) (Type 0) (-> ((_ : ℕ) (_ : ℕ) (_ : ℕ)) ℕ))
+
+(define (idf) (-> ((A : (Type 0)) (_ : A)) A) (lambda (A x) x))
+
+;; (1) glued over glued over λ-telescope
+(define (add3) F3 (lambda (a b c) (add a (add b c))))
+
+(define (add3*) F3 add3)
+
+(define (add3**) F3 (idf F3 add3*))
+
+(define (add3***) F3 (idf F3 (idf F3 add3**)))
+
+(define (six) ℕ (add3*** one two three))
+
+(define (sixIs) (path ℕ six (suc (suc (suc three)))) (cube (_) six))
+
+(define (open3)
+  (-> ((x : ℕ) (y : ℕ) (z : ℕ)) (path ℕ (add3*** x y z) (add x (add y z))))
+  (lambda (x y z) (cube (_) (add3*** x y z))))
+
+(define (eta3)
+  (-> ((x : ℕ) (y : ℕ))
+    (path (-> ((_ : ℕ)) ℕ) (add3*** x y) (lambda (z) (add x (add y z)))))
+  (lambda (x y) (cube (_) (add3*** x y))))
+
+(define (partial1)
+  (-> ((x : ℕ)) (path F (add3*** x) (add3 x)))
+  (lambda (x) (cube (_) (add3*** x))))
+
+;; (2) neutral head: a variable
+(define (ap2) (-> ((_ : F)) F) (lambda (f) f))
+
+(define (ap2*) (-> ((_ : F)) F) (idf (-> ((_ : F)) F) ap2))
+
+(define (t1)
+  (-> ((f : F) (x : ℕ) (y : ℕ)) (path ℕ (ap2* f x y) (f x y)))
+  (lambda (f x y) (cube (_) (f x y))))
+
+;; (3) neutral head with an extension frame, the face assumed before and after the value is built
+(define (ap2p)
+  (-> ((f : F) (g : F) (p : (path F f g)) (i : dim)) F)
+  (lambda (f g p (i : dim)) (ap2* (at p i))))
+
+(define (t2a)
+  (->
+    ((f : F)
+     (g : F)
+     (p : (path F f g))
+     (i : dim)
+     (x : ℕ)
+     (y : ℕ)
+     (holds (= i 0)))
+    (path ℕ (ap2p f g p i x y) (f x y)))
+  (lambda (f g p (i : dim) x y (holds (= i 0))) (cube (_) (f x y))))
+
+(define (t2b)
+  (->
+    ((f : F)
+     (g : F)
+     (p : (path F f g))
+     (i : dim)
+     (x : ℕ)
+     (y : ℕ)
+     (holds (= i 1)))
+    (path ℕ (ap2p f g p i x y) (g x y)))
+  (lambda (f g p (i : dim) x y)
+    (let ((v : ℕ (ap2p f g p i x y))) (lambda ((holds (= i 1))) (cube (_) v)))))
+
+(define (t2c)
+  (-> ((f : F) (g : F) (p : (path F f g)) (i : dim) (x : ℕ) (y : ℕ))
+    (path ℕ (ap2p f g p i x y) ((at p i) x y)))
+  (lambda (f g p (i : dim) x y) (cube (_) (ap2p f g p i x y))))
+
+(define (nf2)
+  (-> ((f : F) (g : F) (p : (path F f g)) (i : dim) (_ : ℕ) (_ : ℕ)) ℕ)
+  (lambda (f g p (i : dim) x)
+    (let ((h : (-> ((_ : ℕ)) ℕ) (ap2p f g p i x))) (lambda (y) (h (h y))))))
+
+;; (4) unstable heads of function type: out_s under a cofibration variable, vproj at both ends
+(define (t3)
+  (->
+    ((φ : cof)
+     (f : (-> ((holds φ)) F))
+     (u : (sub F (φ (f holds))))
+     (x : ℕ)
+     (y : ℕ)
+     (holds φ))
+    (path ℕ (ap2* (out-sub u) x y) (f holds x y)))
+  (lambda ((φ : cof) f u x y)
+    (let ((v : ℕ (ap2* (out-sub u) x y))) (lambda ((holds φ)) (cube (_) v)))))
+
+(define (t4a)
+  (->
+    ((e : ((inst equiv 0) F F))
+     (i : dim)
+     (w : (V i F F e))
+     (x : ℕ)
+     (y : ℕ)
+     (holds (= i 1)))
+    (path ℕ (ap2* (vproj i (system) F (system) w) x y) (w x y)))
+  (lambda (e (i : dim) w x y)
+    (let ((v : ℕ (ap2* (vproj i F F e w) x y)))
+      (lambda ((holds (= i 1))) (cube (_) v)))))
+
+(define (t4b)
+  (->
+    ((e : ((inst equiv 0) F F))
+     (i : dim)
+     (w : (V i F F e))
+     (x : ℕ)
+     (y : ℕ)
+     (holds (= i 0)))
+    (path ℕ (ap2* (vproj i F F e w) x y) ((extract e 0) w x y)))
+  (lambda (e (i : dim) w x y)
+    (let ((v : ℕ (ap2* (vproj i F F e w) x y)))
+      (lambda ((holds (= i 0))) (cube (_) v)))))
+
+;; (5) a composition at Π as the head (a Val::HCom, not neutral or glued: must still go frame by frame)
+(define (hc)
+  (-> ((i : dim) (t : (-> ((_ : dim)) F)) (f : (sub F ((= i 1) (t 0))))) F)
+  (lambda ((i : dim) t f)
+    (ap2* (hcom 0 1 F (((= i 1) (z) (t z))) (out-sub f)))))
+
+(define (t5a)
+  (->
+    ((i : dim)
+     (t : (-> ((_ : dim)) F))
+     (f : (sub F ((= i 1) (t 0))))
+     (x : ℕ)
+     (y : ℕ))
+    (path
+      ℕ
+      (hc i t f x y)
+      (hcom 0 1 ℕ (((= i 1) (z) (t z x y))) ((out-sub f) x y))))
+  (lambda ((i : dim) t f x y) (cube (_) (hc i t f x y))))
+
+(define (t5b)
+  (->
+    ((i : dim)
+     (t : (-> ((_ : dim)) F))
+     (f : (sub F ((= i 1) (t 0))))
+     (x : ℕ)
+     (y : ℕ)
+     (holds (= i 1)))
+    (path ℕ (hc i t f x y) (t 1 x y)))
+  (lambda ((i : dim) t f x y)
+    (let ((v : ℕ (hc i t f x y))) (lambda ((holds (= i 1))) (cube (_) v)))))
+
+(define (hcd)
+  (->
+    ((r : dim)
+     (s : dim)
+     (i : dim)
+     (t : (-> ((_ : dim)) F))
+     (f : (sub F ((= i 1) (t r)))))
+    F)
+  (lambda ((r : dim) (s : dim) (i : dim) t f)
+    (ap2* (hcom r s F (((= i 1) (z) (t z))) (out-sub f)))))
+
+(define (t5c)
+  (->
+    ((r : dim)
+     (s : dim)
+     (i : dim)
+     (t : (-> ((_ : dim)) F))
+     (f : (sub F ((= i 1) (t r))))
+     (x : ℕ)
+     (y : ℕ)
+     (holds (= r s)))
+    (path ℕ (hcd r s i t f x y) ((out-sub f) x y)))
+  (lambda ((r : dim) (s : dim) (i : dim) t f x y)
+    (let ((v : ℕ (hcd r s i t f x y)))
+      (lambda ((holds (= r s))) (cube (_) v)))))
+
+;; (6) an eliminator short of its scrutinee as the head, then a neutral scrutinee, then two more arguments
+(define (ap4) (-> ((_ : F3)) F3) (lambda (f) f))
+
+(define (ap4*) (-> ((_ : F3)) F3) (idf (-> ((_ : F3)) F3) ap4))
+
+(define (addE)
+  F3
+  ((eliminator ℕ 0)
+   (lambda (_) F)
+   (lambda (y w) (add y w))
+   (lambda (k ih y w) (suc (ih y w)))))
+
+(define (t6a)
+  (-> ((n : ℕ) (y : ℕ) (w : ℕ))
+    (path
+      ℕ
+      (ap4* addE n y w)
+      ((eliminator ℕ 0)
+       (lambda (_) F)
+       (lambda (y w) (add y w))
+       (lambda (k ih y w) (suc (ih y w)))
+       n
+       y
+       w)))
+  (lambda (n y w) (cube (_) (ap4* addE n y w))))
+
+(define (t6b) (path ℕ (ap4* addE two one three) six) (cube (_) six))
+
+(define (t6c)
+  (-> ((n : ℕ) (y : ℕ) (w : ℕ))
+    (path
+      ℕ
+      (ap4*
+        ((eliminator ℕ 0)
+         (lambda (_) F)
+         (lambda (y w) (add y w))
+         (lambda (k ih y w) (suc (ih y w))))
+        (suc n)
+        y
+        w)
+      (suc (ap4* addE n y w))))
+  (lambda (n y w) (cube (_) (suc (ap4* addE n y w)))))
+
+;; (7) a projection frame already on the neutral before the run of arguments
+(define (R) (Type 0) (productof (fn F) (k ℕ)))
+
+(define (idR) (-> ((_ : R)) R) (lambda (r) r))
+
+(define (t7)
+  (-> ((r : R) (x : ℕ) (y : ℕ))
+    (path ℕ ((extract (idR r) fn) x y) ((extract r fn) x y)))
+  (lambda (r x y) (cube (_) ((extract (idR r) fn) x y))))
+
+(define (t7b)
+  (-> ((r : R) (x : ℕ))
+    (path (-> ((_ : ℕ)) ℕ) ((extract (idR (idR r)) fn) x) ((extract r fn) x)))
+  (lambda (r x) (cube (_) ((extract r fn) x))))
+
+(define (mkR) (-> ((_ : F)) R) (lambda (f) (product (fn f) (k zero))))
+
+(define (t7c)
+  (-> ((x : ℕ) (y : ℕ))
+    (path ℕ ((extract (idR (mkR (add3** one))) fn) x y) (suc (add x y))))
+  (lambda (x y) (cube (_) ((extract (idR (mkR (add3** one))) fn) x y))))
+
+;; (8) an extension frame after the run: a glued head applied, then @
+(define (idP)
+  (-> ((f : F) (g : F) (_ : (path F f g))) (path F f g))
+  (lambda (f g p) p))
+
+(define (t8)
+  (-> ((f : F) (g : F) (p : (path F f g)) (i : dim) (x : ℕ) (holds (= i 0)))
+    (path (-> ((_ : ℕ)) ℕ) ((at (idf (path F f g) (idP f g p)) i) x) (f x)))
+  (lambda (f g p (i : dim) x)
+    (let ((h : (-> ((_ : ℕ)) ℕ) ((at (idf (path F f g) (idP f g p)) i) x)))
+      (lambda ((holds (= i 0))) (cube (_) h)))))
+
+;; (9) the ForceTree shape in small: every node's "and L R" is a replay meeting a glued head under more arguments
+(define (CB) (Type 1) (-> ((B : (Type 0)) (_ : B) (_ : B)) B))
+
+(define (ctrue) CB (lambda (B t f) t))
+
+(define (cand)
+  (-> ((_ : CB) (_ : CB)) CB)
+  (lambda (a b B t f) (a B (b B t f) f)))
+
+(define (CN) (Type 3) (-> ((N : (Type 2)) (_ : (-> ((_ : N)) N)) (_ : N)) N))
+
+(define (c4) CN (lambda (N s z) (s (s (s (s z))))))
+
+(define (CT)
+  (Type 2)
+  (-> ((T : (Type 1)) (_ : (-> ((_ : T) (_ : T)) T)) (_ : T)) T))
+
+(define (cleaf) CT (lambda (T n l) l))
+
+(define (cnode)
+  (-> ((_ : CT) (_ : CT)) CT)
+  (lambda (t1 t2 T n l) (n (t1 T n l) (t2 T n l))))
+
+(define (cfull)
+  (-> ((_ : CN)) CT)
+  (lambda (n) (n CT (lambda (t) (cnode t t)) cleaf)))
+
+(define (cforce) (-> ((_ : CT)) CB) (lambda (t) (t CB cand ctrue)))
+
+(define (CEq)
+  (-> ((_ : CB) (_ : CB)) (Type 2))
+  (lambda (x y) (-> ((P : (-> ((_ : CB)) (Type 1))) (_ : (P x))) (P y))))
+
+(define (forced4) (CEq (cforce (cfull c4)) ctrue) (lambda (P px) px))
+
+(define (t4tree) CT (cfull c4))
+
+(define (t4treeb)
+  CT
+  (cnode
+    (cfull (lambda (N s z) (s (s (s z)))))
+    (cfull (lambda (N s z) (s (s (s z)))))))
+
+(define (conv4)
+  (-> ((P : (-> ((_ : CT)) (Type 1))) (_ : (P t4tree))) (P t4treeb))
+  (lambda (P p) p))

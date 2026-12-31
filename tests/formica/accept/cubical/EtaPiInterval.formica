@@ -1,0 +1,25 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; η for Π over 𝕀 and over types (core.md definitional list), against neutrals.
+;; A line 𝕀 → A is a pretype, so there is no Path between two lines; etaI observes
+;; the two lines through a function h into a type B.
+(define (etaI)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (h : (-> ((_ : (-> ((_ : dim)) A))) B))
+     (f : (-> ((_ : dim)) A)))
+    (path B (h f) (h (lambda ((i : dim)) (f i)))))
+  (lambda (A B h f) (cube (k) (h f))))
+
+(define (etaT)
+  (-> ((A : (Type 0)) (B : (Type 0)) (f : (-> ((_ : A)) B)))
+    (path (-> ((_ : A)) B) (lambda (x) (f x)) f))
+  (lambda (A B f) (cube (k) f)))
+
+(define (etaPath)
+  (-> ((A : (Type 0)) (x : A) (y : A) (p : (path A x y)))
+    (path (path A x y) p (cube (i) (at p i))))
+  (lambda (A x y p) (cube (k) p)))

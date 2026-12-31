@@ -1,0 +1,32 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K2b
+;; theory: N5, 20
+;; twin: accept/theory/N5FcoeWhereTheEndsMeet.core.antt; broken: the ends are two variables and the line of indices is constant
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, section 20 "What is NOT an equation": fcoe along a constant line of
+;; indices is not its argument (docs/kernel/kan-data.md says why it cannot be).
+
+(data (Fam) ((A : (Type 0)) (B : (-> ((_ : A)) (Type 0))))
+  ((x : A) (y : (B x)))
+  (Type 0)
+  (mk (a : A) (b : (B a)) (target a b))
+  (lp
+    (a : A)
+    (b : (B a))
+    (i : dim)
+    (target a b)
+    ((= i 0) (mk a b))
+    ((= i 1) (mk a b))))
+
+(define (claim)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : A)) (Type 0)))
+     (r : dim)
+     (s : dim)
+     (e : A)
+     (g : (B e))
+     (t : (Fam A B e g)))
+    (path (Fam A B e g) (fcoe r s (_) (Fam A B e g) t) t))
+  (lambda (A B (r : dim) (s : dim) e g t) (cube (_) t)))

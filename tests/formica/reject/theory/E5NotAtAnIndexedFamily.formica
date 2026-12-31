@@ -1,0 +1,13 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K2b
+;; theory: E5
+;; twin: accept/theory/E5TwoElementsOfAnEmptyType.core.antt; broken: the parameter is an index
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; There the eliminator computes on a formal coercion (E4), and the row does not hold.
+
+(data (Void) () ((_ : (Type 0))) (Type 1))
+
+(define (claim)
+  (-> ((A : (Type 0)) (x : (Void A)) (y : (Void A))) (path (Void A) x y))
+  (lambda (A x y) (cube (_) x)))

@@ -1,0 +1,12 @@
+;; expect: accept
+;; stage: K1
+;; theory: J9.q, J4.e, C3.1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J9: equals for equals. It holds at α : 𝔽 for φ = ψ : 𝔽, which is
+;; entailment both ways (C3): φ ∧ ψ and ψ ∧ φ.
+
+(define (row)
+  (-> ((A : (Type 0)) (f : (-> ((α : cof)) A)) (φ : cof) (ψ : cof))
+    (path A (f (and φ ψ)) (f (and ψ φ))))
+  (lambda (A f (φ : cof) (ψ : cof)) (cube (_) (f (and φ ψ)))))

@@ -1,0 +1,29 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; What AMarkPassesOverNearerBindings does not hold. Each is well typed only under the
+;; reading that the rule gives: the own sorts stand outside the locals, in constructors' types and faces alone; the
+;; built-in stands last; a group's type is read outside the group; PathP's ends see no binder.
+(data (N) () () (Type 0) (zero))
+
+(data (B) () () (Type 0) (tt))
+
+(data (IsN) () ((_ : N)) (Type 0) (isn (target zero)))
+
+(data (D) ((D~1 : N)) () (Type 0) (c (_ : (IsN D~1))))
+
+(data (Equiv) () () (Type 0) (e (_ : ((inst equiv 0) N N))))
+
+(data (F) () () (Type 0)
+  (c0 (_ : N))
+  (c1 (x : N) (x~1 : dim) ((= x~1 0) (c0 x)) ((= x~1 1) (c0 x)))
+  (c2 (F~1 : N) (i : dim) ((= i 0) (c0 F~1)) ((= i 1) (c0 F~1))))
+
+(define (a-group)
+  (Type 0)
+  (-> ((x : N) (x~1 : B) (x~1 : (IsN x)) (x : (IsN x))) B))
+
+(define (the-ends-of-a-path)
+  (-> ((i : B) (i : N)) (Type 0))
+  (lambda (i i~1) (path-over (i) B i i)))

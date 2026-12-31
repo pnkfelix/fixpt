@@ -1,0 +1,11 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/extension-types.md §12, "Evaluation of `e @ r̄`", (3): where no face holds the application is stuck.
+;; twin: accept/cubical/TypeOfAStuckVariable.core.antt; its `later`; broken: the face is not assumed
+
+(define (bad)
+  (-> ((A : (Type 0)) (a : A) (b : A) (p : (path A a b)) (i : dim))
+    (path A (at p i) a))
+  (lambda (A a b p (i : dim)) (cube (_) a)))

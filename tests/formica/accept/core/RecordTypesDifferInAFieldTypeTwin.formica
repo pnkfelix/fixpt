@@ -1,0 +1,10 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The two field types are equal once the identity function is applied.
+
+(define (ok)
+  (-> ((A : (Type 0)) (_ : (productof (f A))))
+    (productof (f ((the (-> ((_ : (Type 0))) (Type 0)) (lambda (X) X)) A))))
+  (lambda (A r) r))

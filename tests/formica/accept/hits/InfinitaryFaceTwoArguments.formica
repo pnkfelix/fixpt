@@ -1,0 +1,62 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A path constructor whose face applies an INFINITARY recursive field to TWO arguments,
+;; `f zero (suc zero)`: the dependent reading of that face (docs/kernel/eliminators.md — a
+;; recursive variable reads as its hypothesis, application homomorphically, β-reduced on the spot
+;; when the hypothesis is a λ) folds along a two-argument spine, once as the method variable
+;; `fd zero (suc zero)` in `medge`'s type and once as the ι statement's λ-hypothesis contracted
+;; twice. `E` ascribes the derived eliminator its hand-written type; `edge-β` pins ι on `edge`
+;; against the face's own eliminator application; `got` pins a closed fold through two nodes.
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (R) () () (Type 0)
+  (leaf)
+  (node (_ : (-> ((_ : ℕ) (_ : ℕ)) R)))
+  (edge
+    (f : (-> ((_ : ℕ) (_ : ℕ)) R))
+    (i : dim)
+    ((= i 0) (node f))
+    ((= i 1) (f zero (suc zero)))))
+
+(define (E)
+  (->
+    ((P : (-> ((_ : R)) (Type 0)))
+     (mleaf : (P leaf))
+     (mnode
+       :
+       (->
+         ((f : (-> ((_ : ℕ) (_ : ℕ)) R))
+          (fd : (-> ((a : ℕ) (b : ℕ)) (P (f a b)))))
+         (P (node f))))
+     (medge
+       :
+       (->
+         ((f : (-> ((_ : ℕ) (_ : ℕ)) R))
+          (fd : (-> ((a : ℕ) (b : ℕ)) (P (f a b)))))
+         (path-over (i) (P (edge f i)) (mnode f fd) (fd zero (suc zero)))))
+     (r : R))
+    (P r))
+  (eliminator R 0))
+
+;; into ℕ, reading a node through its (0, 1) child: mnode f fd = fd zero (suc zero) definitionally,
+;; so the constant path is a genuine method for edge
+(define (probe)
+  (-> ((_ : R)) ℕ)
+  (lambda (r)
+    ((eliminator R 0)
+     (lambda (_) ℕ)
+     (suc zero)
+     (lambda (f fd) (fd zero (suc zero)))
+     (lambda (f fd) (cube (_) (fd zero (suc zero))))
+     r)))
+
+(define (edge-β)
+  (-> ((f : (-> ((_ : ℕ) (_ : ℕ)) R)) (i : dim))
+    (path ℕ (probe (edge f i)) (probe (f zero (suc zero)))))
+  (lambda (f (i : dim)) (cube (_) (probe (edge f i)))))
+
+(define (ex) R (node (lambda (a b) (node (lambda (c d) leaf)))))
+
+(define (got) (path ℕ (probe ex) (suc zero)) (cube (_) (suc zero)))

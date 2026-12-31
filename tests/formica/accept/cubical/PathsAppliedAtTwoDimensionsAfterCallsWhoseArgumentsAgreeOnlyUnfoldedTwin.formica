@@ -1,0 +1,471 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Both sides of `thm` are `g` at a call of `r` applied to `i`: unfolded, each is `seg i` (docs/kernel/theory.md, Δ1
+;; and P4). The calls' eighty arguments are equal too, once `d5` and `e5` are unfolded, so the sides are equal whether
+;; the calls are compared by their arguments or unfolded.
+;; Twin of reject/cubical/PathsAppliedAtTwoDimensionsAfterCallsWhoseArgumentsAgreeOnlyUnfolded.core.antt.
+
+(data (N) () () (Type 0) (z) (s (_ : N)) (b (_ : N) (_ : N)))
+
+(define (idn) (-> ((_ : N)) N) (lambda (x) x))
+
+(define (d0) (-> ((_ : N)) N) (lambda (x) (s x)))
+
+(define (d1) (-> ((_ : N)) N) (lambda (x) (b (d0 x) (s (d0 (s x))))))
+
+(define (d2) (-> ((_ : N)) N) (lambda (x) (b (d1 x) (s (d1 (s x))))))
+
+(define (d3) (-> ((_ : N)) N) (lambda (x) (b (d2 x) (s (d2 (s x))))))
+
+(define (d4) (-> ((_ : N)) N) (lambda (x) (b (d3 x) (s (d3 (s x))))))
+
+(define (d5) (-> ((_ : N)) N) (lambda (x) (b (d4 x) (s (d4 (s x))))))
+
+(define (e0) (-> ((_ : N)) N) (lambda (x) (s (idn x))))
+
+(define (e1) (-> ((_ : N)) N) (lambda (x) (b (e0 x) (s (e0 (s x))))))
+
+(define (e2) (-> ((_ : N)) N) (lambda (x) (b (e1 x) (s (e1 (s x))))))
+
+(define (e3) (-> ((_ : N)) N) (lambda (x) (b (e2 x) (s (e2 (s x))))))
+
+(define (e4) (-> ((_ : N)) N) (lambda (x) (b (e3 x) (s (e3 (s x))))))
+
+(define (e5) (-> ((_ : N)) N) (lambda (x) (b (e4 x) (s (e4 (s x))))))
+
+(data (S) () () (Type 0) (a) (c) (seg (i : dim) ((= i 0) a) ((= i 1) c)))
+
+;; Why so much: eighty pairs of arguments, equal once `d5` and `e5` are unfolded and each costly to compare, and `g`
+;; around the calls. A checker that compares calls by their arguments and puts work off still has some of it to do
+;; when it comes to what stands after the calls.
+(define (r)
+  (->
+    ((_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N))
+    (path S a c))
+  (lambda
+    (_
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _)
+    (cube (i) (seg i))))
+
+(define (g) (-> ((_ : S)) S) (lambda (y) y))
+
+(define (thm)
+  (-> ((x : N) (i : dim) (j : dim))
+    (path
+      S
+      (g
+        (at
+          (r
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x))
+          i))
+      (g
+        (at
+          (r
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x)
+            (e5 x))
+          i))))
+  (lambda (x (i : dim) (j : dim))
+    (cube
+      (_)
+      (g
+        (at
+          (r
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x)
+            (d5 x))
+          i)))))
+
+(define (good) (path S a a) (thm z 0 1))

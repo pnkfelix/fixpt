@@ -1,0 +1,15 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K2a
+;; theory: G3
+;; twin: accept/theory/G3CoeAtAClosedDeclaration.core.antt; broken: the declaration has a parameter, constant along the line
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row G3 asks that the declaration HAVE no parameters. coe along a
+;; constant line of parameters is not the identity.
+
+(data (List) ((A : (Type 0))) () (Type 0) (nil) (cons (_ : A) (_ : List)))
+
+(define (claim)
+  (-> ((A : (Type 0)) (r : dim) (s : dim) (l : (List A)))
+    (path (List A) (coe r s (_) (List A) l) l))
+  (lambda (A (r : dim) (s : dim) l) (cube (_) l)))

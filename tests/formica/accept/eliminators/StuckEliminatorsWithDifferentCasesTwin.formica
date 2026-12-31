@@ -1,0 +1,17 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Two eliminators stuck on one variable, with one motive and cases that are equal though not written alike
+;; (docs/kernel/theory.md, Δ2: `the J t = t`).
+;; Twin of reject/eliminators/StuckEliminatorsWithDifferentCases.core.antt.
+
+(data (Bool) () () (Type 0) (false) (true))
+
+(define (good)
+  (->
+    ((Q : (-> ((_ : Bool)) (Type 0)))
+     (b : Bool)
+     (_ : (Q ((eliminator Bool 0) (lambda (_) Bool) false true b))))
+    (Q ((eliminator Bool 0) (lambda (_) Bool) (the Bool false) true b)))
+  (lambda (Q b q) q))

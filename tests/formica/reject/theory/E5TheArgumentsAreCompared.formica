@@ -1,0 +1,17 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K2a
+;; theory: E5
+;; twin: accept/theory/E5UnderTheEliminator.core.antt; broken: the two arguments differ
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+
+(data (Void) () () (Type 0))
+
+(define (claim)
+  (-> ((A : (Type 0)) (x : Void) (y : Void) (a : A) (b : A))
+    (path
+      A
+      ((eliminator Void 0) (lambda (_) (-> ((_ : A)) A)) x a)
+      ((eliminator Void 0) (lambda (_) (-> ((_ : A)) A)) y b)))
+  (lambda (A x y a b)
+    (cube (_) ((eliminator Void 0) (lambda (_) (-> ((_ : A)) A)) y b))))

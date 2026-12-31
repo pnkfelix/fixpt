@@ -1,0 +1,12 @@
+;; expect: reject TypeMismatch bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Equality of cofibrations is bi-entailment (docs/kernel/cubical.md "The interval and the cofibration
+;; language"), and [φ] ≡ [ψ] needs φ and ψ equal: a partial element on i = 0 is not one on i = 1.
+
+(define (bad)
+  (->
+    ((A : (Type 0)) (i : dim) (_ : (-> ((holds (= i 0))) A)) (holds (= i 1)))
+    A)
+  (lambda (A (i : dim) u) u))

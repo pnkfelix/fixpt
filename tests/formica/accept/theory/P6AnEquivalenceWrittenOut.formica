@@ -1,0 +1,23 @@
+;; expect: accept
+;; stage: K3
+;; theory: P6.f, EQ3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row P6, with theory-universe.md, EQ1 to EQ3: Equiv is a definition, so e
+;; may be given at its structure written out: a map, and contractible fibers. A and B are at one
+;; level.
+
+(define (row α)
+  (->
+    ((r : dim)
+     (A : (Type α))
+     (B : (Type α))
+     (e
+       :
+       (productof
+         (0 f (-> ((_ : A)) B))
+         (1
+           (-> ((y : B))
+             ((inst is-contr α) (productof (0 a A) (1 (path B (f a) y)))))))))
+    (Type α))
+  (lambda ((r : dim) A B e) (V r A B e)))

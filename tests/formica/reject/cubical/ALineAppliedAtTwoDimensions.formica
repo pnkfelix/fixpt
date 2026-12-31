@@ -1,0 +1,14 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; `f i` and `f j` are not equal for a variable line `f` and two dimension variables: equals for equals would need
+;; `i = j` (docs/kernel/theory.md, J9), and an application at a dimension has no equations but β and η (J3). The body
+;; is `f i` throughout, so its end at 1 is `f i`, not `f j`. The statement is true (`f` joins the two); this proof of
+;; it is wrong.
+;; Accepted with `i` on both sides: accept/cubical/ALineAppliedAtTwoDimensionsTwin.core.antt.
+
+(define (bad)
+  (-> ((A : (Type 0)) (f : (-> ((i : dim)) A)) (i : dim) (j : dim))
+    (path A (f i) (f j)))
+  (lambda (A f (i : dim) (j : dim)) (cube (_) (f i))))

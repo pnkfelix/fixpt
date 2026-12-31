@@ -1,0 +1,15 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The body meets a face by "Γ, ī : 𝕀ⁿ, φₕ ⊢ t ≡ uₕ : A   (each h)" (docs/kernel/extension-types.md §2): at A as it is under
+;; the face. There Q @ x is {}, "a unit type whose η makes any two elements equal" (docs/kernel/core.md, "Π and records"). At
+;; a generic x it is not {}, and u would not be an element of it.
+
+(define (ok)
+  (->
+    ((Q : (path (Type 0) (productof) (productof)))
+     (w : (-> ((x : dim) (y : dim)) (at Q x)))
+     (u : (productof)))
+    (ext (x y) (at Q x) ((and (= x 0) (= y 0)) u)))
+  (lambda (Q w u) (cube (x y) (w x y))))

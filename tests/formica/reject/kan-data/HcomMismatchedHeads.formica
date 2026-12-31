@@ -1,0 +1,21 @@
+;; expect: reject BoundaryMismatch notThroughDifferentHeads
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A composite whose cap is `zero` and whose tube is `suc a` is not merely stuck, it is
+;; ill-typed: hcom's agreement premise demands that under the tube's equation (i = 0) the cap
+;; equal the tube at j = 0, and `zero ≢ suc a` (docs/kernel/cubical.md, hcom's premises). So a
+;; well-typed composite at a plain sort whose cap and tubes are constructor-headed always has a
+;; SHARED head, which is what the structural rule of docs/kernel/kan-data.md computes through.
+;; Twin: accept/kan-data/HcomThroughSuc.core.antt.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (EqN)
+  (-> ((_ : ℕ) (_ : ℕ)) (Type 1))
+  (lambda (m n) (-> ((P : (-> ((_ : ℕ)) (Type 0))) (_ : (P m))) (P n))))
+
+(define (notThroughDifferentHeads)
+  (-> ((i : dim) (a : ℕ))
+    (EqN (hcom 0 1 ℕ (((= i 0) (j) (suc a))) zero) zero))
+  (lambda ((i : dim) a P p) p))

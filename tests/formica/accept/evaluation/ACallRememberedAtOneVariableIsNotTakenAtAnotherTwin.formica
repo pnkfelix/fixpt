@@ -1,0 +1,249 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The second `x` has the ends of the first.
+
+(data (B) () () (Type 0) (t) (f))
+
+(data (N) () () (Type 0) (z) (s (_ : N)))
+
+(data (Pr) () () (Type 0) (mk (_ : B) (_ : B)))
+
+(define (d0) B t)
+
+(define (g) (-> ((_ : (ext (i) B))) B) (lambda (l) (at l 0)))
+
+(define (q)
+  (-> ((P : (-> ((_ : Pr)) (Type 0))) (w : B))
+    (let
+      ((F
+         :
+         (-> ((_ : B) (_ : B)) Pr)
+         (the
+           (-> ((_ : B) (_ : B)) Pr)
+           ((eliminator N 0)
+            (lambda (_) (-> ((_ : B) (_ : B)) Pr))
+            (lambda (y x)
+              ((eliminator B 0)
+               (lambda (_) Pr)
+               ((eliminator B 0) (lambda (_) Pr) (mk x t) (mk x f) x)
+               (mk d0 w)
+               y))
+            (lambda (_ h y x) (h y x))
+            (s
+              (s
+                (s
+                  (s
+                    (s
+                      (s
+                        (s
+                          (s
+                            (s
+                              (s
+                                (s
+                                  (s
+                                    (s
+                                      (s
+                                        (s
+                                          (s
+                                            (s
+                                              (s
+                                                (s
+                                                  (s
+                                                    (s
+                                                      (s
+                                                        (s
+                                                          (s
+                                                            (s
+                                                              (s
+                                                                (s
+                                                                  (s
+                                                                    (s
+                                                                      (s
+                                                                        (s
+                                                                          (s
+                                                                            (s
+                                                                              (s
+                                                                                (s
+                                                                                  (s
+                                                                                    (s
+                                                                                      (s
+                                                                                        (s
+                                                                                          (s
+                                                                                            (s
+                                                                                              (s
+                                                                                                (s
+                                                                                                  (s
+                                                                                                    (s
+                                                                                                      (s
+                                                                                                        (s
+                                                                                                          (s
+                                                                                                            (s
+                                                                                                              (s
+                                                                                                                (s
+                                                                                                                  (s
+                                                                                                                    (s
+                                                                                                                      (s
+                                                                                                                        (s
+                                                                                                                          (s
+                                                                                                                            (s
+                                                                                                                              (s
+                                                                                                                                (s
+                                                                                                                                  (s
+                                                                                                                                    (s
+                                                                                                                                      (s
+                                                                                                                                        (s
+                                                                                                                                          (s
+                                                                                                                                            (s
+                                                                                                                                              (s
+                                                                                                                                                (s
+                                                                                                                                                  (s
+                                                                                                                                                    (s
+                                                                                                                                                      (s
+                                                                                                                                                        (s
+                                                                                                                                                          (s
+                                                                                                                                                            (s
+                                                                                                                                                              (s
+                                                                                                                                                                (s
+                                                                                                                                                                  (s
+                                                                                                                                                                    (s
+                                                                                                                                                                      (s
+                                                                                                                                                                        (s
+                                                                                                                                                                          (s
+                                                                                                                                                                            (s
+                                                                                                                                                                              (s
+                                                                                                                                                                                (s
+                                                                                                                                                                                  (s
+                                                                                                                                                                                    (s
+                                                                                                                                                                                      (s
+                                                                                                                                                                                        (s
+                                                                                                                                                                                          (s
+                                                                                                                                                                                            (s
+                                                                                                                                                                                              (s
+                                                                                                                                                                                                (s
+                                                                                                                                                                                                  (s
+                                                                                                                                                                                                    (s
+                                                                                                                                                                                                      (s
+                                                                                                                                                                                                        (s
+                                                                                                                                                                                                          (s
+                                                                                                                                                                                                            (s
+                                                                                                                                                                                                              (s
+                                                                                                                                                                                                                (s
+                                                                                                                                                                                                                  (s
+                                                                                                                                                                                                                    (s
+                                                                                                                                                                                                                      (s
+                                                                                                                                                                                                                        (s
+                                                                                                                                                                                                                          (s
+                                                                                                                                                                                                                            (s
+                                                                                                                                                                                                                              (s
+                                                                                                                                                                                                                                (s
+                                                                                                                                                                                                                                  (s
+                                                                                                                                                                                                                                    (s
+                                                                                                                                                                                                                                      (s
+                                                                                                                                                                                                                                        (s
+                                                                                                                                                                                                                                          (s
+                                                                                                                                                                                                                                            (s
+                                                                                                                                                                                                                                              (s
+                                                                                                                                                                                                                                                (s
+                                                                                                                                                                                                                                                  (s
+                                                                                                                                                                                                                                                    (s
+                                                                                                                                                                                                                                                      (s
+                                                                                                                                                                                                                                                        (s
+                                                                                                                                                                                                                                                          (s
+                                                                                                                                                                                                                                                            (s
+                                                                                                                                                                                                                                                              (s
+                                                                                                                                                                                                                                                                (s
+                                                                                                                                                                                                                                                                  (s
+                                                                                                                                                                                                                                                                    (s
+                                                                                                                                                                                                                                                                      (s
+                                                                                                                                                                                                                                                                        (s
+                                                                                                                                                                                                                                                                          (s
+                                                                                                                                                                                                                                                                            (s
+                                                                                                                                                                                                                                                                              (s
+                                                                                                                                                                                                                                                                                (s
+                                                                                                                                                                                                                                                                                  (s
+                                                                                                                                                                                                                                                                                    (s
+                                                                                                                                                                                                                                                                                      (s
+                                                                                                                                                                                                                                                                                        (s
+                                                                                                                                                                                                                                                                                          (s
+                                                                                                                                                                                                                                                                                            (s
+                                                                                                                                                                                                                                                                                              (s
+                                                                                                                                                                                                                                                                                                (s
+                                                                                                                                                                                                                                                                                                  (s
+                                                                                                                                                                                                                                                                                                    (s
+                                                                                                                                                                                                                                                                                                      (s
+                                                                                                                                                                                                                                                                                                        (s
+                                                                                                                                                                                                                                                                                                          (s
+                                                                                                                                                                                                                                                                                                            (s
+                                                                                                                                                                                                                                                                                                              (s
+                                                                                                                                                                                                                                                                                                                (s
+                                                                                                                                                                                                                                                                                                                  (s
+                                                                                                                                                                                                                                                                                                                    (s
+                                                                                                                                                                                                                                                                                                                      (s
+                                                                                                                                                                                                                                                                                                                        (s
+                                                                                                                                                                                                                                                                                                                          (s
+                                                                                                                                                                                                                                                                                                                            (s
+                                                                                                                                                                                                                                                                                                                              (s
+                                                                                                                                                                                                                                                                                                                                (s
+                                                                                                                                                                                                                                                                                                                                  (s
+                                                                                                                                                                                                                                                                                                                                    (s
+                                                                                                                                                                                                                                                                                                                                      (s
+                                                                                                                                                                                                                                                                                                                                        (s
+                                                                                                                                                                                                                                                                                                                                          (s
+                                                                                                                                                                                                                                                                                                                                            (s
+                                                                                                                                                                                                                                                                                                                                              (s
+                                                                                                                                                                                                                                                                                                                                                (s
+                                                                                                                                                                                                                                                                                                                                                  (s
+                                                                                                                                                                                                                                                                                                                                                    (s
+                                                                                                                                                                                                                                                                                                                                                      (s
+                                                                                                                                                                                                                                                                                                                                                        (s
+                                                                                                                                                                                                                                                                                                                                                          (s
+                                                                                                                                                                                                                                                                                                                                                            (s
+                                                                                                                                                                                                                                                                                                                                                              (s
+                                                                                                                                                                                                                                                                                                                                                                (s
+                                                                                                                                                                                                                                                                                                                                                                  (s
+                                                                                                                                                                                                                                                                                                                                                                    (s
+                                                                                                                                                                                                                                                                                                                                                                      (s
+                                                                                                                                                                                                                                                                                                                                                                        (s
+                                                                                                                                                                                                                                                                                                                                                                          (s
+                                                                                                                                                                                                                                                                                                                                                                            (s
+                                                                                                                                                                                                                                                                                                                                                                              (s
+                                                                                                                                                                                                                                                                                                                                                                                (s
+                                                                                                                                                                                                                                                                                                                                                                                  (s
+                                                                                                                                                                                                                                                                                                                                                                                    (s
+                                                                                                                                                                                                                                                                                                                                                                                      (s
+                                                                                                                                                                                                                                                                                                                                                                                        (s
+                                                                                                                                                                                                                                                                                                                                                                                          (s
+                                                                                                                                                                                                                                                                                                                                                                                            (s
+                                                                                                                                                                                                                                                                                                                                                                                              (s
+                                                                                                                                                                                                                                                                                                                                                                                                (s
+                                                                                                                                                                                                                                                                                                                                                                                                  (s
+                                                                                                                                                                                                                                                                                                                                                                                                    (s
+                                                                                                                                                                                                                                                                                                                                                                                                      (s
+                                                                                                                                                                                                                                                                                                                                                                                                        (s
+                                                                                                                                                                                                                                                                                                                                                                                                          (s
+                                                                                                                                                                                                                                                                                                                                                                                                            (s
+                                                                                                                                                                                                                                                                                                                                                                                                              (s
+                                                                                                                                                                                                                                                                                                                                                                                                                (s
+                                                                                                                                                                                                                                                                                                                                                                                                                  (s
+                                                                                                                                                                                                                                                                                                                                                                                                                    (s
+                                                                                                                                                                                                                                                                                                                                                                                                                      (s
+                                                                                                                                                                                                                                                                                                                                                                                                                        (s
+                                                                                                                                                                                                                                                                                                                                                                                                                          (s
+                                                                                                                                                                                                                                                                                                                                                                                                                            z))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+      (->
+        ((K
+           :
+           (->
+             ((_
+                :
+                (-> ((x : (path B t t)) (_ : (P (mk t t))))
+                  (P (F t (g (cube (i) (at x i))))))))
+             B))
+         (Q : (-> ((_ : B)) (Type 0)))
+         (_ : (Q (K (lambda (x v) v))))
+         (x : (path B t t))
+         (_ : (P (F t t))))
+        (P (mk (g (cube (i) (at x i))) t)))))
+  (lambda (P w K Q u x v) v))

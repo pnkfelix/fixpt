@@ -1,0 +1,11 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The face `i = 0 ∨ ⊥` holds where i = 0 does and nowhere else, so at a dimension j of which nothing is known `e @ j` is not a
+;; (docs/kernel/extension-types.md §2). Twin: accept/cubical/ExtFaceWithAFalseDisjunctTwin.core.antt.
+
+(define (claim)
+  (-> ((A : (Type 0)) (a : A) (e : (ext (i) A ((or (= i 0) #f) a))) (j : dim))
+    (path A (at e j) a))
+  (lambda (A a e (j : dim)) (cube (_) a)))

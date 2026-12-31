@@ -1,0 +1,50 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The route is a type COMPUTED by an eliminator: at checking time `T b = elim Bool (λ _. Type 0) S¹
+;; S¹ b` is a stuck elimination on the variable `b`, a neutral head, at which coe/hcom wait for the type (docs/kernel/cubical.md). Applying at `b := true` afterward makes it S¹: `twiceIs` and `movedIs` pin, at a variable dimension, that they ARE the operations at S¹ (named through a type / line variable).
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(data (S¹) () () (Type 0)
+  (base)
+  (loop (i : dim) ((= i 0) base) ((= i 1) base)))
+
+(define (T)
+  (-> ((_ : Bool)) (Type 0))
+  (lambda (b) ((eliminator Bool 1) (lambda (_) (Type 0)) S¹ S¹ b)))
+
+(define (hcT)
+  (-> ((b : Bool) (x : (T b)) (p : (path (T b) x x))) (path (T b) x x))
+  (lambda (b x p)
+    (cube
+      (i)
+      (hcom 0 1 (T b) (((= i 0) (j) x) ((= i 1) (j) (at p j))) (at p i)))))
+
+(define (coeT)
+  (-> ((b : (-> ((_ : dim)) Bool)) (x : (T (b 0)))) (T (b 1)))
+  (lambda (b x) (coe 0 1 (z) (T (b z)) x)))
+
+(define (twice) (path S¹ base base) (hcT true base (cube (i) (loop i))))
+
+(define (moved) S¹ (coeT (lambda ((_ : dim)) true) base))
+
+;; the same operations at S¹ named through a type / line VARIABLE
+(define (hc)
+  (-> ((U : (Type 0)) (x : U) (p : (path U x x))) (path U x x))
+  (lambda (U x p)
+    (cube (i) (hcom 0 1 U (((= i 0) (j) x) ((= i 1) (j) (at p j))) (at p i)))))
+
+(define (transp)
+  (-> ((U : (-> ((_ : dim)) (Type 0))) (_ : (U 0))) (U 1))
+  (lambda (U x) (coe 0 1 (z) (U z) x)))
+
+(define (twiceIs)
+  (-> ((i : dim))
+    (path S¹ (at twice i) (at (hc S¹ base (cube (j) (loop j))) i)))
+  (lambda ((i : dim)) (cube (_) (at twice i))))
+
+(define (movedIs)
+  (path S¹ moved (transp (lambda ((_ : dim)) S¹) base))
+  (cube (_) moved))

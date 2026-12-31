@@ -1,0 +1,21 @@
+;; expect: reject TypeMismatch claim
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The face square i j of cube reads as the method of square at i j, in that order (docs/kernel/hits.md). This method has s @ j i there.
+;; Twin: accept/hits/AFaceAtAnEarlierSquareReadWithItsDimensionsSwappedTwin.core.antt.
+
+(data (T) () () (Type 0)
+  (base)
+  (square (i : dim) (j : dim) ((= i 0) base))
+  (cube_ (i : dim) (j : dim) (k : dim) ((= k 0) (square i j))))
+
+(define (claim)
+  (->
+    ((A : (Type 0))
+     (b : A)
+     (s : (ext (i j) A ((= i 0) b)))
+     (c : (ext (i j k) A ((= k 0) (at s j i))))
+     (_ : T))
+    A)
+  (lambda (A b s c t) ((eliminator T 0) (lambda (_) A) b s c t)))

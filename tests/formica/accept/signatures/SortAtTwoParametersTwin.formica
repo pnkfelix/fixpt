@@ -1,0 +1,12 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The two parameters are equal once the identity function is applied.
+
+(data (List) ((A : (Type 0))) () (Type 0) (nil) (cons (_ : A) (_ : List)))
+
+(define (ok)
+  (-> ((A : (Type 0)) (_ : (List A)))
+    (List ((the (-> ((_ : (Type 0))) (Type 0)) (lambda (X) X)) A)))
+  (lambda (A l) l))

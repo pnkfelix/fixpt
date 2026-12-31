@@ -1,0 +1,413 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; (The `@` node of a TERM carries nothing. The frame of the stuck VALUE keeps the ends, which the
+;; evaluator takes from the method's type: that is what "carries", "cached" and "`@`-annotations" mean below.)
+;; ι on a path constructor is path application, `elim … (c ps x̄ r) ≡ (m_c x̄⁺) @ r`, and the `@` node
+;; carries the faces' dependent readings ⟦m₀⟧ᴰ, ⟦m₁⟧ᴰ as its endpoints, so that `p @ 0 ≡ a₀` holds even
+;; for a neutral `p` (docs/kernel/hits.md "This stage"; docs/kernel/eliminators.md; docs/kernel/core.md,
+;; definitional: "path application at `0`/`1`"). With the methods VARIABLES, `elim … (c … i)` at a
+;; variable `i` is such a neutral node with ⟦m_ε⟧ᴰ CACHED on it, and there are two routes to the
+;; elimination's value at an endpoint. The TERM route evaluates `elim … (c … ε)`: `c … ε` steps to its
+;; face before the eliminator sees it and ι fires on the face's point constructor — the route a PathP's
+;; endpoint check and every ι-by-refl fixture take. The VALUE route builds the neutral at a variable `i`
+;; first and RESTRICTS afterward, under a cofibration hypothesis `[i = ε]`, where forcing the node
+;; yields the cached ⟦m_ε⟧ᴰ. The two must agree for every face shape, or evaluation order would be
+;; observable; the installation self-check (eliminators.md) checks the cached endpoints only against
+;; the method type's endpoints, which come from the same derivation, never against the elimination
+;; of the face, and its comparison with the evaluator's ι is conversion at a variable dimension,
+;; which ignores `@`-annotations. Each `cached…ε` below takes
+;; `α : Path (P (c … i)) (elim … (c … i)) y` at a variable `i` — the eliminator applied directly, no
+;; definition in between — and returns it under `[i = ε]` at `Path (P face_ε) ⟨hand-written ⟦m_ε⟧ᴰ⟩ y`:
+;; that checks only if, under the restriction, the path-constructor VALUE forces to its face inside the
+;; type and the cached endpoint is convertible with the hand-written reading. Five face shapes that put
+;; the dimension and fields under λ / let / path application / an hcom tube / a record literal (the
+;; declaration of fixtures/accept/hits/FacesUnderBinders.core.antt, which pins the derived method types and
+;; the term route), both endpoints each. Replacing any hand-written reading by another term of the
+;; same type is rejected, so every probe discriminates.
+;; The fields `g` use the extension type with no faces, `Ext (j. A) []`, and the faces apply them at the
+;; dimension.
+;; Recursive and infinitary faces: fixtures/accept/hits/CachedEndpointRecursiveFaces.core.antt.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (L) ((A : (Type 0))) () (Type 0)
+  (pt (_ : (-> ((_ : ℕ)) A)))
+  (sLam
+    (g : (-> ((_ : ℕ)) (ext (j) A)))
+    (i : dim)
+    ((= i 0) (pt (lambda (n) (at (g n) i))))
+    ((= i 1) (pt (lambda (n) (at (g (suc n)) i)))))
+  (sLet
+    (g : (-> ((_ : ℕ)) (ext (j) A)))
+    (i : dim)
+    ((= i 0) (pt (lambda (n) (let ((m : ℕ (suc n))) (at (g m) i)))))
+    ((= i 1) (pt (lambda (n) (at (g n) i)))))
+  (sPth
+    (a : (-> ((_ : ℕ)) A))
+    (p : (-> ((n : ℕ)) (path A (a n) (a (suc n)))))
+    (i : dim)
+    ((= i 0) (pt (lambda (n) (at (p n) i))))
+    ((= i 1) (pt (lambda (n) (at (p n) i)))))
+  (sHcm
+    (a : A)
+    (b : A)
+    (q : (path A a b))
+    (i : dim)
+    ((= i 0)
+     (pt
+       (lambda (n)
+         (hcom 0 1 A (((= i 0) (j) (at q j)) ((= i 1) (j) (system))) a))))
+    ((= i 1) (pt (lambda (n) a))))
+  (sRec
+    (g : (ext (j) A))
+    (i : dim)
+    ((= i 0)
+     (pt
+       (lambda (n)
+         (extract
+           (the (productof (u A) (v ℕ)) (product (u (at g i)) (v n)))
+           u))))
+    ((= i 1) (pt (lambda (n) (at g i))))))
+
+;; the methods as VARIABLES, bundled; their types are the derived ones (fixtures/accept/hits/FacesUnderBinders.core.antt)
+(define (Methods)
+  (-> ((A : (Type 0)) (P : (-> ((_ : (L A))) (Type 0)))) (Type 0))
+  (lambda (A P)
+    (productof
+      (mpt (-> ((f : (-> ((_ : ℕ)) A))) (P (pt f))))
+      (mLam
+        (-> ((g : (-> ((_ : ℕ)) (ext (j) A))))
+          (path-over
+            (i)
+            (P (sLam A g i))
+            (mpt (lambda (n) (at (g n) 0)))
+            (mpt (lambda (n) (at (g (suc n)) 1))))))
+      (mLet
+        (-> ((g : (-> ((_ : ℕ)) (ext (j) A))))
+          (path-over
+            (i)
+            (P (sLet A g i))
+            (mpt (lambda (n) (at (g (suc n)) 0)))
+            (mpt (lambda (n) (at (g n) 1))))))
+      (mPth
+        (->
+          ((a : (-> ((_ : ℕ)) A))
+           (p : (-> ((n : ℕ)) (path A (a n) (a (suc n))))))
+          (path-over
+            (i)
+            (P (sPth A a p i))
+            (mpt (lambda (n) (a n)))
+            (mpt (lambda (n) (a (suc n)))))))
+      (mHcm
+        (-> ((a : A) (b : A) (q : (path A a b)))
+          (path-over
+            (i)
+            (P (sHcm A a b q i))
+            (mpt (lambda (n) b))
+            (mpt (lambda (n) a)))))
+      (mRec
+        (-> ((g : (ext (j) A)))
+          (path-over
+            (i)
+            (P (sRec A g i))
+            (mpt (lambda (n) (at g 0)))
+            (mpt (lambda (n) (at g 1)))))))))
+
+(define (cachedLam0)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (L A))) (Type 0)))
+     (m : (Methods A P))
+     (g : (-> ((_ : ℕ)) (ext (j) A)))
+     (i : dim)
+     (y : (P (sLam A g i)))
+     (_
+       :
+       (path
+         (P (sLam A g i))
+         ((eliminator L 0)
+          A
+          P
+          (extract m mpt)
+          (extract m mLam)
+          (extract m mLet)
+          (extract m mPth)
+          (extract m mHcm)
+          (extract m mRec)
+          (sLam A g i))
+         y))
+     (holds (= i 0)))
+    (path
+      (P (pt (lambda (n) (at (g n) 0))))
+      ((extract m mpt) (lambda (n) (at (g n) 0)))
+      y))
+  (lambda (A P m g (i : dim) y α (holds (= i 0))) α))
+
+(define (cachedLam1)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (L A))) (Type 0)))
+     (m : (Methods A P))
+     (g : (-> ((_ : ℕ)) (ext (j) A)))
+     (i : dim)
+     (y : (P (sLam A g i)))
+     (_
+       :
+       (path
+         (P (sLam A g i))
+         ((eliminator L 0)
+          A
+          P
+          (extract m mpt)
+          (extract m mLam)
+          (extract m mLet)
+          (extract m mPth)
+          (extract m mHcm)
+          (extract m mRec)
+          (sLam A g i))
+         y))
+     (holds (= i 1)))
+    (path
+      (P (pt (lambda (n) (at (g (suc n)) 1))))
+      ((extract m mpt) (lambda (n) (at (g (suc n)) 1)))
+      y))
+  (lambda (A P m g (i : dim) y α (holds (= i 1))) α))
+
+(define (cachedLet0)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (L A))) (Type 0)))
+     (m : (Methods A P))
+     (g : (-> ((_ : ℕ)) (ext (j) A)))
+     (i : dim)
+     (y : (P (sLet A g i)))
+     (_
+       :
+       (path
+         (P (sLet A g i))
+         ((eliminator L 0)
+          A
+          P
+          (extract m mpt)
+          (extract m mLam)
+          (extract m mLet)
+          (extract m mPth)
+          (extract m mHcm)
+          (extract m mRec)
+          (sLet A g i))
+         y))
+     (holds (= i 0)))
+    (path
+      (P (pt (lambda (n) (at (g (suc n)) 0))))
+      ((extract m mpt) (lambda (n) (at (g (suc n)) 0)))
+      y))
+  (lambda (A P m g (i : dim) y α (holds (= i 0))) α))
+
+(define (cachedLet1)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (L A))) (Type 0)))
+     (m : (Methods A P))
+     (g : (-> ((_ : ℕ)) (ext (j) A)))
+     (i : dim)
+     (y : (P (sLet A g i)))
+     (_
+       :
+       (path
+         (P (sLet A g i))
+         ((eliminator L 0)
+          A
+          P
+          (extract m mpt)
+          (extract m mLam)
+          (extract m mLet)
+          (extract m mPth)
+          (extract m mHcm)
+          (extract m mRec)
+          (sLet A g i))
+         y))
+     (holds (= i 1)))
+    (path
+      (P (pt (lambda (n) (at (g n) 1))))
+      ((extract m mpt) (lambda (n) (at (g n) 1)))
+      y))
+  (lambda (A P m g (i : dim) y α (holds (= i 1))) α))
+
+(define (cachedPth0)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (L A))) (Type 0)))
+     (m : (Methods A P))
+     (a : (-> ((_ : ℕ)) A))
+     (p : (-> ((n : ℕ)) (path A (a n) (a (suc n)))))
+     (i : dim)
+     (y : (P (sPth A a p i)))
+     (_
+       :
+       (path
+         (P (sPth A a p i))
+         ((eliminator L 0)
+          A
+          P
+          (extract m mpt)
+          (extract m mLam)
+          (extract m mLet)
+          (extract m mPth)
+          (extract m mHcm)
+          (extract m mRec)
+          (sPth A a p i))
+         y))
+     (holds (= i 0)))
+    (path (P (pt (lambda (n) (a n)))) ((extract m mpt) (lambda (n) (a n))) y))
+  (lambda (A P m a p (i : dim) y α (holds (= i 0))) α))
+
+(define (cachedPth1)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (L A))) (Type 0)))
+     (m : (Methods A P))
+     (a : (-> ((_ : ℕ)) A))
+     (p : (-> ((n : ℕ)) (path A (a n) (a (suc n)))))
+     (i : dim)
+     (y : (P (sPth A a p i)))
+     (_
+       :
+       (path
+         (P (sPth A a p i))
+         ((eliminator L 0)
+          A
+          P
+          (extract m mpt)
+          (extract m mLam)
+          (extract m mLet)
+          (extract m mPth)
+          (extract m mHcm)
+          (extract m mRec)
+          (sPth A a p i))
+         y))
+     (holds (= i 1)))
+    (path
+      (P (pt (lambda (n) (a (suc n)))))
+      ((extract m mpt) (lambda (n) (a (suc n))))
+      y))
+  (lambda (A P m a p (i : dim) y α (holds (= i 1))) α))
+
+(define (cachedHcm0)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (L A))) (Type 0)))
+     (m : (Methods A P))
+     (a : A)
+     (b : A)
+     (q : (path A a b))
+     (i : dim)
+     (y : (P (sHcm A a b q i)))
+     (_
+       :
+       (path
+         (P (sHcm A a b q i))
+         ((eliminator L 0)
+          A
+          P
+          (extract m mpt)
+          (extract m mLam)
+          (extract m mLet)
+          (extract m mPth)
+          (extract m mHcm)
+          (extract m mRec)
+          (sHcm A a b q i))
+         y))
+     (holds (= i 0)))
+    (path (P (pt (lambda (n) b))) ((extract m mpt) (lambda (n) b)) y))
+  (lambda (A P m a b q (i : dim) y α (holds (= i 0))) α))
+
+(define (cachedHcm1)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (L A))) (Type 0)))
+     (m : (Methods A P))
+     (a : A)
+     (b : A)
+     (q : (path A a b))
+     (i : dim)
+     (y : (P (sHcm A a b q i)))
+     (_
+       :
+       (path
+         (P (sHcm A a b q i))
+         ((eliminator L 0)
+          A
+          P
+          (extract m mpt)
+          (extract m mLam)
+          (extract m mLet)
+          (extract m mPth)
+          (extract m mHcm)
+          (extract m mRec)
+          (sHcm A a b q i))
+         y))
+     (holds (= i 1)))
+    (path (P (pt (lambda (n) a))) ((extract m mpt) (lambda (n) a)) y))
+  (lambda (A P m a b q (i : dim) y α (holds (= i 1))) α))
+
+(define (cachedRec0)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (L A))) (Type 0)))
+     (m : (Methods A P))
+     (g : (ext (j) A))
+     (i : dim)
+     (y : (P (sRec A g i)))
+     (_
+       :
+       (path
+         (P (sRec A g i))
+         ((eliminator L 0)
+          A
+          P
+          (extract m mpt)
+          (extract m mLam)
+          (extract m mLet)
+          (extract m mPth)
+          (extract m mHcm)
+          (extract m mRec)
+          (sRec A g i))
+         y))
+     (holds (= i 0)))
+    (path
+      (P (pt (lambda (n) (at g 0))))
+      ((extract m mpt) (lambda (n) (at g 0)))
+      y))
+  (lambda (A P m g (i : dim) y α (holds (= i 0))) α))
+
+(define (cachedRec1)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (L A))) (Type 0)))
+     (m : (Methods A P))
+     (g : (ext (j) A))
+     (i : dim)
+     (y : (P (sRec A g i)))
+     (_
+       :
+       (path
+         (P (sRec A g i))
+         ((eliminator L 0)
+          A
+          P
+          (extract m mpt)
+          (extract m mLam)
+          (extract m mLet)
+          (extract m mPth)
+          (extract m mHcm)
+          (extract m mRec)
+          (sRec A g i))
+         y))
+     (holds (= i 1)))
+    (path
+      (P (pt (lambda (n) (at g 1))))
+      ((extract m mpt) (lambda (n) (at g 1)))
+      y))
+  (lambda (A P m g (i : dim) y α (holds (= i 1))) α))

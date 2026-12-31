@@ -1,0 +1,20 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; What a stuck form takes from its principal's type (docs/soundness-ledger.md, I6): two stuck applications are made first, bound by lets, and compared under i = 0, where both fire and are a.
+;; Twin of reject/cubical/ExtStuckFirstBoundByALetUsedUnderAFace.core.antt.
+
+(define (row)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (b : A)
+     (p : (path A a b))
+     (i : dim)
+     (holds (= i 0)))
+    (path A a a))
+  (lambda (A a b p (i : dim))
+    (let ((v : A (at p i)))
+      (let ((w : A (at p i)))
+        (lambda ((holds (= i 0))) (the (path A v w) (cube (_) a)))))))

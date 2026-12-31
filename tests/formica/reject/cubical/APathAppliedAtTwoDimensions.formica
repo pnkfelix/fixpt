@@ -1,0 +1,9 @@
+;; expect: reject ExpectedPath bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/extension-types.md §12, the elimination rule: `Γ ⊢ r̄ : 𝕀ⁿ`, as many dimensions as the type binds, and no more.
+
+(define (bad)
+  (-> ((A : (Type 0)) (p : (ext (i) A)) (k : dim)) A)
+  (lambda (A p (k : dim)) (at p k k)))

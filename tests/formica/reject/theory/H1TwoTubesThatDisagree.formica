@@ -1,0 +1,22 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K1
+;; theory: H1, D20
+;; twin: accept/theory/H1HcomLandsInItsExtent.core.antt; broken: the two tubes are two variables, each held to the cap at r
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row H1, the second premise: tₖ = tₗ under φₖ ∧ φₗ. Both tubes meet the
+;; cap.
+
+(define (claim)
+  (->
+    ((r : dim)
+     (s : dim)
+     (φ : cof)
+     (ψ : cof)
+     (A : (Type 0))
+     (b : A)
+     (t : (-> ((i : dim)) (sub A ((= i r) b))))
+     (u : (-> ((i : dim)) (sub A ((= i r) b)))))
+    A)
+  (lambda ((r : dim) (s : dim) (φ : cof) (ψ : cof) A b t u)
+    (hcom r s A ((φ (i) (out-sub (t i))) (ψ (i) (out-sub (u i)))) b)))

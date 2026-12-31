@@ -1,0 +1,38 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K2a
+;; theory: G1, D14, 19.3
+;; twin: accept/theory/G1WhereTheSecondTubeIsNoConstructor.core.antt; broken: with k open, the predecessor of the composite is read as the composite of the predecessors
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row G1, asks EVERY tube to be the cap's constructor, and there is no equation about an
+;; eliminator on hcom at a plain declaration (section 19.3; theory.md, D14). So the predecessor of this composite is not
+;; the composite of the predecessors.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (claim)
+  (-> ((n : ℕ) (y : ℕ) (q : (path ℕ (suc n) y)) (s : dim) (k : dim))
+    (path
+      ℕ
+      ((eliminator ℕ 0)
+       (lambda (_) ℕ)
+       zero
+       (lambda (m _) m)
+       (hcom 0 s ℕ (((= k 0) (_) (suc n)) ((= k 1) (j) (at q j))) (suc n)))
+      (hcom
+        0
+        s
+        ℕ
+        (((= k 0) (_) n)
+         ((= k 1)
+          (j)
+          ((eliminator ℕ 0) (lambda (_) ℕ) zero (lambda (m _) m) (at q j))))
+        n)))
+  (lambda (n y q (s : dim) (k : dim))
+    (cube
+      (_)
+      ((eliminator ℕ 0)
+       (lambda (_) ℕ)
+       zero
+       (lambda (m _) m)
+       (hcom 0 s ℕ (((= k 0) (_) (suc n)) ((= k 1) (j) (at q j))) (suc n))))))

@@ -1,0 +1,34 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The conversion machine deciding in place: sanity twin of the record-η reject fixture.
+(data (Bool) () () (Type 0) (tt) (ff))
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(record (R) () (Type 0) (fst ℕ) (snd ℕ))
+
+(define (G)
+  (-> ((_ : Bool)) (Type 0))
+  (lambda (b)
+    ((eliminator Bool 1) (lambda (_) (Type 0)) (-> ((_ : ℕ)) ℕ) R b)))
+
+(define (K) (-> ((_ : Bool)) Bool) (lambda (b) b))
+
+(define (S) (Type 0) (productof (fst Bool) (snd (G fst))))
+
+(define (ok)
+  (->
+    ((h : (-> ((_ : S)) (Type 0)))
+     (_ : (h (product (fst (K tt)) (snd (lambda (n) n)))))
+     (_ : (h (product (fst tt) (snd (lambda (n) (suc n)))))))
+    (Type 0))
+  (lambda (h a b) Bool))
+
+(define (ok2)
+  (->
+    ((h : (-> ((_ : S)) (Type 0)))
+     (_ : (h (product (fst (K tt)) (snd (lambda (n) n))))))
+    (h (product (fst tt) (snd (lambda (n) n)))))
+  (lambda (h a) a))

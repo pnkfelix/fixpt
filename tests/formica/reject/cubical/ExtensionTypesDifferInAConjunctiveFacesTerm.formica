@@ -1,0 +1,17 @@
+;; expect: reject TypeMismatch bad
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Ext (i j. A) [φ ↦ u] ≡ Ext (i j. A) [φ ↦ v] needs u ≡ v under φ
+;; (docs/kernel/extension-types.md §3): a square whose corner is true is not a square whose corner
+;; is false, else false = true.
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (sq) (ext (i j) Bool ((and (= i 0) (= j 0)) true)) (cube (i j) true))
+
+(define (diag)
+  (-> ((s : (ext (i j) Bool ((and (= i 0) (= j 0)) false))))
+    (path Bool false (at s 1 1)))
+  (lambda (s) (cube (k) (at s k k))))
+
+(define (bad) (path Bool false true) (diag sq))

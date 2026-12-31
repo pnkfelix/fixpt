@@ -1,0 +1,34 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A method that is a variable takes the fields, the hypothesis and the further arguments.
+
+(data (N) () () (Type 0) (zero) (suc (_ : N)))
+
+(define (add)
+  (-> ((_ : N) (_ : N)) N)
+  (lambda (a b) ((eliminator N 0) (lambda (_) N) b (lambda (_ r) (suc r)) a)))
+
+(define (w)
+  (->
+    ((_ : (-> ((_ : N)) N))
+     (_ : (-> ((_ : N) (_ : (-> ((_ : N)) N)) (_ : N)) N))
+     (_ : N)
+     (_ : N))
+    N)
+  (lambda (z s n a) ((eliminator N 0) (lambda (_) (-> ((_ : N)) N)) z s n a)))
+
+(define (t)
+  (->
+    ((P : (-> ((_ : N)) (Type 0)))
+     (_
+       :
+       (P
+         (w
+           (lambda (a) a)
+           (lambda (m r a) (r (add a m)))
+           (suc (suc (suc (suc zero))))
+           (suc (suc (suc (suc (suc zero)))))))))
+    (P (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))))))
+  (lambda (P p) p))

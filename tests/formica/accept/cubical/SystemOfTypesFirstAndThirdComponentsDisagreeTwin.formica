@@ -1,0 +1,16 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Every component is {}, so the first and the third also agree where i = 0 and ⊤ both hold
+;; (docs/kernel/cubical.md, "a system of types").
+;; Twin of reject/cubical/SystemOfTypesFirstAndThirdComponentsDisagree.core.antt.
+
+(define (ok)
+  (productof)
+  (coe
+    0
+    1
+    (i)
+    (system ((= i 0) (productof)) ((= i 1) (productof)) (#t (productof)))
+    (product)))

@@ -1,0 +1,22 @@
+;; expect: accept
+;; stage: K1
+;; theory: L2.1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row L2, the first of its three equations: the split equals tₖ where φₖ
+;; holds. Here at the second face, with the first one still open.
+
+(define (row)
+  (->
+    ((φ : cof)
+     (ψ : cof)
+     (A : (Type 0))
+     (u : (-> ((holds φ)) A))
+     (v : (-> ((holds ψ)) (sub A (φ (u holds)))))
+     (holds ψ))
+    (path
+      A
+      (system (φ (u holds)) (ψ (out-sub (v holds))))
+      (out-sub (v holds))))
+  (lambda ((φ : cof) (ψ : cof) A u v (holds ψ))
+    (cube (_) (out-sub (v holds)))))

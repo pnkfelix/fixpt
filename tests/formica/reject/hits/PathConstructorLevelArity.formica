@@ -1,0 +1,17 @@
+;; expect: reject LevelArity contract
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A path constructor of a universe-polymorphic declaration is the constant `c{ℓ̄}` and takes the
+;; declaration's level arguments like its type former does (docs/kernel/hits.md, "This stage";
+;; fixtures/accept/hits/Cone.core.antt writes `seg {ℓ} A a i`). Leaving them off is the type former's
+;; mistake in the constructor's clothes, and is reported the same way.
+
+(data (Cone ℓ) ((A : (Type ℓ))) () (Type ℓ)
+  (inj (_ : A))
+  (pt)
+  (seg (a : A) (i : dim) ((= i 0) (inj a)) ((= i 1) pt)))
+
+(define (contract ℓ)
+  (-> ((A : (Type ℓ)) (a : A)) (path ((inst Cone ℓ) A) (inj a) pt))
+  (lambda (A a) (cube (i) (seg A a i))))

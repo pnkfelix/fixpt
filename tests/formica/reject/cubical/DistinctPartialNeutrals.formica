@@ -1,0 +1,40 @@
+;; expect: reject BoundaryMismatch p
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; At [i = 0] → A two values are compared under i = 0, applied to the proof: two distinct
+;; VARIABLES f, g of that type are still distinct there (f * ≢ g *). (The negative side of
+;; accept/cubical/PartialElementsEqualUnderTheirFace: being compared under the face identifies
+;; g i with g 0, not f with g.)
+(define (n1)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (i : dim)
+     (f : (-> ((holds (= i 0))) A))
+     (g : (-> ((holds (= i 0))) A))
+     (h : (-> ((_ : (-> ((holds (= i 0))) A))) B)))
+    B)
+  (lambda (A B (i : dim) f g h) (h f)))
+
+(define (n2)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (i : dim)
+     (f : (-> ((holds (= i 0))) A))
+     (g : (-> ((holds (= i 0))) A))
+     (h : (-> ((_ : (-> ((holds (= i 0))) A))) B)))
+    B)
+  (lambda (A B (i : dim) f g h) (h g)))
+
+(define (p)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (i : dim)
+     (f : (-> ((holds (= i 0))) A))
+     (g : (-> ((holds (= i 0))) A))
+     (h : (-> ((_ : (-> ((holds (= i 0))) A))) B)))
+    (path B (n1 A B i f g h) (n2 A B i f g h)))
+  (lambda (A B (i : dim) f g h) (cube (_) (n1 A B i f g h))))

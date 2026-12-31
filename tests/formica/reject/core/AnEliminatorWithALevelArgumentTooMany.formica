@@ -1,0 +1,10 @@
+;; expect: reject LevelArity t
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; An eliminator takes its declaration's level arguments and one more, the motives' (docs/kernel/eliminators.md, "The eliminator").
+;; ℕ has none, so `elim ℕ` takes one.
+
+(data (ℕ) () () (Type 0) (zero))
+
+(define (t) (-> ((_ : ℕ)) ℕ) ((eliminator ℕ 0 0) (lambda (_) ℕ) zero))

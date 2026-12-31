@@ -1,0 +1,57 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A `vin` is checked against the type that it carries (`docs/kernel/interface.md`, the bullet on errors). Here the two agree: the `vin`
+;; is at a variable (`atAVariable`); at an end (`atZero`, `atOne`); the type expected computes too (`atZeroAgainstTheText`); the type
+;; carried computes to a V type again (`atZeroOnAVType`); the type expected is `VT` (`byDefinition`). The reject `AVin…` each break one.
+
+(define (atAVariable)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (i : dim)
+     (a : A))
+    (V i A B e))
+  (lambda (A B e (i : dim) a) (vin i A B e a ((extract e 0) a))))
+
+(define (atZero)
+  (-> ((A : (Type 0)) (B : (Type 0)) (e : ((inst equiv 0) A B)) (a : A)) A)
+  (lambda (A B e a) (vin 0 A B e a ((extract e 0) a))))
+
+(define (atOne)
+  (-> ((A : (Type 0)) (B : (Type 0)) (e : ((inst equiv 0) A B)) (b : B)) B)
+  (lambda (A B e b) (vin 1 (system) B (system) (system) b)))
+
+(define (atZeroAgainstTheText)
+  (-> ((A : (Type 0)) (B : (Type 0)) (e : ((inst equiv 0) A B)) (a : A))
+    (V 0 A B e))
+  (lambda (A B e a) (vin 0 A B e a ((extract e 0) a))))
+
+(define (atZeroOnAVType)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (C : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (j : dim)
+     (f : ((inst equiv 0) (V j A B e) C))
+     (x : (V j A B e)))
+    (V j A B e))
+  (lambda (A B C e (j : dim) f x) (vin 0 (V j A B e) C f x ((extract f 0) x))))
+
+(define (VT)
+  (-> ((A : (Type 0)) (B : (Type 0)) (e : ((inst equiv 0) A B)) (j : dim))
+    (Type 0))
+  (lambda (A B e (j : dim)) (V j A B e)))
+
+(define (byDefinition)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (j : dim)
+     (a : A))
+    (VT A B e j))
+  (lambda (A B e (j : dim) a) (vin j A B e a ((extract e 0) a))))

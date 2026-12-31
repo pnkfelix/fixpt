@@ -1,0 +1,54 @@
+;; expect: accept
+;; stage: K1
+;; theory: M6, M5
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row M6: hcom at a record type is fill (M5) with the marks by position
+;; alone: the first field by hcom, every later one by com, also the third, whose type mentions no
+;; earlier field.
+
+(define (row)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : A)) (Type 0)))
+     (C : (Type 0))
+     (r : dim)
+     (s : dim)
+     (φ : cof)
+     (t : (-> ((_ : dim)) (productof (a A) (b (B a)) (c C)))))
+    (path
+      (productof (a A) (b (B a)) (c C))
+      (hcom r s (productof (a A) (b (B a)) (c C)) ((φ (y) (t y))) (t r))
+      (product
+        (a (hcom r s A ((φ (y) (extract (t y) a))) (extract (t r) a)))
+        (b
+          (hcom
+            r
+            s
+            (B (hcom r s A ((φ (y) (extract (t y) a))) (extract (t r) a)))
+            ((φ
+               (y)
+               (coe
+                 y
+                 s
+                 (w)
+                 (B
+                   (hcom r w A ((φ (y) (extract (t y) a))) (extract (t r) a)))
+                 (extract (t y) b))))
+            (coe
+              r
+              s
+              (w)
+              (B (hcom r w A ((φ (y) (extract (t y) a))) (extract (t r) a)))
+              (extract (t r) b))))
+        (c
+          (hcom
+            r
+            s
+            C
+            ((φ (y) (coe y s (_) C (extract (t y) c))))
+            (coe r s (_) C (extract (t r) c)))))))
+  (lambda (A B C (r : dim) (s : dim) (φ : cof) t)
+    (cube
+      (_)
+      (hcom r s (productof (a A) (b (B a)) (c C)) ((φ (y) (t y))) (t r)))))

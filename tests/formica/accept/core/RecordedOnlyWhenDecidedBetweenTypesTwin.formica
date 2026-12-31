@@ -1,0 +1,105 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; `At P (fork t1 a) ≡ At P (fork t2 a)`, first tried by its arguments, holds:
+;; `t1 ≡ t2` by unfolding, and the last pair is `a ≡ a`. The use at `Q` yields only `Unit`.
+;; Twin of reject/core/RecordedOnlyWhenDecidedBetweenTypes.core.antt.
+(data (T) () () (Type 0) (tip) (fork (_ : T) (_ : T)))
+
+(data (Unit) () () (Type 0) (tt))
+
+(data (Empty) () () (Type 0))
+
+(define (At)
+  (-> ((_ : (-> ((_ : T)) (Type 0))) (_ : T)) (Type 0))
+  (lambda (P c) (P c)))
+
+(define (t1)
+  T
+  (fork
+    (fork
+      (fork
+        (fork
+          (fork (fork tip tip) (fork tip tip))
+          (fork (fork tip tip) (fork tip tip)))
+        (fork
+          (fork (fork tip tip) (fork tip tip))
+          (fork (fork tip tip) (fork tip tip))))
+      (fork
+        (fork
+          (fork (fork tip tip) (fork tip tip))
+          (fork (fork tip tip) (fork tip tip)))
+        (fork
+          (fork (fork tip tip) (fork tip tip))
+          (fork (fork tip tip) (fork tip tip)))))
+    (fork
+      (fork
+        (fork
+          (fork (fork tip tip) (fork tip tip))
+          (fork (fork tip tip) (fork tip tip)))
+        (fork
+          (fork (fork tip tip) (fork tip tip))
+          (fork (fork tip tip) (fork tip tip))))
+      (fork
+        (fork
+          (fork (fork tip tip) (fork tip tip))
+          (fork (fork tip tip) (fork tip tip)))
+        (fork
+          (fork (fork tip tip) (fork tip tip))
+          (fork (fork tip tip) (fork tip tip)))))))
+
+(define (t2)
+  T
+  (fork
+    (fork
+      (fork
+        (fork
+          (fork (fork tip tip) (fork tip tip))
+          (fork (fork tip tip) (fork tip tip)))
+        (fork
+          (fork (fork tip tip) (fork tip tip))
+          (fork (fork tip tip) (fork tip tip))))
+      (fork
+        (fork
+          (fork (fork tip tip) (fork tip tip))
+          (fork (fork tip tip) (fork tip tip)))
+        (fork
+          (fork (fork tip tip) (fork tip tip))
+          (fork (fork tip tip) (fork tip tip)))))
+    (fork
+      (fork
+        (fork
+          (fork (fork tip tip) (fork tip tip))
+          (fork (fork tip tip) (fork tip tip)))
+        (fork
+          (fork (fork tip tip) (fork tip tip))
+          (fork (fork tip tip) (fork tip tip))))
+      (fork
+        (fork
+          (fork (fork tip tip) (fork tip tip))
+          (fork (fork tip tip) (fork tip tip)))
+        (fork
+          (fork (fork tip tip) (fork tip tip))
+          (fork (fork tip tip) (fork tip tip)))))))
+
+(define (ok)
+  (-> ((P : (-> ((_ : T)) (Type 0))) (a : T) (b : T) (_ : (At P (fork t1 a))))
+    (At P (fork t2 a)))
+  (lambda (P a b x) x))
+
+(define (Q)
+  (-> ((_ : T)) (Type 0))
+  (lambda (c)
+    ((eliminator T 1)
+     (lambda (_) (Type 0))
+     Empty
+     (lambda (_ _ r _)
+       ((eliminator T 1)
+        (lambda (_) (Type 0))
+        Unit
+        (lambda (_ _ _ _) Empty)
+        r))
+     c)))
+
+(define (fine) Unit (ok Q tip (fork tip tip) tt))

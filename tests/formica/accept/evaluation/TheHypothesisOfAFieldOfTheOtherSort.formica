@@ -1,0 +1,51 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The hypothesis of a field of the other sort is that sort's eliminator.
+
+(data (N) () () (Type 0) (zero) (suc (_ : N)))
+
+(define (add)
+  (-> ((_ : N) (_ : N)) N)
+  (lambda (a b) ((eliminator N 0) (lambda (_) N) b (lambda (_ r) (suc r)) a)))
+
+(data-group () () (Type 0) ((Ev) (Od))
+  (ez (target Ev))
+  (es (_ : Od) (target Ev))
+  (os (_ : Ev) (target Od))
+  (oo (_ : Od) (target Od)))
+
+(axiom (g) (-> ((_ : N)) N))
+
+(define (f)
+  (-> ((_ : Ev)) N)
+  (lambda (e)
+    ((eliminator Ev 0)
+     (lambda (_) N)
+     (lambda (_) N)
+     zero
+     (lambda (_ h) (g h))
+     (lambda (_ h) (add h (suc zero)))
+     (lambda (_ h)
+       (add
+         h
+         (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))))))
+     e)))
+
+(define (t)
+  (-> ((x : Od) (P : (-> ((_ : N)) (Type 0))) (_ : (P (f (es x)))))
+    (P
+      (g
+        ((eliminator Od 0)
+         (lambda (_) N)
+         (lambda (_) N)
+         zero
+         (lambda (_ h) (g h))
+         (lambda (_ h) (add h (suc zero)))
+         (lambda (_ h)
+           (add
+             h
+             (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))))))
+         x))))
+  (lambda (x P p) p))

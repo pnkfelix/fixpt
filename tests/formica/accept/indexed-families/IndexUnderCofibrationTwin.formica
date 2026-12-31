@@ -1,0 +1,69 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The honest twin of reject/indexed-families/IndexUnderCofibration.core.antt. Index matching is
+;; conversion (docs/kernel/signatures.md, CH's introduction rule), and conversion runs under the
+;; CURRENT cofibration theory: under i = 0 the index `p @ i` is `a`, so refl : Id A a (p @ i)
+;; checks there — as a partial element on that face only; under the disjunction i = 0 ∨ i = 1 for a
+;; LOOP p : Path A a a it checks in each branch (docs/soundness-ledger.md I9: "conversion under a
+;; disjunctive theory is conversion in every branch"; docs/kernel/cubical.md: a premise under a
+;; disjunctive hypothesis is checked once per clause). Neither gives a total element —
+;; reject/indexed-families/SystemOfReflsNotTotal.core.antt — and J applied under the face computes
+;; there, because on i = 0 the partial proof IS refl.
+(data (Id) ((A : (Type 0)) (a : A)) ((_ : A)) (Type 0) (refl (target a)))
+
+(define (onFace)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (b : A)
+     (p : (path A a b))
+     (i : dim)
+     (holds (= i 0)))
+    (Id A a (at p i)))
+  (lambda (A a b p (i : dim) (holds (= i 0))) refl))
+
+(define (onBoundary)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (p : (path A a a))
+     (i : dim)
+     (holds (or (= i 0) (= i 1))))
+    (Id A a (at p i)))
+  (lambda (A a p (i : dim) (holds (or (= i 0) (= i 1)))) refl))
+
+;; J under the face computes there
+(define (useIt)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (b : A)
+     (p : (path A a b))
+     (P : (-> ((_ : A)) (Type 0)))
+     (i : dim)
+     (holds (= i 0))
+     (_ : (P a)))
+    (P (at p i)))
+  (lambda (A a b p P (i : dim) (holds (= i 0)) pa)
+    ((eliminator Id 0)
+     A
+     a
+     (lambda (c _) (P c))
+     pa
+     (at p i)
+     (onFace A a b p i holds))))
+
+(define (useIt-β)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (b : A)
+     (p : (path A a b))
+     (P : (-> ((_ : A)) (Type 0)))
+     (i : dim)
+     (holds (= i 0))
+     (pa : (P a)))
+    (path (P a) (useIt A a b p P i holds pa) pa))
+  (lambda (A a b p P (i : dim) (holds (= i 0)) pa) (cube (_) pa)))

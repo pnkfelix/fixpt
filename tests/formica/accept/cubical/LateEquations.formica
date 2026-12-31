@@ -1,0 +1,156 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Values built BEFORE an equation is assumed must re-decide under it: a let-bound coe i j at Π,
+;; Σ and Path (inert λ/record/⟨⟩ wrappers around re-forced coe/hcom leaves) used under [i = j]
+;; is the identity; a let-bound hcom used under its tube's face is the tube (these are
+;; unstable values; cubical.md: coe r r ≡ id, a composite under a true face ≡ its tube).
+
+(define (piCase)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (B : (-> ((z : dim) (_ : (A z))) (Type 0)))
+     (i : dim)
+     (j : dim)
+     (f : (-> ((x : (A i))) (B i x)))
+     (holds (= i j)))
+    (path
+      (-> ((x : (A i))) (B i x))
+      (coe i j (z) (-> ((x : (A z))) (B z x)) f)
+      f))
+  (lambda (A B (i : dim) (j : dim) f)
+    (let
+      ((c
+         :
+         (-> ((x : (A j))) (B j x))
+         (coe i j (z) (-> ((x : (A z))) (B z x)) f)))
+      (lambda ((holds (= i j))) (cube (_) c)))))
+
+(define (sgCase)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (B : (-> ((z : dim) (_ : (A z))) (Type 0)))
+     (i : dim)
+     (j : dim)
+     (p : (productof (fst (A i)) (snd (B i fst))))
+     (holds (= j i)))
+    (path
+      (productof (fst (A i)) (snd (B i fst)))
+      (coe i j (z) (productof (fst (A z)) (snd (B z fst))) p)
+      p))
+  (lambda (A B (i : dim) (j : dim) p)
+    (let
+      ((c
+         :
+         (productof (fst (A j)) (snd (B j fst)))
+         (coe i j (z) (productof (fst (A z)) (snd (B z fst))) p)))
+      (lambda ((holds (= j i))) (cube (_) c)))))
+
+(define (paCase)
+  (->
+    ((A : (-> ((_ : dim) (_ : dim)) (Type 0)))
+     (a : (-> ((z : dim)) (A z 0)))
+     (b : (-> ((z : dim)) (A z 1)))
+     (i : dim)
+     (j : dim)
+     (p : (path-over (k) (A i k) (a i) (b i)))
+     (holds (= i j)))
+    (path
+      (path-over (k) (A i k) (a i) (b i))
+      (coe i j (z) (path-over (k) (A z k) (a z) (b z)) p)
+      p))
+  (lambda (A a b (i : dim) (j : dim) p)
+    (let
+      ((c
+         :
+         (path-over (k) (A j k) (a j) (b j))
+         (coe i j (z) (path-over (k) (A z k) (a z) (b z)) p)))
+      (lambda ((holds (= i j))) (cube (_) c)))))
+
+;; via a chain of equations i = k ∧ k = j
+(define (chain)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (i : dim)
+     (j : dim)
+     (k : dim)
+     (x : (A i))
+     (holds (and (= i k) (= k j))))
+    (path (A i) (coe i j (z) (A z) x) x))
+  (lambda (A (i : dim) (j : dim) (k : dim) x)
+    (let ((c : (A j) (coe i j (z) (A z) x)))
+      (lambda ((holds (and (= i k) (= k j)))) (cube (_) c)))))
+
+(define (hcCase)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : A)) (Type 0)))
+     (i : dim)
+     (u : (-> ((_ : dim) (x : A)) (B x)))
+     (f : (sub (-> ((x : A)) (B x)) ((= i 0) (u 0))))
+     (holds (= i 0)))
+    (path
+      (-> ((x : A)) (B x))
+      (hcom 0 1 (-> ((x : A)) (B x)) (((= i 0) (z) (u z))) (out-sub f))
+      (u 1)))
+  (lambda (A B (i : dim) u f)
+    (let
+      ((h
+         :
+         (-> ((x : A)) (B x))
+         (hcom 0 1 (-> ((x : A)) (B x)) (((= i 0) (z) (u z))) (out-sub f))))
+      (lambda ((holds (= i 0))) (cube (_) h)))))
+
+(define (hcRec)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : A)) (Type 0)))
+     (i : dim)
+     (u : (-> ((_ : dim)) (productof (fst A) (snd (B fst)))))
+     (f : (sub (productof (fst A) (snd (B fst))) ((= i 0) (u 0))))
+     (holds (= i 0)))
+    (path
+      (productof (fst A) (snd (B fst)))
+      (hcom
+        0
+        1
+        (productof (fst A) (snd (B fst)))
+        (((= i 0) (z) (u z)))
+        (out-sub f))
+      (u 1)))
+  (lambda (A B (i : dim) u f)
+    (let
+      ((h
+         :
+         (productof (fst A) (snd (B fst)))
+         (hcom
+           0
+           1
+           (productof (fst A) (snd (B fst)))
+           (((= i 0) (z) (u z)))
+           (out-sub f))))
+      (lambda ((holds (= i 0))) (cube (_) h)))))
+
+;; and under r = s assumed late
+(define (hcDiag)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : A)) (Type 0)))
+     (i : dim)
+     (r : dim)
+     (s : dim)
+     (u : (-> ((_ : dim) (x : A)) (B x)))
+     (f : (sub (-> ((x : A)) (B x)) ((= i 0) (u r))))
+     (holds (= r s)))
+    (path
+      (-> ((x : A)) (B x))
+      (hcom r s (-> ((x : A)) (B x)) (((= i 0) (z) (u z))) (out-sub f))
+      (out-sub f)))
+  (lambda (A B (i : dim) (r : dim) (s : dim) u f)
+    (let
+      ((h
+         :
+         (-> ((x : A)) (B x))
+         (hcom r s (-> ((x : A)) (B x)) (((= i 0) (z) (u z))) (out-sub f))))
+      (lambda ((holds (= r s))) (cube (_) h)))))

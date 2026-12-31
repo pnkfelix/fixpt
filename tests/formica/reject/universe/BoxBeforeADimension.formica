@@ -1,0 +1,11 @@
+;; expect: reject CannotInfer probe
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Introductions are checked and eliminations inferred (docs/kernel/core.md, "𝕀, 𝔽 and [φ] are binder sorts, not types"), and a `box` is an
+;; introduction, though it carries its type's data (docs/kernel/universe.md, "Unstable formers as input"). What is
+;; applied at a dimension is inferred. Under `the` it is accepted: accept/universe/BoxUnderAnAscriptionIsEliminated.
+
+(define (probe)
+  (-> ((X : (Type 0)) (a : X) (p : (path X a a)) (i : dim)) X)
+  (lambda (X a p (i : dim)) (at (box 0 0 (path X a a) () p) i)))

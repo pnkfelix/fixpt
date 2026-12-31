@@ -1,0 +1,64 @@
+;; expect: accept
+;; stage: K2b
+;; theory: E4
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row E4: the eliminator on fcoe is coe in the motive along the
+;; coercion's own filler. Two indices, the second over the first.
+
+(data (Fam) ((A : (Type 0)) (B : (-> ((_ : A)) (Type 0))))
+  ((x : A) (y : (B x)))
+  (Type 0)
+  (mk (a : A) (b : (B a)) (target a b))
+  (lp
+    (a : A)
+    (b : (B a))
+    (i : dim)
+    (target a b)
+    ((= i 0) (mk a b))
+    ((= i 1) (mk a b))))
+
+(define (row)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : A)) (Type 0)))
+     (P : (-> ((x : A) (y : (B x)) (_ : (Fam A B x y))) (Type 0)))
+     (mm : (-> ((a : A) (b : (B a))) (P a b (mk a b))))
+     (ml
+       :
+       (-> ((a : A) (b : (B a)))
+         (path-over (i) (P a b (lp A B a b i)) (mm a b) (mm a b))))
+     (r : dim)
+     (s : dim)
+     (e : (-> ((_ : dim)) A))
+     (g : (-> ((z : dim)) (B (e z))))
+     (t : (Fam A B (e r) (g r))))
+    (path
+      (P (e s) (g s) (fcoe r s (z) (Fam A B (e z) (g z)) t))
+      ((eliminator Fam 0)
+       A
+       B
+       P
+       mm
+       ml
+       (e s)
+       (g s)
+       (fcoe r s (z) (Fam A B (e z) (g z)) t))
+      (coe
+        r
+        s
+        (w)
+        (P (e w) (g w) (fcoe r w (z) (Fam A B (e z) (g z)) t))
+        ((eliminator Fam 0) A B P mm ml (e r) (g r) t))))
+  (lambda (A B P mm ml (r : dim) (s : dim) e g t)
+    (cube
+      (_)
+      ((eliminator Fam 0)
+       A
+       B
+       P
+       mm
+       ml
+       (e s)
+       (g s)
+       (fcoe r s (z) (Fam A B (e z) (g z)) t)))))

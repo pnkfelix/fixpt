@@ -1,0 +1,15 @@
+;; expect: accept
+;; stage: K1
+;; theory: J9.q, H4.2, C3.1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J9: equals for equals. The face of a tube counts up to equality of
+;; cofibrations (C3): φ and φ ∧ φ.
+
+(define (row)
+  (-> ((A : (Type 0)) (a : A) (φ : cof) (u : (ext (k) A ((= k 0) a))))
+    (path
+      A
+      (hcom 0 1 A ((φ (k) (at u k))) a)
+      (hcom 0 1 A (((and φ φ) (k) (at u k))) a)))
+  (lambda (A a (φ : cof) u) (cube (_) (hcom 0 1 A ((φ (k) (at u k))) a))))

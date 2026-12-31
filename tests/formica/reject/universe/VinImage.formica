@@ -1,0 +1,18 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; `vin i A B e u v` requires v ≡ e.0 u under i = 0 (docs/kernel/universe.md): the B-component must be
+;; the equivalence's image of the A-component, or the element's two faces would not be related
+;; by e. Here v is an arbitrary b.
+
+(define (bad)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (a : A)
+     (b : B)
+     (i : dim))
+    (V i A B e))
+  (lambda (A B e a b (i : dim)) (vin i A B e a b)))

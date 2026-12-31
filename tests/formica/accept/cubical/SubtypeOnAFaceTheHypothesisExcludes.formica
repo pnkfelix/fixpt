@@ -1,0 +1,50 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A cubical subtype on a face that the hypothesis excludes, or that an endpoint makes false: as a
+;; domain, opened, entered, and met as the domain of a function applied at the endpoint, or at the
+;; dimension under the face (docs/kernel/cubical.md "Dead positions").
+
+(define (asADomain)
+  (->
+    ((A : (Type 0))
+     (i : dim)
+     (holds (= i 0))
+     (_ : (sub A ((= i 1) (system)))))
+    (sub A ((= i 1) (system))))
+  (lambda (A (i : dim) (holds (= i 0)) s) s))
+
+(define (opened)
+  (->
+    ((A : (Type 0))
+     (i : dim)
+     (holds (= i 0))
+     (_ : (sub A ((= i 1) (system)))))
+    A)
+  (lambda (A (i : dim) (holds (= i 0)) s) (out-sub s)))
+
+(define (entered)
+  (-> ((A : (Type 0)) (a : A) (i : dim) (holds (= i 0)))
+    (sub A ((= i 1) (system))))
+  (lambda (A a (i : dim) (holds (= i 0))) (in-sub a)))
+
+(define (atTheEndpoint)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (f : (-> ((i : dim) (_ : (sub A ((= i 1) a)))) A))
+     (_ : (sub A ((= 0 1) (system)))))
+    A)
+  (lambda (A a f s) (f 0 s)))
+
+(define (underTheFace)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (f : (-> ((i : dim) (_ : (sub A ((= i 1) a)))) A))
+     (i : dim)
+     (holds (= i 0))
+     (_ : (sub A ((= i 1) (system)))))
+    A)
+  (lambda (A a f (i : dim) (holds (= i 0)) s) (f i s)))

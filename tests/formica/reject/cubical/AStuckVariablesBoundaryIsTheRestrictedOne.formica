@@ -1,0 +1,17 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/extension-types.md §12, the row of a variable: under `k = 0` the end of `p` is `f 0`, not `f 1`.
+;; twin: accept/cubical/TypeOfAStuckVariableFollowsTheContext.core.antt; its `the-boundary-moves`; broken: the end
+
+(define (bad)
+  (->
+    ((A : (Type 0))
+     (f : (-> ((_ : dim)) A))
+     (b : A)
+     (k : dim)
+     (p : (path A (f k) b))
+     (holds (= k 0)))
+    (path A (at p 0) (f 1)))
+  (lambda (A f b (k : dim) p (holds (= k 0))) (cube (_) (f 1))))

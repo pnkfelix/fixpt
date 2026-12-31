@@ -1,0 +1,24 @@
+;; expect: reject TypeMismatch claim
+;; stage: K2a
+;; theory: N7
+;; twin: accept/theory/N7MethodsInTheOrderOfTheConstructors.core.antt; broken: the methods are given grouped by sort
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row N7: where the constructors of two sorts interleave, the methods
+;; grouped by sort are in the wrong order.
+
+(data-group () () (Type 0) ((A0) (B0))
+  (a1 (target A0))
+  (b1 (_ : A0) (target B0))
+  (a2 (_ : B0) (target A0)))
+
+(define (claim)
+  (->
+    ((P : (-> ((_ : A0)) (Type 0)))
+     (Q : (-> ((_ : B0)) (Type 0)))
+     (m1 : (P a1))
+     (m2 : (-> ((x : A0) (h : (P x))) (Q (b1 x))))
+     (m3 : (-> ((y : B0) (h : (Q y))) (P (a2 y))))
+     (x : A0))
+    (P x))
+  (lambda (P Q m1 m2 m3 x) ((eliminator A0 0) P Q m1 m3 m2 x)))

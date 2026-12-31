@@ -1,0 +1,24 @@
+;; expect: accept
+;; stage: K2a
+;; nf: throughSuc
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Structural composition at a plain sort (docs/kernel/kan-data.md, "Composition"): when the cap
+;; and every tube component are headed by the same constructor, hcom goes through it and
+;; composes the fields. Here the cap and the tube are `suc` of a VARIABLE, so the outer hcom
+;; computes through `suc` and the inner composite, on the neutral, stays a composite at ℕ —
+;; pinned as a normal form. With an empty tube a closed numeral stays a numeral (`stays`).
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (throughSuc)
+  (-> ((i : dim) (a : ℕ)) ℕ)
+  (lambda ((i : dim) a) (hcom 0 1 ℕ (((= i 0) (j) (suc a))) (suc a))))
+
+(define (EqN)
+  (-> ((_ : ℕ) (_ : ℕ)) (Type 1))
+  (lambda (m n) (-> ((P : (-> ((_ : ℕ)) (Type 0))) (_ : (P m))) (P n))))
+
+(define (stays)
+  (EqN (hcom 0 1 ℕ () (suc (suc zero))) (suc (suc zero)))
+  (lambda (P p) p))

@@ -1,0 +1,35 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The honest twin of reject/universe/TwoVprojsOfOnePrincipalUnderTheirOwnFace.core.antt. Under
+;; i = 0 a vproj carrying ANY equivalence e1 : Equiv A B is well typed on t : V i A B e, because the
+;; carried V type has computed to A and so has t's type (docs/kernel/universe.md "Unstable formers
+;; as input"). It is e1.0 t. `throughASubtype` says the same of a position that is live only under
+;; the face.
+
+(define (free)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (e1 : ((inst equiv 0) A B))
+     (i : dim)
+     (t : (V i A B e))
+     (Q : (-> ((_ : B)) (Type 0)))
+     (holds (= i 0))
+     (_ : (Q (vproj i A B e1 t))))
+    (Q ((extract e1 0) t)))
+  (lambda (A B e e1 (i : dim) t Q (holds (= i 0)) q) q))
+
+(define (throughASubtype)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (e1 : ((inst equiv 0) A B))
+     (i : dim)
+     (t : (V i A B e))
+     (_ : (sub B ((= i 0) (vproj i A B e1 t)))))
+    (sub B ((= i 0) ((extract e1 0) t))))
+  (lambda (A B e e1 (i : dim) t x) x))

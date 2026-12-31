@@ -1,0 +1,177 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; At `B3` the second projection is itself.
+
+(data (B) () () (Type 0) (t) (f))
+
+(data (N) () () (Type 0) (z) (s (_ : N)))
+
+(data (Box) ((A : (Type 0))) () (Type 0) (bx (_ : A)))
+
+(data (Pr) ((A : (Type 0))) () (Type 0) (mk (_ : (Box A)) (_ : B)))
+
+(data (Eq) ((A : (Type 0)) (a : A)) ((b : A)) (Type 0) (refl (target a)))
+
+(define (d0) B t)
+
+(define (U3) (Type 0) (-> ((_ : (productof)) (_ : (productof))) (productof)))
+
+(define (B3) (Type 0) (-> ((_ : B) (_ : B)) B))
+
+(define (g) (Box U3) (bx (lambda (a b) a)))
+
+(define (dbl)
+  (-> ((_ : N)) N)
+  (lambda (n) ((eliminator N 0) (lambda (_) N) z (lambda (_ h) (s (s h))) n)))
+
+(define (ev)
+  (-> ((_ : N)) B)
+  (lambda (n) ((eliminator N 0) (lambda (_) B) t (lambda (_ h) h) n)))
+
+(define (T)
+  (-> ((A : (Type 0)) (_ : (Box A)) (_ : (Pr A))) (Type 0))
+  (lambda (A y p)
+    ((eliminator Pr 1)
+     A
+     (lambda (_) (Type 0))
+     (lambda (x _) (Eq (Box A) y x))
+     p)))
+
+(define (q)
+  (Eq (Box B3) (bx (lambda (a b) b)) (bx (lambda (a b) b)))
+  (let
+    ((w
+       :
+       (Eq
+         B
+         t
+         (ev
+           (dbl
+             (dbl
+               (dbl
+                 (dbl
+                   (dbl
+                     (dbl
+                       (dbl (dbl (dbl (dbl (dbl (dbl (s (s (s (s z))))))))))))))))))
+       refl))
+    (let
+      ((F
+         :
+         (-> ((_ : (-> ((_ : (Pr U3))) (Pr U3))) (_ : (Box U3))) (Pr U3))
+         (lambda (k x)
+           (k
+             (k
+               (k
+                 (k
+                   (k
+                     (k
+                       (k
+                         (k
+                           (k
+                             (k
+                               (k
+                                 (k
+                                   (k
+                                     (k
+                                       (k
+                                         (k
+                                           (k
+                                             (k
+                                               (k
+                                                 (k
+                                                   (k
+                                                     (k
+                                                       (k
+                                                         (k
+                                                           (k
+                                                             (k
+                                                               (k
+                                                                 (k
+                                                                   (k
+                                                                     (k
+                                                                       (k
+                                                                         (k
+                                                                           (k
+                                                                             (k
+                                                                               (k
+                                                                                 (k
+                                                                                   (k
+                                                                                     (k
+                                                                                       (k
+                                                                                         (k
+                                                                                           (mk
+                                                                                             x
+                                                                                             d0))))))))))))))))))))))))))))))))))))))))))))
+      (let ((k : (-> ((_ : (Pr U3))) (Pr U3)) (lambda (r) r)))
+        (let
+          ((F2
+             :
+             (-> ((_ : (-> ((_ : (Pr B3))) (Pr B3))) (_ : (Box B3))) (Pr B3))
+             (lambda (k x)
+               (k
+                 (k
+                   (k
+                     (k
+                       (k
+                         (k
+                           (k
+                             (k
+                               (k
+                                 (k
+                                   (k
+                                     (k
+                                       (k
+                                         (k
+                                           (k
+                                             (k
+                                               (k
+                                                 (k
+                                                   (k
+                                                     (k
+                                                       (k
+                                                         (k
+                                                           (k
+                                                             (k
+                                                               (k
+                                                                 (k
+                                                                   (k
+                                                                     (k
+                                                                       (k
+                                                                         (k
+                                                                           (k
+                                                                             (k
+                                                                               (k
+                                                                                 (k
+                                                                                   (k
+                                                                                     (k
+                                                                                       (k
+                                                                                         (k
+                                                                                           (k
+                                                                                             (k
+                                                                                               (mk
+                                                                                                 x
+                                                                                                 d0))))))))))))))))))))))))))))))))))))))))))))
+          (let ((k2 : (-> ((_ : (Pr B3))) (Pr B3)) (lambda (r) r)))
+            (let ((e0 : (Eq (Box U3) (bx (lambda (a b) (product))) g) refl))
+              (let
+                ((p0
+                   :
+                   (T
+                     U3
+                     (bx (lambda (a b) b))
+                     (F k (bx (lambda (a b) (product)))))
+                   refl))
+                (let
+                  ((p1
+                     :
+                     (T U3 (bx (lambda (a b) b)) (F k (bx (lambda (a b) b))))
+                     refl))
+                  (let ((e1 : (T U3 (bx (lambda (a b) b)) (F k g)) refl))
+                    (the
+                      (T
+                        B3
+                        (bx (lambda (a b) b))
+                        (F2 k2 (bx (lambda (a b) b))))
+                      refl)))))))))))

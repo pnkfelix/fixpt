@@ -1,0 +1,21 @@
+;; expect: reject TypeMismatch bad
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A `vin` carries its V type's data, so under a face where that type has computed every premise
+;; of its rule is still decided (docs/kernel/universe.md "Unstable formers as input"): under i = 0
+;; the A-component must be an element of A. Here it is b : B — the restriction instance is
+;; checked, not waved through.
+
+(define (bad)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (a : A)
+     (b : B)
+     (i : dim)
+     (holds (= i 0)))
+    A)
+  (lambda (A B e a b (i : dim) (holds (= i 0)))
+    (vin i A B e b ((extract e 0) a))))

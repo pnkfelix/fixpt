@@ -1,0 +1,46 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; η for box in conversion is a conjunction: `box r s A [φ ↦ (z.B) u] a ≡ t` needs a ≡ cap [φ ↦ z.B] t
+;; AND u ≡ t under each φ. Here the tube is a V line over the constant function K = λ _. true,
+;; so under j = 0 the cap of t is K t = true and the side `false` also coerces back to true: the
+;; box typechecks and its cap IS cap t — only the side conjunct (false ≢ t under j = 0) rejects
+;; `bad`. (A regression dropping that conjunct would accept a false path.)
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (K) (-> ((_ : Bool)) Bool) (lambda (_) true))
+
+(define (IsEquivK)
+  (Type 0)
+  (-> ((b : Bool)) ((inst is-contr 0) ((inst fiber 0) Bool Bool K b))))
+
+(define (kEquiv)
+  (-> ((_ : IsEquivK)) ((inst equiv 0) Bool Bool))
+  (lambda (c) (product (0 K) (1 c))))
+
+(define (uaK)
+  (-> ((_ : IsEquivK)) (path (Type 0) Bool Bool))
+  (lambda (c) (cube (x) (V x Bool Bool (kEquiv c)))))
+
+(define (FK)
+  (-> ((_ : IsEquivK) (_ : dim)) (Type 0))
+  (lambda (c (j : dim))
+    (hcom 1 0 (Type 0) (((= j 0) (z) (at (uaK c) z))) Bool)))
+
+;; cap t under j=0 is K t = true; the side false coerces back to K false = true: the box typechecks,
+;; but it is NOT t (under j = 0 it is false, t is a neutral): conversion must reject
+(define (mk)
+  (-> ((c : IsEquivK) (j : dim) (t : (FK c j))) (FK c j))
+  (lambda (c (j : dim) t)
+    (box
+      1
+      0
+      Bool
+      (((= j 0) (z) (at (uaK c) z) false))
+      (cap 1 0 Bool (((= j 0) (z) (at (uaK c) z))) t))))
+
+(define (bad)
+  (-> ((c : IsEquivK) (j : dim) (t : (FK c j))) (path (FK c j) (mk c j t) t))
+  (lambda (c (j : dim) t) (cube (_) t)))

@@ -1,0 +1,10 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/extension-types.md §12: `p @ 0` is the component of the face `i = 0` of the type of `p`, and no other.
+;; twin: accept/cubical/TypeOfAStuckVariable.core.antt; its `at-zero`; broken: the end
+
+(define (bad)
+  (-> ((A : (Type 0)) (a : A) (b : A) (p : (path A a b))) (path A (at p 0) b))
+  (lambda (A a b p) (cube (_) b)))

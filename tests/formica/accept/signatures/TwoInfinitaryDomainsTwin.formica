@@ -1,0 +1,11 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A recursive field with two infinitary domains (docs/kernel/theory-data.md, S4).
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Empty) () () (Type 0))
+
+(data (D) () () (Type 0) (c (_ : (-> ((_ : ℕ) (_ : ℕ)) D))))

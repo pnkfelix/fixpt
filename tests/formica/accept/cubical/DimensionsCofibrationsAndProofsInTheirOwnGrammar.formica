@@ -1,0 +1,38 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Each definition is the twin of the fixture under reject/cubical that names it: the refused definition, with what was refused
+;; written in the grammar of its sort (docs/kernel/core.md: "a grammar of its own and no other spelling").
+
+(define (proof)
+  (-> ((A : (Type 0)) (u : (-> ((holds #t)) A)) (holds #t)) A)
+  (lambda (A u (holds #t)) (u holds)))
+
+(define (cofibration)
+  (-> ((A : (Type 0)) (h : (-> ((_ : cof)) A)) (holds #t)) A)
+  (lambda (A h (holds #t)) (h #t)))
+
+(define (tube)
+  (-> ((A : (Type 0)) (a : A) (holds #t)) A)
+  (lambda (A a (holds #t)) (hcom 0 1 A ((#t (z) a)) a)))
+
+(define (split)
+  (-> ((A : (Type 0)) (a : A) (holds #t)) A)
+  (lambda (A a (holds #t)) (system (#t a))))
+
+(define (dimension)
+  (-> ((A : (Type 0)) (h : (-> ((_ : dim)) A)) (i : dim)) A)
+  (lambda (A h (i : dim)) (h i)))
+
+(define (equation)
+  (-> ((A : (Type 0)) (h : (-> ((_ : cof)) A)) (i : dim)) A)
+  (lambda (A h (i : dim)) (h (= i 0))))
+
+(define (path_)
+  (-> ((A : (Type 0)) (a : A) (q : (path A a a)) (i : dim)) A)
+  (lambda (A a q (i : dim)) (at q i)))
+
+(define (side)
+  (-> ((A : (Type 0)) (a : A) (i : dim) (holds (= i 0))) A)
+  (lambda (A a (i : dim) (holds (= i 0))) a))

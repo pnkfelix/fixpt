@@ -1,0 +1,14 @@
+;; expect: accept
+;; stage: K2b
+;; theory: G3, 17.2
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, 17.2: closed means no term parameters and no indices. Level
+;; parameters do not count, and path constructors do not.
+
+(data (U u) () () (Type u) (tt) (l (i : dim)))
+
+(define (row u)
+  (-> ((r : dim) (s : dim) (x : (inst U u)))
+    (path (inst U u) (coe r s (_) (inst U u) x) x))
+  (lambda ((r : dim) (s : dim) x) (cube (_) x)))

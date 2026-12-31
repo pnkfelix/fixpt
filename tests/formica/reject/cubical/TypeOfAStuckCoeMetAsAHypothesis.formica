@@ -1,0 +1,28 @@
+;; expect: reject BoundaryMismatch row
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A stuck coe is in its line's far end, also where it arrives as an induction hypothesis (docs/kernel/extension-types.md, section 12).
+;; twin: accept/cubical/TypeOfAStuckCoeMetAsAHypothesisTwin.core.antt; broken: the end is read off the near end
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (row)
+  (->
+    ((a : ℕ)
+     (b : ℕ)
+     (c : ℕ)
+     (d : ℕ)
+     (P : (path (Type 0) (path ℕ c d) (path ℕ a b)))
+     (x : (path ℕ c d)))
+    (path
+      ℕ
+      (at
+        ((eliminator ℕ 0)
+         (lambda (_) (path ℕ a b))
+         (coe 0 1 (z) (at P z) x)
+         (lambda (_ h) (cube (i) (at h i)))
+         (suc zero))
+        0)
+      c))
+  (lambda (a b c d P x) (cube (_) c)))

@@ -1,0 +1,10 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Twin of reject/core/OwnConstructorNamedPrim: the constructor `Prim` comes after `k`, so it is
+;; not among the constructors read so far, and `Prim.Equiv` is the built-in definition.
+
+(data (U) () () (Type 0) (tt))
+
+(data (D) () () (Type 0) (k (_ : ((inst equiv 0) U U))) (Prim))

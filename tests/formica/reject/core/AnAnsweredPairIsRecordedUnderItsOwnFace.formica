@@ -1,0 +1,48 @@
+;; expect: reject TypeMismatch bad
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; `s` equals `t` where `i = 0`, by the kept pair, and that is recorded. The entry says nothing outside the face.
+;; `id w` against `w` spends the decisions that a step makes in place, so the later pairs wait on the stack.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (W1)
+  (Type 0)
+  (productof (a (productof)) (b (productof)) (c (productof)) (d (productof))))
+
+(define (W2) (Type 0) (productof (a W1) (b W1) (c W1) (d W1)))
+
+(define (W) (Type 0) (productof (a W2) (b W2) (c W2) (d W2)))
+
+(define (id) (-> ((_ : W)) W) (lambda (w) w))
+
+(define (T) (Type 0) (productof (a ℕ)))
+
+(define (U) (Type 0) (productof (a ℕ) (t T)))
+
+(define (bad)
+  (->
+    ((w : W)
+     (y : (-> ((_ : ℕ)) U))
+     (m : ℕ)
+     (n : ℕ)
+     (e : (path ℕ m n))
+     (i : dim)
+     (P : (-> ((_ : W) (_ : ℕ) (_ : T)) (Type 0)))
+     (Q : (-> ((_ : T)) (Type 0))))
+    (let ((p : U (y (at e i))))
+      (let ((q : U (y m)))
+        (let ((s : T (extract p t)))
+          (let ((t : T (extract q t)))
+            (->
+              ((_
+                 :
+                 (->
+                   ((_ : (-> ((holds (= i 0))) (P (id w) (extract p a) s)))
+                    (_ : (Q s)))
+                   ℕ))
+               (_ : (-> ((holds (= i 0))) (P w (extract q a) t)))
+               (_ : (Q t)))
+              ℕ))))))
+  (lambda (w y m n e (i : dim) P Q k) k))

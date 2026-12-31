@@ -1,0 +1,65 @@
+;; expect: accept
+;; stage: K2b
+;; theory: G6
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row G6 at an indexed family: tcoe goes through hcom componentwise,
+;; and moves the index the composite is at.
+
+(data (Fam) ((A : (Type 0)) (B : (-> ((_ : A)) (Type 0))))
+  ((x : A) (y : (B x)))
+  (Type 0)
+  (mk (a : A) (b : (B a)) (target a b))
+  (lp
+    (a : A)
+    (b : (B a))
+    (i : dim)
+    (target a b)
+    ((= i 0) (mk a b))
+    ((= i 1) (mk a b))))
+
+(define (row)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (B : (-> ((z : dim) (_ : (A z))) (Type 0)))
+     (r : dim)
+     (s : dim)
+     (a1 : dim)
+     (a2 : dim)
+     (ψ : cof)
+     (e : (A r))
+     (g : (B r e))
+     (t : (-> ((_ : dim)) (Fam (A r) (B r) e g))))
+    (path
+      (Fam
+        (A s)
+        (B s)
+        (coe r s (w) (A w) e)
+        (coe r s (w) (B w (coe r w (v) (A v) e)) g))
+      (tcoe
+        r
+        s
+        (z)
+        (Fam (A z) (B z))
+        (e g)
+        (hcom a1 a2 (Fam (A r) (B r) e g) ((ψ (y) (t y))) (t a1)))
+      (hcom
+        a1
+        a2
+        (Fam
+          (A s)
+          (B s)
+          (coe r s (w) (A w) e)
+          (coe r s (w) (B w (coe r w (v) (A v) e)) g))
+        ((ψ (y) (tcoe r s (z) (Fam (A z) (B z)) (e g) (t y))))
+        (tcoe r s (z) (Fam (A z) (B z)) (e g) (t a1)))))
+  (lambda (A B (r : dim) (s : dim) (a1 : dim) (a2 : dim) (ψ : cof) e g t)
+    (cube
+      (_)
+      (tcoe
+        r
+        s
+        (z)
+        (Fam (A z) (B z))
+        (e g)
+        (hcom a1 a2 (Fam (A r) (B r) e g) ((ψ (y) (t y))) (t a1))))))

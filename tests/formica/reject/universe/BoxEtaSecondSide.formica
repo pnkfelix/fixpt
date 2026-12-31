@@ -1,0 +1,43 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; As reject/universe/BoxEtaSide, with two tubes, the wrong side second. A box is `t` only if its cap is the cap of `t`
+;; and EVERY side is `t` under its face (docs/kernel/theory.md, P7). Under j = 1 the side is `t`. Under j = 0 it is
+;; `false`, which coerces back to `K false = true`, the cap of `t` there: so the box is well typed, and is not `t`.
+;; Accepted with `t` on both sides: accept/universe/BoxEtaSecondSideTwin.core.antt.
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (K) (-> ((_ : Bool)) Bool) (lambda (_) true))
+
+(define (IsEquivK)
+  (Type 0)
+  (-> ((b : Bool)) ((inst is-contr 0) ((inst fiber 0) Bool Bool K b))))
+
+(define (kEquiv)
+  (-> ((_ : IsEquivK)) ((inst equiv 0) Bool Bool))
+  (lambda (c) (product (0 K) (1 c))))
+
+(define (uaK)
+  (-> ((_ : IsEquivK)) (path (Type 0) Bool Bool))
+  (lambda (c) (cube (x) (V x Bool Bool (kEquiv c)))))
+
+(define (FK)
+  (-> ((_ : IsEquivK) (_ : dim)) (Type 0))
+  (lambda (c (j : dim))
+    (hcom 1 0 (Type 0) (((= j 1) (z) Bool) ((= j 0) (z) (at (uaK c) z))) Bool)))
+
+(define (mk)
+  (-> ((c : IsEquivK) (j : dim) (t : (FK c j))) (FK c j))
+  (lambda (c (j : dim) t)
+    (box
+      1
+      0
+      Bool
+      (((= j 1) (z) Bool t) ((= j 0) (z) (at (uaK c) z) false))
+      (cap 1 0 Bool (((= j 1) (z) Bool) ((= j 0) (z) (at (uaK c) z))) t))))
+
+(define (bad)
+  (-> ((c : IsEquivK) (j : dim) (t : (FK c j))) (path (FK c j) (mk c j t) t))
+  (lambda (c (j : dim) t) (cube (_) t)))

@@ -1,0 +1,13 @@
+;; expect: reject BoundaryMismatch e
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; η does not identify a pair with its components swapped (sanity: field NAMES are matched, not positions)
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (P) (Type 0) (productof (fst ℕ) (snd ℕ)))
+
+(define (e)
+  (-> ((x : P))
+    (path P x (product (fst (extract x snd)) (snd (extract x fst)))))
+  (lambda (x) (cube (k) x)))

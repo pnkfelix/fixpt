@@ -1,0 +1,179 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The same obligation as accept/universe/HcomVTypeLineFacesByValue.core.antt for the HAND-WRITTEN coe
+;; at a formal composite type (docs/kernel/universe.md "Formal composite types", coercion: App. B
+;; p.164): along the type line x. hcom s s' (Type 0)[ξ ↦ z.B] A,
+;; under an x-free tube ξ it must be coe along that tube's far end, and under an x-free s = s' coe
+;; along the cap line — the faces φ ⊢ F ≡ B[s'/z] and s=s' ⊢ F ≡ A of the type. Here those
+;; equations are made true AFTER the generic computation: the coercion sits in the tube of an
+;; outer hcom on a fresh p (bound in the dimension to be instantiated), let-bound and put by in_s in
+;; a Sub type with face p = 0, so it is evaluated generically, the resulting value is instantiated
+;; by substitution, and the result is compared at Bool with the reduced line's coercion written out
+;; independently:
+;;  (1) H1 j x = hcom 0 x (Type 0) [j = 1 ↦ z. V z Bool Bool id] Bool; coe 0 1 (x. H1 j x) true at
+;;      bound j, read through cap; then j := 1 — ξ holds, the line is x. V x Bool Bool id, so the
+;;      value is true transported along ua(id) (≡ true by uaβ) and, under the now-true tube, read
+;;      back by coe 1 0 along ua(id), which with the contractibility proof c abstract is the center
+;;      ((c true).0).0 ("Coercion at V": under r = 1, O is C.fst) — agree1J; and j := 0 — no tube
+;;      holds anywhere, and the value must be what the term gives at 0, a coercion into the tubeless
+;;      composite (agree1J0: substitution and evaluation commute);
+;;  (2) H2 i j x = hcom i 1 (Type 0) [j = 1 ↦ …] (V i Bool Bool id), CONSTANT in x — no regularity,
+;;      so the rule runs in full with its ∀x.(s = s') tube live — coe 0 1 (x. H2 i j x) (m i j) at
+;;      bound i, then i := 1: s = s' holds, the line is x. Bool, a closed sort, so the result must be
+;;      m 1 j itself (agree2I; docs/kernel/kan-data.md "Coercion"); then j := 1 as well, two
+;;      substitutions into one value (agree2IJ); and j := 1 alone — ξ holds, the line is
+;;      x. (V z Bool Bool id)[z := 1] = x. Bool again, and the cap under the true tube is the coercion
+;;      back along z. V z … (agree2J).
+;; Why this is the value route: the composite is bound by a let where p is generic (written as in_s's own argument, its
+;; TERM would be evaluated with the face assumed). So it is evaluated at the generic branch (the tube is a
+;; lazy binder whose body, an application of obs1/obs2, is forced at a generic dimension) and only
+;; afterward restricted, which substitutes into the built value. Witness where neither the right-
+;; hand side nor the term at the instantiated end enters a V rule — agree1J0 (no V type anywhere at
+;; j = 0), agree2I and agree2IJ (right-hand sides m 1 j, m 1 1): `antt check --timings` lists the
+;; prelude's coe:V/along, resp. hcom:V / coe:V/across, among the bodies they unfold — the rule's
+;; inner operations on the V tube and cap, reached only through the generic computation — and the
+;; same statements under a hypothesis [p = 0] → … unfold none. agree1J and agree2J are value-route
+;; by the same construction; there timings cannot tell, since the line at j = 1, resp. agree2J's
+;; right-hand side, enters coe:V/along on its own.
+
+(data (Bool) () () (Type 0) (true) (false))
+
+;; the identity equivalence on Bool under an ABSTRACT contractibility proof c: forward transport
+;; along its univalence line computes (uaβ never inspects c), and vproj observes V values at Bool
+(define (IdIsEquiv)
+  (Type 0)
+  (-> ((b : Bool))
+    ((inst is-contr 0) ((inst fiber 0) Bool Bool (lambda (x) x) b))))
+
+(define (idEq)
+  (-> ((_ : IdIsEquiv)) ((inst equiv 0) Bool Bool))
+  (lambda (c) (product (0 (lambda (x) x)) (1 c))))
+
+(define (H1)
+  (-> ((_ : IdIsEquiv) (j : dim) (x : dim)) (Type 0))
+  (lambda (c (j : dim) (x : dim))
+    (hcom 0 x (Type 0) (((= j 1) (z) (V z Bool Bool (idEq c)))) Bool)))
+
+(define (obs1)
+  (-> ((c : IdIsEquiv) (j : dim)) Bool)
+  (lambda (c (j : dim))
+    (cap
+      0
+      1
+      Bool
+      (((= j 1) (z) (V z Bool Bool (idEq c))))
+      (coe 0 1 (x) (H1 c j x) true))))
+
+;; j := 1 afterward
+(define (agree1J)
+  (-> ((c : IdIsEquiv) (p : dim))
+    (sub Bool ((= p 0) (extract (extract (c true) 0) 0))))
+  (lambda (c (p : dim))
+    (let ((v : Bool (hcom 0 1 Bool (((= p 0) (j) (obs1 c j))) (obs1 c 0))))
+      (in-sub v))))
+
+;; j := 0 afterward: the value computed at bound j, instantiated at 0, against the term at 0
+(define (agree1J0)
+  (-> ((c : IdIsEquiv) (p : dim))
+    (sub
+      Bool
+      ((= p 0)
+       (cap 0 1 Bool () (coe 0 1 (x) (hcom 0 x (Type 0) () Bool) true)))))
+  (lambda (c (p : dim))
+    (let ((v : Bool (hcom 1 0 Bool (((= p 0) (j) (obs1 c j))) (obs1 c 1))))
+      (in-sub v))))
+
+;; (2) s = s' after the fact
+(define (H2)
+  (-> ((_ : IdIsEquiv) (i : dim) (j : dim) (x : dim)) (Type 0))
+  (lambda (c (i : dim) (j : dim) (x : dim))
+    (hcom
+      i
+      1
+      (Type 0)
+      (((= j 1) (z) (V z Bool Bool (idEq c))))
+      (V i Bool Bool (idEq c)))))
+
+(define (obs2)
+  (->
+    ((c : IdIsEquiv)
+     (m : (-> ((i : dim) (j : dim)) (H2 c i j 0)))
+     (j : dim)
+     (i : dim))
+    Bool)
+  (lambda (c m (j : dim) (i : dim))
+    (vproj
+      i
+      Bool
+      Bool
+      (idEq c)
+      (cap
+        i
+        1
+        (V i Bool Bool (idEq c))
+        (((= j 1) (z) (V z Bool Bool (idEq c))))
+        (coe 0 1 (x) (H2 c i j x) (m i j))))))
+
+(define (agree2I)
+  (->
+    ((c : IdIsEquiv)
+     (m : (-> ((i : dim) (j : dim)) (H2 c i j 0)))
+     (j : dim)
+     (p : dim))
+    (sub Bool ((= p 0) (m 1 j))))
+  (lambda (c m (j : dim) (p : dim))
+    (let
+      ((v
+         :
+         Bool
+         (hcom 0 1 Bool (((= p 0) (i) (obs2 c m j i))) (obs2 c m j 0))))
+      (in-sub v))))
+
+;; i := 1 and then j := 1, both into the one generically built value
+(define (agree2IJ)
+  (->
+    ((c : IdIsEquiv)
+     (m : (-> ((i : dim) (j : dim)) (H2 c i j 0)))
+     (p : dim)
+     (q : dim))
+    (sub Bool ((and (= p 0) (= q 0)) (m 1 1))))
+  (lambda (c m (p : dim) (q : dim))
+    (let
+      ((v
+         :
+         Bool
+         (hcom
+           0
+           1
+           Bool
+           (((= q 0)
+             (j)
+             (hcom 0 1 Bool (((= p 0) (i) (obs2 c m j i))) (obs2 c m j 0))))
+           (hcom 0 1 Bool (((= p 0) (i) (obs2 c m 0 i))) (obs2 c m 0 0)))))
+      (in-sub v))))
+
+;; j := 1 alone (ξ true, x-free): the line becomes x. Bool, the cap the coercion back along ua(id)
+(define (agree2J)
+  (->
+    ((c : IdIsEquiv)
+     (m : (-> ((i : dim) (j : dim)) (H2 c i j 0)))
+     (i : dim)
+     (p : dim))
+    (sub
+      Bool
+      ((= p 0)
+       (vproj
+         i
+         Bool
+         Bool
+         (idEq c)
+         (coe 1 i (z) (V z Bool Bool (idEq c)) (m i 1))))))
+  (lambda (c m (i : dim) (p : dim))
+    (let
+      ((v
+         :
+         Bool
+         (hcom 0 1 Bool (((= p 0) (j) (obs2 c m j i))) (obs2 c m 0 i))))
+      (in-sub v))))

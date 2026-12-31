@@ -1,0 +1,17 @@
+;; expect: reject ExpectedVType bad
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The `vin` is at a variable, so the type that it carries does not compute, and the type expected is no V type.
+;; (`docs/kernel/interface.md`, the bullet on errors, says which of four kinds a `vin` or a `box` gets.)
+;; twin: accept/universe/AVinAtTheTypeThatItCarries.core.antt; its `atAVariable`; broken: the type expected
+
+(define (bad)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (i : dim)
+     (a : A))
+    B)
+  (lambda (A B e (i : dim) a) (vin i A B e a ((extract e 0) a))))

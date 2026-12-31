@@ -1,0 +1,121 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A cube whose faces are an earlier square whose faces are an earlier line — every constructor
+;; taking a RECURSIVE field, so each face's dependent reading applies the earlier method to the
+;; field AND ITS INDUCTION HYPOTHESIS (docs/kernel/eliminators.md: a recursive variable reads as
+;; its hypothesis variable; docs/kernel/hits.md "This stage": an earlier higher constructor in a
+;; face reads as its method at fields, hypotheses and dimension terms), and that reading sits under
+;; the binders of the enclosing extension type. `ind` states the method types by hand
+;; (`mc`'s faces are `ms x h` applied, …), so it checks only if the kernel derived exactly those;
+;; `ind-cb-i0` observes the boundary carried on the neutral eliminator at a variable `i` by
+;; restricting afterward under [i = 0] — there it must be the square's method at the field's
+;; hypothesis, which is the eliminator applied to the field.
+
+(data (R) () () (Type 0)
+  (b)
+  (nd (_ : R))
+  (lp (x : R) (k : dim) ((= k 0) (nd x)) ((= k 1) (nd x)))
+  (sq
+    (x : R)
+    (j : dim)
+    (k : dim)
+    ((= j 0) (lp x k))
+    ((= j 1) (lp x k))
+    ((= k 0) (nd x))
+    ((= k 1) (nd x)))
+  (cb
+    (x : R)
+    (i : dim)
+    (j : dim)
+    (k : dim)
+    ((= i 0) (sq x j k))
+    ((= i 1) (sq x j k))
+    ((= j 0) (lp x k))
+    ((= j 1) (lp x k))
+    ((= k 0) (nd x))
+    ((= k 1) (nd x))))
+
+(define (ind)
+  (->
+    ((P : (-> ((_ : R)) (Type 0)))
+     (mb : (P b))
+     (mn : (-> ((x : R) (_ : (P x))) (P (nd x))))
+     (ml
+       :
+       (-> ((x : R) (h : (P x)))
+         (path-over (k) (P (lp x k)) (mn x h) (mn x h))))
+     (ms
+       :
+       (-> ((x : R) (h : (P x)))
+         (ext
+           (j k)
+           (P (sq x j k))
+           ((= j 0) (at (ml x h) k))
+           ((= j 1) (at (ml x h) k))
+           ((= k 0) (mn x h))
+           ((= k 1) (mn x h)))))
+     (mc
+       :
+       (-> ((x : R) (h : (P x)))
+         (ext
+           (i j k)
+           (P (cb x i j k))
+           ((= i 0) (at (ms x h) j k))
+           ((= i 1) (at (ms x h) j k))
+           ((= j 0) (at (ml x h) k))
+           ((= j 1) (at (ml x h) k))
+           ((= k 0) (mn x h))
+           ((= k 1) (mn x h)))))
+     (x : R))
+    (P x))
+  (lambda (P mb mn ml ms mc x) ((eliminator R 0) P mb mn ml ms mc x)))
+
+(define (ind-cb-i0)
+  (->
+    ((P : (-> ((_ : R)) (Type 0)))
+     (mb : (P b))
+     (mn : (-> ((x : R) (_ : (P x))) (P (nd x))))
+     (ml
+       :
+       (-> ((x : R) (h : (P x)))
+         (path-over (k) (P (lp x k)) (mn x h) (mn x h))))
+     (ms
+       :
+       (-> ((x : R) (h : (P x)))
+         (ext
+           (j k)
+           (P (sq x j k))
+           ((= j 0) (at (ml x h) k))
+           ((= j 1) (at (ml x h) k))
+           ((= k 0) (mn x h))
+           ((= k 1) (mn x h)))))
+     (mc
+       :
+       (-> ((x : R) (h : (P x)))
+         (ext
+           (i j k)
+           (P (cb x i j k))
+           ((= i 0) (at (ms x h) j k))
+           ((= i 1) (at (ms x h) j k))
+           ((= j 0) (at (ml x h) k))
+           ((= j 1) (at (ml x h) k))
+           ((= k 0) (mn x h))
+           ((= k 1) (mn x h)))))
+     (x : R)
+     (i : dim)
+     (j : dim)
+     (k : dim)
+     (y : (P (cb x i j k)))
+     (_
+       :
+       (path
+         (P (cb x i j k))
+         ((eliminator R 0) P mb mn ml ms mc (cb x i j k))
+         y))
+     (holds (= i 0)))
+    (path (P (sq x j k)) (at (ms x (ind P mb mn ml ms mc x)) j k) y))
+  (lambda
+    (P mb mn ml ms mc x (i : dim) (j : dim) (k : dim) y α (holds (= i 0)))
+    α))

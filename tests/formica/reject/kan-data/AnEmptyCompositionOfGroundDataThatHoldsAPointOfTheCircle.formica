@@ -1,0 +1,16 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; hcom with no tube goes under `wrap` and stays on the point of the circle (docs/kernel/theory-data.md, G1, G2). So closed data is its own
+;; composite only where it is built of plain types.
+
+(data (S¹) () () (Type 0)
+  (base)
+  (loop (i : dim) ((= i 0) base) ((= i 1) base)))
+
+(data (Wrap) () () (Type 0) (wrap (_ : S¹)))
+
+(define (claim)
+  (path Wrap (hcom 0 1 Wrap () (wrap base)) (wrap base))
+  (cube (_) (wrap base)))

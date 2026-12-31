@@ -1,0 +1,20 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The honest twin of reject/universe/TwoCapsOfOnePrincipalUnderTheirOwnFace.core.antt: under its own
+;; face a cap carrying any line P1 from A to B is the coercion back along THAT line.
+
+(define (free)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (P : (path (Type 0) A B))
+     (P1 : (path (Type 0) A B))
+     (j : dim)
+     (t : (hcom 0 1 (Type 0) (((= j 0) (z) (at P z))) A))
+     (Q : (-> ((_ : A)) (Type 0)))
+     (holds (= j 0))
+     (_ : (Q (cap 0 1 A (((= j 0) (z) (at P1 z))) t))))
+    (Q (coe 1 0 (z) (at P1 z) t)))
+  (lambda (A B P P1 (j : dim) t Q (holds (= j 0)) q) q))

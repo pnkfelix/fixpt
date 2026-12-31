@@ -1,0 +1,19 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; What a formal coercion in a face moves is a boundary term (docs/kernel/theory-data.md, 17.3, row B6): here a
+;; constructor at external arguments, n and zero.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (E) () ((_ : ℕ)) (Type 0)
+  (pt (n : ℕ) (_ : ℕ) (target n))
+  (glue
+    (n : ℕ)
+    (x : (E n))
+    (i : dim)
+    (target n)
+    ((= i 0) (fcoe 0 1 (z) (E n) (pt n zero)))))
+
+(define (use) (E zero) (pt zero zero))

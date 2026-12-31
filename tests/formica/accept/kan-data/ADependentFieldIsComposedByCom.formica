@@ -1,0 +1,29 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Composition in a constructor treats a field whose type names an earlier field by com.
+
+(data (N) () () (Type 0) (z) (s (_ : N)))
+
+(axiom (P) (-> ((_ : N)) (Type 0)))
+
+(data (D) () () (Type 0) (c (n : N) (_ : (P n))))
+
+(define (t)
+  (->
+    ((n : N)
+     (x : (P n))
+     (Q : (-> ((_ : D)) (Type 0)))
+     (φ : cof)
+     (_ : (Q (hcom 0 1 D ((φ (i) (c n x))) (c n x)))))
+    (Q
+      (c
+        (hcom 0 1 N ((φ (_) n)) n)
+        (hcom
+          0
+          1
+          (P (hcom 0 1 N ((φ (_) n)) n))
+          ((φ (i) (coe i 1 (k) (P (hcom 0 k N ((φ (_) n)) n)) x)))
+          (coe 0 1 (k) (P (hcom 0 k N ((φ (_) n)) n)) x)))))
+  (lambda (n x Q (φ : cof) y) y))

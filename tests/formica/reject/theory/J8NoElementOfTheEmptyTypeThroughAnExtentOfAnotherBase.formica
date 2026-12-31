@@ -1,0 +1,20 @@
+;; expect: reject TypeMismatch claim
+;; stage: K2a
+;; theory: J8.d, J8.1
+;; twin: accept/theory/J8AnElementPassesThroughAnExtentOfItsOwnBase.core.antt; broken: out is from the extent of Empty, into Empty, and x is still in that of Bool
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J8 (d): with no face the partial elements say nothing, and the bases alone
+;; tell two extents apart. Were they not compared, out_s would carry true into the empty type.
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(data (Empty) () () (Type 0))
+
+(define (out)
+  (-> ((_ : (sub Empty (#f (system))))) Empty)
+  (lambda (s) (out-sub s)))
+
+(define (x) (sub Bool (#f (system))) (in-sub true))
+
+(define (claim) Empty (out x))

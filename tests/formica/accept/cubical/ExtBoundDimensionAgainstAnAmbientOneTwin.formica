@@ -1,0 +1,10 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A diagonal of two bound dimensions is a face of an extension type (docs/kernel/theory.md, row P4), also where an
+;; ambient dimension is in scope.
+
+(define (good)
+  (-> ((A : (Type 0)) (u : A) (k : dim)) (Type 0))
+  (lambda (A u (k : dim)) (ext (i j) A ((= i j) u))))

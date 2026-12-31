@@ -1,0 +1,11 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Three fields of three names (docs/kernel/theory-data.md, row Δ4a).
+
+(data (Two) () () (Type 0) (a) (b))
+
+(record (R) () (Type 0) (f Two) (g Two) (h Two))
+
+(define (use) R (product (f a) (g b) (h a)))

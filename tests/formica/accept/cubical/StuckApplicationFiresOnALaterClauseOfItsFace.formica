@@ -1,0 +1,19 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; e @ r̄ is the prescribed boundary as soon as a face of e's type holds at r̄
+;; (docs/kernel/extension-types.md §2), also when that comes about by restricting a neutral
+;; application built earlier (§5 "Values and evaluation"; docs/soundness-ledger.md, stability
+;; under restriction). The face is the disjunction x = 0 ∨ y = 0: the application is built at
+;; generic i, j and must become a under i = 0 and under j = 0 alike.
+
+(define (fires)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (e : (ext (x y) A ((or (= x 0) (= y 0)) a)))
+     (i : dim)
+     (j : dim))
+    (sub A ((or (= i 0) (= j 0)) a)))
+  (lambda (A a e (i : dim) (j : dim)) (let ((v : A (at e i j))) (in-sub v))))

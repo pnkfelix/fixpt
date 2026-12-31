@@ -1,0 +1,17 @@
+;; expect: accept
+;; stage: K2a
+;; theory: J8.d, J8.1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J8 (d) and J6: x is in the extent of Bool with no face, which is the
+;; domain of out.
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (out)
+  (-> ((_ : (sub Bool (#f (system))))) Bool)
+  (lambda (s) (out-sub s)))
+
+(define (x) (sub Bool (#f (system))) (in-sub true))
+
+(define (row) Bool (out x))

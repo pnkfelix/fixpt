@@ -1,0 +1,137 @@
+;; expect: accept
+;; stage: K2b
+;; nf: rest
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; head and tail of a non-empty vector, the two ways docs/kernel/indexed-families.md discusses.
+;; (1) By a large-elimination motive that computes the result type from the index (head only
+;; needs this). (2) By the general method the clause compiler will use (GMM §4.2;
+;; S6 "head/tail via Id equations by hand"): generalize the motive over an equation between the
+;; scrutinee's index and `suc n`, dismiss the `vnil` case with a derived no-confusion fact for ℕ
+;; (zero is not a successor — by large elimination on the equation), repair the `vcons` case's
+;; type by transporting along suc-injectivity, and apply the whole thing to `refl`. Because J
+;; computes on refl, the clause `tail n (vcons n x xs) = xs` then holds DEFINITIONALLY for
+;; variables n x xs — `tail-β` below is proved by refl — which is the property decision (d) was
+;; made for. `rest` is the tail of a concrete vector, a constructor term in normal form.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Empty) () () (Type 0))
+
+(data (Unit) () () (Type 0) (tt))
+
+(data (Id) ((A : (Type 0)) (a : A)) ((_ : A)) (Type 0) (refl (target a)))
+
+(data (Vec) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (vnil (target zero))
+  (vcons (m : ℕ) (_ : A) (_ : (Vec m)) (target (suc m))))
+
+(define (subst)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : A)) (Type 0)))
+     (x : A)
+     (y : A)
+     (_ : (Id A x y))
+     (_ : (P x)))
+    (P y))
+  (lambda (A P x y p px) ((eliminator Id 0) A x (lambda (b _) (P b)) px y p)))
+
+(define (cong)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (f : (-> ((_ : A)) B))
+     (x : A)
+     (y : A)
+     (_ : (Id A x y)))
+    (Id B (f x) (f y)))
+  (lambda (A B f x y p)
+    ((eliminator Id 0) A x (lambda (b _) (Id B (f x) (f b))) refl y p)))
+
+(define (absurd)
+  (-> ((A : (Type 0)) (_ : Empty)) A)
+  (lambda (A e) ((eliminator Empty 0) (lambda (_) A) e)))
+
+;; no confusion for ℕ, the two facts needed: zero ≠ suc n (transport tt : IsZero zero to
+;; IsZero (suc n) ≡ Empty) and suc m = suc n → m = n (cong pred)
+(define (IsZero)
+  (-> ((_ : ℕ)) (Type 0))
+  (lambda (k)
+    ((eliminator ℕ 1) (lambda (_) (Type 0)) Unit (lambda (_ _) Empty) k)))
+
+(define (zero-not-suc)
+  (-> ((n : ℕ) (_ : (Id ℕ zero (suc n)))) Empty)
+  (lambda (n e) (subst ℕ IsZero zero (suc n) e tt)))
+
+(define (pred)
+  (-> ((_ : ℕ)) ℕ)
+  (lambda (k) ((eliminator ℕ 0) (lambda (_) ℕ) zero (lambda (j _) j) k)))
+
+(define (suc-inj)
+  (-> ((m : ℕ) (n : ℕ) (_ : (Id ℕ (suc m) (suc n)))) (Id ℕ m n))
+  (lambda (m n e) (cong ℕ ℕ pred (suc m) (suc n) e)))
+
+;; (1) head by large elimination: the motive sends length zero to Unit and suc m to A
+(define (headL)
+  (-> ((A : (Type 0)) (n : ℕ) (_ : (Vec A (suc n)))) A)
+  (lambda (A n v)
+    ((eliminator Vec 0)
+     A
+     (lambda (k _)
+       ((eliminator ℕ 1) (lambda (_) (Type 0)) Unit (lambda (_ _) A) k))
+     tt
+     (lambda (m x xs _) x)
+     (suc n)
+     v)))
+
+;; (2) head and tail by the motive-with-equation method
+(define (head)
+  (-> ((A : (Type 0)) (n : ℕ) (_ : (Vec A (suc n)))) A)
+  (lambda (A n v)
+    ((eliminator Vec 0)
+     A
+     (lambda (k _) (-> ((_ : (Id ℕ k (suc n)))) A))
+     (lambda (e) (absurd A (zero-not-suc n e)))
+     (lambda (m x xs _ e) x)
+     (suc n)
+     v
+     refl)))
+
+(define (tail)
+  (-> ((A : (Type 0)) (n : ℕ) (_ : (Vec A (suc n)))) (Vec A n))
+  (lambda (A n v)
+    ((eliminator Vec 0)
+     A
+     (lambda (k _) (-> ((_ : (Id ℕ k (suc n)))) (Vec A n)))
+     (lambda (e) (absurd (Vec A n) (zero-not-suc n e)))
+     (lambda (m x xs _ e)
+       (subst ℕ (lambda (k) (Vec A k)) m n (suc-inj m n e) xs))
+     (suc n)
+     v
+     refl)))
+
+;; the clauses hold by computation, for variables: each β-law is refl
+(define (headL-β)
+  (-> ((A : (Type 0)) (n : ℕ) (x : A) (xs : (Vec A n)))
+    (Id A (headL A n (vcons n x xs)) x))
+  (lambda (A n x xs) refl))
+
+(define (head-β)
+  (-> ((A : (Type 0)) (n : ℕ) (x : A) (xs : (Vec A n)))
+    (Id A (head A n (vcons n x xs)) x))
+  (lambda (A n x xs) refl))
+
+(define (tail-β)
+  (-> ((A : (Type 0)) (n : ℕ) (x : A) (xs : (Vec A n)))
+    (Id (Vec A n) (tail A n (vcons n x xs)) xs))
+  (lambda (A n x xs) refl))
+
+(define (v3)
+  (Vec ℕ (suc (suc (suc zero))))
+  (vcons
+    (suc (suc zero))
+    zero
+    (vcons (suc zero) (suc zero) (vcons zero (suc (suc zero)) vnil))))
+
+(define (rest) (Vec ℕ (suc (suc zero))) (tail ℕ (suc (suc zero)) v3))

@@ -1,0 +1,10 @@
+;; expect: reject CofibrationNotEntailed row
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A tube is typed at a generic dimension (docs/kernel/theory.md, H1). This one covers only where k = 0, at the cap.
+;; twin: accept/cubical/ATubeThatIsTypedAtItsNearEndAloneTwin.core.antt; broken: the split does not cover
+
+(define (row)
+  (-> ((A : (Type 0)) (a : A) (i : dim)) A)
+  (lambda (A a (i : dim)) (hcom 0 1 A (((= i 0) (k) (system ((= k 0) a)))) a)))

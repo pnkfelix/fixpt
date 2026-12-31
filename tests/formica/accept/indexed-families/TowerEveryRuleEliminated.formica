@@ -1,0 +1,73 @@
+;; expect: accept
+;; stage: K2b
+;; nf: out4
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The every-rule tower (TowerEveryRule) eliminated to a value of the parameter type, which
+;; forces every coercion the walk left lazy.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (E) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (pt (n : ℕ) (_ : A) (target n))
+  (lp
+    (n : ℕ)
+    (a : A)
+    (i : dim)
+    (target n)
+    ((= i 0) (pt n a))
+    ((= i 1) (pt n a))))
+
+(define (tower4)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (a : (A 0))
+     (n : ℕ)
+     (m : ℕ)
+     (q : (path ℕ n m))
+     (r : (path ℕ n n))
+     (j : dim)
+     (k : dim))
+    (E (A 1) m))
+  (lambda (A a n m q r (j : dim) (k : dim))
+    (coe
+      0
+      1
+      (z)
+      (E (A z) m)
+      (fcoe
+        0
+        1
+        (y)
+        (E (A 0) (at q y))
+        (hcom
+          0
+          1
+          (E (A 0) n)
+          (((= j 0) (w) (fcoe 0 1 (y) (E (A 0) (at r y)) (lp (A 0) n a k))))
+          (fcoe 0 1 (y) (E (A 0) (at r y)) (lp (A 0) n a k)))))))
+
+(define (out)
+  (-> ((A : (Type 0)) (n : ℕ) (_ : (E A n))) A)
+  (lambda (A n e)
+    ((eliminator E 0)
+     A
+     (lambda (_ _) A)
+     (lambda (n a) a)
+     (lambda (n a) (cube (_) a))
+     n
+     e)))
+
+(define (out4)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (a : (A 0))
+     (n : ℕ)
+     (m : ℕ)
+     (q : (path ℕ n m))
+     (r : (path ℕ n n))
+     (j : dim)
+     (k : dim))
+    (A 1))
+  (lambda (A a n m q r (j : dim) (k : dim))
+    (out (A 1) m (tower4 A a n m q r j k))))

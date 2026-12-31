@@ -1,0 +1,25 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K2b
+;; theory: G2, G1, 17.2
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, 17.2: plain is a property of the WHOLE declaration. Tree has no index and
+;; no path constructor, but Forest, declared with it, has an index. So hcom of leaf does not go under
+;; it. (leaf has one field, which goes by hcom: the right side is what G1 would give.)
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data-group () ((A : (Type 0))) (Type 0) ((Tree) (Forest (_ : ℕ)))
+  (leaf (_ : A) (target Tree))
+  (node (n : ℕ) (_ : (Forest n)) (target Tree))
+  (fnil (target Forest zero))
+  (fcons (n : ℕ) (_ : Tree) (_ : (Forest n)) (target Forest (suc n))))
+
+(define (claim)
+  (-> ((A : (Type 0)) (r : dim) (s : dim) (φ : cof) (a : (-> ((_ : dim)) A)))
+    (path
+      (Tree A)
+      (hcom r s (Tree A) ((φ (y) (leaf (a y)))) (leaf (a r)))
+      (leaf (hcom r s A ((φ (y) (a y))) (a r)))))
+  (lambda (A (r : dim) (s : dim) (φ : cof) a)
+    (cube (_) (hcom r s (Tree A) ((φ (y) (leaf (a y)))) (leaf (a r))))))

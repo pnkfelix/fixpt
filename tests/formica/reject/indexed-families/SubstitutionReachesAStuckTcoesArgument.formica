@@ -1,0 +1,37 @@
+;; expect: reject TypeMismatch claim
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The composite stands in the type of a hypothesis. Of its tube only the element v k that a stuck tcoe coerces
+;; mentions k. Under j = 0 the composite is its tube at k := 1 (docs/kernel/theory.md, row H5), so the coerced
+;; element is v 1. The claim reads it as v m, at a dimension m that is bound after the hypothesis and has nothing to
+;; do with the tube.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Vec) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (vnil (target zero))
+  (vcons (m : ℕ) (_ : A) (_ : (Vec m)) (target (suc m))))
+
+(define (claim)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (C : (Type 0))
+     (n : ℕ)
+     (v : (-> ((_ : dim)) (Vec (A 0) n)))
+     (g : (-> ((_ : (Vec (A 1) n))) C))
+     (Q : (-> ((_ : C)) (Type 0)))
+     (j : dim)
+     (_
+       :
+       (Q
+         (hcom
+           0
+           1
+           C
+           (((= j 0) (k) (g (tcoe 0 1 (z) (Vec (A z)) (n) (v k)))))
+           (g (tcoe 0 1 (z) (Vec (A z)) (n) (v 0))))))
+     (m : dim)
+     (holds (= j 0)))
+    (Q (g (tcoe 0 1 (z) (Vec (A z)) (n) (v m)))))
+  (lambda (A C n v g Q (j : dim) y (m : dim) (holds (= j 0))) y))

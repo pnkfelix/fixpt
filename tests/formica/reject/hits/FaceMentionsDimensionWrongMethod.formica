@@ -1,0 +1,37 @@
+;; expect: reject TypeMismatch bad
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Twin of fixtures/accept/hits/FaceMentionsDimension.core.antt with the `seg` method's endpoints
+;; SWAPPED: `PathP (i. P (seg A h i)) (mpt (h @ 1)) (mpt (h @ 0))`. The path type's
+;; endpoints are typed at the line's ends, `P (seg A h 0) ≡ P (pt (h @ 0))` and
+;; `P (pt (h @ 1))` — the faces read with the
+;; dimension replaced by the endpoint (docs/kernel/eliminators.md; hits.md "This stage") — so with
+;; a general motive the swapped method type is not even well formed unless
+;; `h @ 0 ≡ h @ 1`: `mpt (h @ 1)`
+;; has type `P (pt (h @ 1))` where `P (pt (h @ 0))` is required, and `bad`'s TYPE is
+;; refused. (At a
+;; constant motive the wrong type is well formed and the eliminator refuses the method instead:
+;; fixtures/reject/hits/FacesUnderBindersWrongMethod.core.antt.)
+;; The field `h` has the extension type with no faces, `Ext (j. A) []`.
+
+(data (L) ((A : (Type 0))) () (Type 0)
+  (pt (_ : A))
+  (seg
+    (h : (ext (j) A))
+    (i : dim)
+    ((= i 0) (pt (at h i)))
+    ((= i 1) (pt (at h i)))))
+
+(define (bad)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (L A))) (Type 0)))
+     (mpt : (-> ((a : A)) (P (pt a))))
+     (mseg
+       :
+       (-> ((h : (ext (j) A)))
+         (path-over (i) (P (seg A h i)) (mpt (at h 1)) (mpt (at h 0)))))
+     (x : (L A)))
+    (P x))
+  (lambda (A P mpt mseg x) ((eliminator L 0) A P mpt mseg x)))

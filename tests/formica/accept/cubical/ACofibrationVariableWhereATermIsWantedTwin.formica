@@ -1,0 +1,10 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; f(φ) asks φ : 𝔽 (docs/kernel/theory.md, row J4), and α is a variable at 𝔽.
+;; Twin of reject/cubical/ACofibrationVariableWhereATermIsWanted.core.antt.
+
+(define (good)
+  (-> ((A : (Type 0)) (f : (-> ((_ : cof)) A)) (α : cof)) A)
+  (lambda (A f (α : cof)) (f α)))

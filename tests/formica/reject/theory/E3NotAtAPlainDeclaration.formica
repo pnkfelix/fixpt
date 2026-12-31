@@ -1,0 +1,47 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K2a
+;; theory: E3, D14, 20
+;; twin: accept/theory/E3OnHcom.core.antt; broken: the declaration is plain
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row E3 holds where the declaration is NOT plain. At a plain one the
+;; eliminator has no equation on a stuck hcom (theory.md, D14): the thesis's second equation of
+;; (6.4∗5) is not antt's there.
+
+(data (L) ((A : (Type 0))) () (Type 0) (nil) (cons (_ : A) (_ : L)))
+
+(define (claim)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (L A))) (Type 0)))
+     (mn : (P nil))
+     (mc : (-> ((a : A) (l : (L A)) (h : (P l))) (P (cons a l))))
+     (r : dim)
+     (s : dim)
+     (φ : cof)
+     (t : (-> ((_ : dim)) (L A))))
+    (path
+      (P (hcom r s (L A) ((φ (y) (t y))) (t r)))
+      ((eliminator L 0) A P mn mc (hcom r s (L A) ((φ (y) (t y))) (t r)))
+      (hcom
+        r
+        s
+        (P (hcom r s (L A) ((φ (y) (t y))) (t r)))
+        ((φ
+           (y)
+           (coe
+             y
+             s
+             (w)
+             (P (hcom r w (L A) ((φ (y) (t y))) (t r)))
+             ((eliminator L 0) A P mn mc (t y)))))
+        (coe
+          r
+          s
+          (w)
+          (P (hcom r w (L A) ((φ (y) (t y))) (t r)))
+          ((eliminator L 0) A P mn mc (t r))))))
+  (lambda (A P mn mc (r : dim) (s : dim) (φ : cof) t)
+    (cube
+      (_)
+      ((eliminator L 0) A P mn mc (hcom r s (L A) ((φ (y) (t y))) (t r))))))

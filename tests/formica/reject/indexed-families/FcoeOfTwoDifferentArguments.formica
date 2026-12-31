@@ -1,0 +1,14 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A formal coercion fcoe r s (z. T) t is a value unless r = s (docs/kernel/kan-data.md "Values of a sort"),
+;; and formal coercions are compared componentwise. The arguments x, y are
+;; distinct variables.
+
+(data (Id) ((A : (Type 0)) (a : A)) ((b : A)) (Type 0) (refl (target a)))
+
+(define (bad)
+  (-> ((A : (Type 0)) (a : A) (x : (Id A a a)) (y : (Id A a a)))
+    (path (Id A a a) (fcoe 0 1 (z) (Id A a a) x) (fcoe 0 1 (z) (Id A a a) y)))
+  (lambda (A a x y) (cube (_) (fcoe 0 1 (z) (Id A a a) x))))

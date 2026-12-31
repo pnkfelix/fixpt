@@ -1,0 +1,44 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; coe at a four-field record: the fourth field's line runs through the THIRD field's filler, coe 0 v, and
+;; not through its far end (docs/kernel/kan-data.md "Records"). The fillers are built once and shared by
+;; the later lines; a filler taken to the far end from the third field on passes every
+;; fixture with three fields or fewer.
+(define (R)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (B : (-> ((_ : dim)) (Type 0)))
+     (C : (-> ((_ : dim)) (Type 0)))
+     (D : (-> ((i : dim) (_ : (C i))) (Type 0)))
+     (i : dim))
+    (Type 0))
+  (lambda (A B C D (i : dim))
+    (productof (a (A i)) (b (B i)) (c (C i)) (d (D i c)))))
+
+(define (fourth)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (B : (-> ((_ : dim)) (Type 0)))
+     (C : (-> ((_ : dim)) (Type 0)))
+     (D : (-> ((i : dim) (_ : (C i))) (Type 0)))
+     (t : (R A B C D 0))
+     (Q : (-> ((_ : (D 1 (coe 0 1 (v) (C v) (extract t c))))) (Type 0)))
+     (_ : (Q (extract (coe 0 1 (i) (R A B C D i) t) d))))
+    (Q (coe 0 1 (v) (D v (coe 0 v (w) (C w) (extract t c))) (extract t d))))
+  (lambda (A B C D t Q x) x))
+
+(define (fourthGeneric)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (B : (-> ((_ : dim)) (Type 0)))
+     (C : (-> ((_ : dim)) (Type 0)))
+     (D : (-> ((i : dim) (_ : (C i))) (Type 0)))
+     (r : dim)
+     (s : dim)
+     (t : (R A B C D r))
+     (Q : (-> ((_ : (D s (coe r s (v) (C v) (extract t c))))) (Type 0)))
+     (_ : (Q (extract (coe r s (i) (R A B C D i) t) d))))
+    (Q (coe r s (v) (D v (coe r v (w) (C w) (extract t c))) (extract t d))))
+  (lambda (A B C D (r : dim) (s : dim) t Q x) x))

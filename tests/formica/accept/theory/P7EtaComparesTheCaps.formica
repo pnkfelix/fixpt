@@ -1,0 +1,15 @@
+;; expect: accept
+;; stage: K3
+;; theory: P7.η
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row P7: t = box(t, cap(t)), so two elements of a composite are equal from
+;; equal sides, under φ, and equal caps. On the right both are respelled.
+
+(define (row α)
+  (-> ((A : (Type α)) (φ : cof) (u : A) (b : (sub A (φ (coe 1 0 (_) A u)))))
+    (path
+      (hcom 0 1 (Type α) ((φ (_) A)) A)
+      (box 0 1 A ((φ (_) A u)) (out-sub b))
+      (box 0 1 A ((φ (_) A (the A u))) (the A (out-sub b)))))
+  (lambda (A (φ : cof) u b) (cube (_) (box 0 1 A ((φ (_) A u)) (out-sub b)))))

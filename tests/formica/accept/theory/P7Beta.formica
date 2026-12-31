@@ -1,0 +1,25 @@
+;; expect: accept
+;; stage: K3
+;; theory: P7.β
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row P7: cap(box(u, u₀)) = u₀, at generic r, s and φ.
+
+(define (row α)
+  (->
+    ((r : dim)
+     (s : dim)
+     (φ : cof)
+     (b : (-> ((z : dim) (holds (or (= z r) φ))) (Type α)))
+     (u : (-> ((holds φ)) (b s holds)))
+     (c : (sub (b r holds) (φ (coe s r (z) (b z holds) (u holds))))))
+    (path
+      (b r holds)
+      (cap
+        r
+        s
+        (b r holds)
+        ((φ (z) (b z holds)))
+        (box r s (b r holds) ((φ (z) (b z holds) (u holds))) (out-sub c)))
+      (out-sub c)))
+  (lambda ((r : dim) (s : dim) (φ : cof) b u c) (cube (_) (out-sub c))))

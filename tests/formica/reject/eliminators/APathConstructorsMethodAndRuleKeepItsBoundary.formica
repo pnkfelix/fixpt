@@ -1,0 +1,32 @@
+;; expect: reject BoundaryMismatch f6
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The text of `APathConstructorsMethodKeepsItsBoundary` under other names.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Empty) () () (Type 0))
+
+(data (Unit) () () (Type 0) (tt))
+
+(data (Id) ((A : (Type 0)) (a : A)) ((_ : A)) (Type 0) (refl (target a)))
+
+(define (IsZero)
+  (-> ((_ : ℕ)) (Type 0))
+  (lambda (k)
+    ((eliminator ℕ 1) (lambda (_) (Type 0)) Unit (lambda (_ _) Empty) k)))
+
+(data (M6) () () (Type 0)
+  (z6)
+  (o6)
+  (s6 (k6 : dim) ((= k6 0) z6) ((= k6 1) o6)))
+
+(define (f6)
+  (-> ((_ : M6)) ℕ)
+  (lambda (x)
+    ((eliminator M6 0) (lambda (_) ℕ) zero (suc zero) (cube (i) zero) x)))
+
+(define (p6) (path ℕ zero (suc zero)) (cube (i) (f6 (s6 i))))
+
+(define (boom) Empty (coe 0 1 (i) (IsZero (at p6 i)) tt))

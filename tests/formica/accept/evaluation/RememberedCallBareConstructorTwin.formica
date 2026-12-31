@@ -1,0 +1,20 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A constructor without fields is keyed by the task's one node for THAT constructor.
+;; not is called three times on true (no dimension in scope, so the call is remembered) and then on false.
+;; With one node for all the field-less constructors of a family this file is refused and its twin under reject/ accepted, and all 551 unit tests of the kernel crate pass.
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (not)
+  (-> ((_ : Bool)) Bool)
+  (lambda (b) ((eliminator Bool 0) (lambda (_) Bool) false true b)))
+
+(define (h)
+  (-> ((Q : (-> ((_ : Bool)) (Type 0))) (_ : (-> ((b : Bool)) (Q b))))
+    (Q true))
+  (lambda (Q qq)
+    (let ((w1 : (Q false) (qq (not true))))
+      (let ((w2 : (Q false) (qq (not true))))
+        (let ((w3 : (Q false) (qq (not true)))) (qq (not false)))))))

@@ -1,0 +1,12 @@
+;; expect: reject IllSorted t
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The live twin of DeadTypeComponentHoldsPretype: a pretype as a component of a system of types in a Kan position,
+;; where the cofibration can hold. The two are refused alike: the walk does not ask whether a face can hold
+;; (docs/kernel/raw-terms.md).
+(define (t)
+  (-> ((A : (Type 0)) (a : A) (i : dim) (holds (or (= i 0) (= i 1))))
+    (Type 0))
+  (lambda (A a (i : dim) (holds (or (= i 0) (= i 1))))
+    (path (system ((= i 0) A) ((= i 1) (sub A (#t a)))) a a)))

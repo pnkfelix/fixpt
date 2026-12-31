@@ -1,0 +1,15 @@
+;; expect: accept
+;; stage: K2b
+;; theory: N5, R11
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, N5 and R11: the line of an fcoe is a sort with an index, at
+;; parameters that do not move.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (T) ((A : (Type 0))) ((_ : ℕ)) (Type 0) (t (_ : A) (target zero)))
+
+(define (row)
+  (-> ((A : (Type 0)) (_ : (T A zero))) (T A zero))
+  (lambda (A x) (fcoe 0 1 (z) (T A zero) x)))

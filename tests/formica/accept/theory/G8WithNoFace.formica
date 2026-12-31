@@ -1,0 +1,27 @@
+;; expect: accept
+;; stage: K2b
+;; theory: G8, G5
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row G8: "With no face the hcom is not there". A path constructor
+;; without faces is rebuilt like a point constructor.
+
+(data (Tr) ((A : (Type 0))) () (Type 0)
+  (inc (_ : A))
+  (sq (x : Tr) (y : Tr) (i : dim) ((= i 0) x) ((= i 1) y))
+  (ln (a : A) (i : dim))
+  (half (a : A) (i : dim) ((= i 0) (inc a))))
+
+(define (row)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (r : dim)
+     (s : dim)
+     (a : (A r))
+     (i : dim))
+    (path
+      (Tr (A s))
+      (coe r s (z) (Tr (A z)) (ln (A r) a i))
+      (ln (A s) (coe r s (z) (A z) a) i)))
+  (lambda (A (r : dim) (s : dim) a (i : dim))
+    (cube (_) (coe r s (z) (Tr (A z)) (ln (A r) a i)))))

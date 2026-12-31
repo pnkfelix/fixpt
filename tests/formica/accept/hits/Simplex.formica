@@ -1,0 +1,149 @@
+;; expect: accept
+;; stage: K2b
+;; nf: degenerate
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A face on the DIAGONAL: the 2-simplex as a higher inductive type — three points, three edges,
+;; and a triangle `Δ i j` whose faces are i = 0 ↦ e₀ j, j = 1 ↦ e₁ i and the diagonal i = j ↦ e₂ i
+;; (docs/kernel/extension-types.md §7; Cavallo–Harper Def. 3.1 admits r = r' between dimension
+;; variables). The three corner agreements are checked as ordinary terms: at i = 0 ∧ j = 1,
+;; e₀ 1 ≡ b ≡ e₁ 0; at i = 0 ∧ i = j, e₀ 0 ≡ a ≡ e₂ 0; at j = 1 ∧ i = j, e₁ 1 ≡ c ≡ e₂ 1. The
+;; method for Δ is ONE element of the extension type over the square whose boundary is those
+;; three faces read dependently — a type no nested PathP can state (the diagonal) and one whose
+;; boundary is not "valid" in Cavallo–Harper's sense either (no dimension has both endpoints),
+;; admitted because composition here takes any tube shape (docs/kernel/extension-types.md §10, letter (d)).
+
+(data (Δ²) () () (Type 0)
+  (a)
+  (b)
+  (c)
+  (e0 (j : dim) ((= j 0) a) ((= j 1) b))
+  (e1 (i : dim) ((= i 0) b) ((= i 1) c))
+  (e2 (i : dim) ((= i 0) a) ((= i 1) c))
+  (Δ (i : dim) (j : dim) ((= i 0) (e0 j)) ((= j 1) (e1 i)) ((= i j) (e2 i))))
+
+;; the faces by computation, the diagonal among them, and a corner
+(define (onDiag)
+  (-> ((k : dim)) (path Δ² (Δ k k) (e2 k)))
+  (lambda ((k : dim)) (cube (_) (e2 k))))
+
+(define (onLeft)
+  (-> ((j : dim)) (path Δ² (Δ 0 j) (e0 j)))
+  (lambda ((j : dim)) (cube (_) (e0 j))))
+
+(define (atTop) (path Δ² (Δ 1 1) c) (cube (_) c))
+
+;; below the diagonal nothing is prescribed: Δ 1 0 is a value, not a point constructor
+(define (interior) Δ² (Δ 1 0))
+
+;; the triangle as an element of its extension type
+(define (tri)
+  (ext (i j) Δ² ((= i 0) (e0 j)) ((= j 1) (e1 i)) ((= i j) (e2 i)))
+  (cube (i j) (Δ i j)))
+
+;; the induction principle, the triangle's method type stated by hand
+(define (M)
+  (->
+    ((P : (-> ((_ : Δ²)) (Type 0)))
+     (ma : (P a))
+     (mb : (P b))
+     (mc : (P c))
+     (_ : (path-over (j) (P (e0 j)) ma mb))
+     (_ : (path-over (i) (P (e1 i)) mb mc))
+     (_ : (path-over (i) (P (e2 i)) ma mc)))
+    (Type 0))
+  (lambda (P ma mb mc m0 m1 m2)
+    (ext
+      (i j)
+      (P (Δ i j))
+      ((= i 0) (at m0 j))
+      ((= j 1) (at m1 i))
+      ((= i j) (at m2 i)))))
+
+(define (ind)
+  (->
+    ((P : (-> ((_ : Δ²)) (Type 0)))
+     (ma : (P a))
+     (mb : (P b))
+     (mc : (P c))
+     (m0 : (path-over (j) (P (e0 j)) ma mb))
+     (m1 : (path-over (i) (P (e1 i)) mb mc))
+     (m2 : (path-over (i) (P (e2 i)) ma mc))
+     (mt : (M P ma mb mc m0 m1 m2))
+     (x : Δ²))
+    (P x))
+  (lambda (P ma mb mc m0 m1 m2 mt x)
+    ((eliminator Δ² 0) P ma mb mc m0 m1 m2 mt x)))
+
+;; ι at variables: the method applied at both dimensions
+(define (ind-Δ)
+  (->
+    ((P : (-> ((_ : Δ²)) (Type 0)))
+     (ma : (P a))
+     (mb : (P b))
+     (mc : (P c))
+     (m0 : (path-over (j) (P (e0 j)) ma mb))
+     (m1 : (path-over (i) (P (e1 i)) mb mc))
+     (m2 : (path-over (i) (P (e2 i)) ma mc))
+     (mt : (M P ma mb mc m0 m1 m2))
+     (i : dim)
+     (j : dim))
+    (path (P (Δ i j)) (ind P ma mb mc m0 m1 m2 mt (Δ i j)) (at mt i j)))
+  (lambda (P ma mb mc m0 m1 m2 mt (i : dim) (j : dim)) (cube (_) (at mt i j))))
+
+;; on the diagonal the elimination is the diagonal edge's method — by the term route (Δ k k ≡ e2 k)
+;; and by the value route (built at variables i, j, restricted to i = j afterward)
+(define (ind-diag)
+  (->
+    ((P : (-> ((_ : Δ²)) (Type 0)))
+     (ma : (P a))
+     (mb : (P b))
+     (mc : (P c))
+     (m0 : (path-over (j) (P (e0 j)) ma mb))
+     (m1 : (path-over (i) (P (e1 i)) mb mc))
+     (m2 : (path-over (i) (P (e2 i)) ma mc))
+     (mt : (M P ma mb mc m0 m1 m2))
+     (k : dim))
+    (path (P (e2 k)) (ind P ma mb mc m0 m1 m2 mt (Δ k k)) (at m2 k)))
+  (lambda (P ma mb mc m0 m1 m2 mt (k : dim)) (cube (_) (at m2 k))))
+
+(define (carried)
+  (->
+    ((P : (-> ((_ : Δ²)) (Type 0)))
+     (ma : (P a))
+     (mb : (P b))
+     (mc : (P c))
+     (m0 : (path-over (j) (P (e0 j)) ma mb))
+     (m1 : (path-over (i) (P (e1 i)) mb mc))
+     (m2 : (path-over (i) (P (e2 i)) ma mc))
+     (mt : (M P ma mb mc m0 m1 m2))
+     (i : dim)
+     (j : dim)
+     (y : (P (Δ i j)))
+     (_
+       :
+       (path (P (Δ i j)) ((eliminator Δ² 0) P ma mb mc m0 m1 m2 mt (Δ i j)) y))
+     (holds (= i j)))
+    (path (P (e2 i)) (at m2 i) y))
+  (lambda (P ma mb mc m0 m1 m2 mt (i : dim) (j : dim) y α (holds (= i j))) α))
+
+;; a recursive use: the degeneracy Δ² → Δ² collapsing the triangle onto the edge e2 (every point
+;; to its image on that edge: b ↦ c), whose triangle method is e2 at the LATER dimension j — its
+;; faces: i = 0 ↦ e2 j (e0's image), j = 1 ↦ c, i = j ↦ e2 i
+(define (degen)
+  (-> ((_ : Δ²)) Δ²)
+  (lambda (x)
+    ((eliminator Δ² 0)
+     (lambda (_) Δ²)
+     a
+     c
+     c
+     (cube (j) (e2 j))
+     (cube (i) c)
+     (cube (i) (e2 i))
+     (cube (i j) (e2 j))
+     x)))
+
+(define (degenerate)
+  (ext (i j) Δ² ((= i 0) (e2 j)) ((= j 1) c) ((= i j) (e2 i)))
+  (cube (i j) (degen (Δ i j))))

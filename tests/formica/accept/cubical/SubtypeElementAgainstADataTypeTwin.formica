@@ -1,0 +1,11 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Against a subtype of Two.
+
+(data (Two) () () (Type 0) (a) (b))
+
+(define (ok)
+  (-> ((i : dim)) (sub Two ((= i 0) a)))
+  (lambda ((i : dim)) (in-sub a)))

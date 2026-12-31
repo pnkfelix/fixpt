@@ -1,0 +1,10 @@
+;; expect: reject UnboundName t
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; `ℕ.one` spells a constructor by its sort (docs/listing.md, "What a name means in core text"). ℕ has no constructor of that
+;; name.
+
+(data (ℕ) () () (Type 0) (zero))
+
+(define (t) ℕ ℕ.one)

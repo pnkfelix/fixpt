@@ -1,0 +1,36 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Under a face that cannot hold nothing is typed (docs/kernel/cubical.md, "Dead positions"), so accepted
+;; items can hold text that no typed term holds: here an extension type as the head of an application and of `@`. Each is
+;; a raw term (docs/kernel/raw-terms.md, section 3: `u N` and `e @ r̄` ask their heads for a term). The printer puts such
+;; a head in parentheses: bare, `Path A a a a` does not read back. crates/antt-text's test
+;; `printed_definitions_reparse_and_recheck` prints every accept fixture and reads the print again.
+(define (path_)
+  (-> ((A : (Type 0)) (a : A)) A)
+  (lambda (A a) (hcom 0 1 A (((= 0 1) (z) ((path A a a) a))) a)))
+
+(define (pathOver)
+  (-> ((A : (Type 0)) (a : A)) A)
+  (lambda (A a) (hcom 0 1 A (((= 0 1) (z) ((path-over (w) A a a) a))) a)))
+
+(define (noFace)
+  (-> ((A : (Type 0)) (a : A)) A)
+  (lambda (A a) (hcom 0 1 A (((= 0 1) (z) ((ext (w) A) a))) a)))
+
+(define (twice)
+  (-> ((A : (Type 0)) (a : A)) A)
+  (lambda (A a) (hcom 0 1 A (((= 0 1) (z) ((ext (w) A ((= w 0) a)) a a))) a)))
+
+(define (atAProof)
+  (-> ((A : (Type 0)) (a : A)) A)
+  (lambda (A a) (hcom 0 1 A (((= 0 1) (z) ((ext (w) A) holds))) a)))
+
+(define (atADimension)
+  (-> ((A : (Type 0)) (a : A)) A)
+  (lambda (A a) (hcom 0 1 A (((= 0 1) (z) (at (path A a a) 0))) a)))
+
+(define (atADimensionNoFace)
+  (-> ((A : (Type 0)) (a : A)) A)
+  (lambda (A a) (hcom 0 1 A (((= 0 1) (z) (at (ext (w) A) 0))) a)))

@@ -1,0 +1,22 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; As CheckableArgumentIntoEarlierFace, with the system one λ down, where contracting the outer redex
+;; would bring it to the head of an application (docs/kernel/hits.md, "External arguments are bound").
+(data (K) ((A : (Type 0))) () (Type 0)
+  (pt (_ : A))
+  (ln
+    (h : (-> ((_ : A) (_ : A)) A))
+    (a : A)
+    (x : dim)
+    ((= x 0) (pt (h a a)))
+    ((= x 1) (pt a)))
+  (sq
+    (a : A)
+    (x : dim)
+    (y : dim)
+    ((= x 0) (pt a))
+    ((= x 1) (pt a))
+    ((= y 0) (ln (lambda (c) (system (#t (lambda (b) b)))) a x))
+    ((= y 1) (ln (lambda (c) (system (#t (lambda (b) b)))) a x))))

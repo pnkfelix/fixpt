@@ -1,0 +1,17 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K3
+;; theory: P6.1
+;; twin: accept/theory/P6VAtZeroIsA.core.antt; broken: B stands for A on the right, and in the body
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row P6: under r = 0, V(r, A, B, e) is A. It is B under r = 1 and not here.
+
+(define (claim α)
+  (->
+    ((r : dim)
+     (A : (Type α))
+     (B : (Type α))
+     (e : ((inst equiv α) A B))
+     (holds (= r 0)))
+    (path (Type α) (V r A B e) B))
+  (lambda ((r : dim) A B e (holds (= r 0))) (cube (_) B)))

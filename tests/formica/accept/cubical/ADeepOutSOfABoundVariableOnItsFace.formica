@@ -1,0 +1,322 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; out_s of a bound variable, deep under a face that its subtype names, is the boundary.
+
+(axiom (A) (Type 0))
+
+(axiom (s) (-> ((_ : A)) A))
+
+(axiom (f) (-> ((i : dim) (j : dim)) A))
+
+(axiom (P) (-> ((_ : A)) (Type 0)))
+
+(define (ida) (-> ((_ : A)) A) (lambda (x) x))
+
+(data (Bx) ((X : (Type 0))) () (Type 0) (bx (_ : X)))
+
+(axiom (K) (-> ((T : (Type 0)) (_ : T)) A))
+
+(axiom (h)
+  (-> ((i : dim) (j : dim) (v : (sub A ((= i 0) (f i j)))))
+    (let ((a0 : A (K (Bx A) (bx (out-sub v)))))
+      (let ((a1 : A (s a0)))
+        (let ((a2 : A (s a1)))
+          (let ((a3 : A (s a2)))
+            (let ((a4 : A (s a3)))
+              (let ((a5 : A (s a4)))
+                (let ((a6 : A (s a5)))
+                  (let ((a7 : A (s a6)))
+                    (let ((a8 : A (s a7)))
+                      (let ((a9 : A (s a8)))
+                        (let ((a10 : A (s a9)))
+                          (let ((a11 : A (s a10)))
+                            (let ((a12 : A (s a11)))
+                              (let ((a13 : A (s a12)))
+                                (let ((a14 : A (s a13)))
+                                  (let ((a15 : A (s a14)))
+                                    (let ((a16 : A (s a15)))
+                                      (let ((a17 : A (s a16)))
+                                        (let ((a18 : A (s a17)))
+                                          (let ((a19 : A (s a18)))
+                                            (let ((a20 : A (s a19)))
+                                              (let ((a21 : A (s a20)))
+                                                (let ((a22 : A (s a21)))
+                                                  (let ((a23 : A (s a22)))
+                                                    (let ((a24 : A (s a23)))
+                                                      (let ((a25 : A (s a24)))
+                                                        (let
+                                                          ((a26 : A (s a25)))
+                                                          (let
+                                                            ((a27 : A (s a26)))
+                                                            (let
+                                                              ((a28
+                                                                 :
+                                                                 A
+                                                                 (s a27)))
+                                                              (let
+                                                                ((a29
+                                                                   :
+                                                                   A
+                                                                   (s a28)))
+                                                                (let
+                                                                  ((a30
+                                                                     :
+                                                                     A
+                                                                     (s a29)))
+                                                                  (let
+                                                                    ((a31
+                                                                       :
+                                                                       A
+                                                                       (s a30)))
+                                                                    (let
+                                                                      ((a32
+                                                                         :
+                                                                         A
+                                                                         (s
+                                                                           a31)))
+                                                                      (let
+                                                                        ((a33
+                                                                           :
+                                                                           A
+                                                                           (s
+                                                                             a32)))
+                                                                        (let
+                                                                          ((a34
+                                                                             :
+                                                                             A
+                                                                             (s
+                                                                               a33)))
+                                                                          (let
+                                                                            ((a35
+                                                                               :
+                                                                               A
+                                                                               (s
+                                                                                 a34)))
+                                                                            (let
+                                                                              ((a36
+                                                                                 :
+                                                                                 A
+                                                                                 (s
+                                                                                   a35)))
+                                                                              (let
+                                                                                ((a37
+                                                                                   :
+                                                                                   A
+                                                                                   (s
+                                                                                     a36)))
+                                                                                (let
+                                                                                  ((a38
+                                                                                     :
+                                                                                     A
+                                                                                     (s
+                                                                                       a37)))
+                                                                                  (let
+                                                                                    ((a39
+                                                                                       :
+                                                                                       A
+                                                                                       (s
+                                                                                         a38)))
+                                                                                    (let
+                                                                                      ((a40
+                                                                                         :
+                                                                                         A
+                                                                                         (s
+                                                                                           a39)))
+                                                                                      (let
+                                                                                        ((a41
+                                                                                           :
+                                                                                           A
+                                                                                           (s
+                                                                                             a40)))
+                                                                                        (let
+                                                                                          ((a42
+                                                                                             :
+                                                                                             A
+                                                                                             (s
+                                                                                               a41)))
+                                                                                          (let
+                                                                                            ((a43
+                                                                                               :
+                                                                                               A
+                                                                                               (s
+                                                                                                 a42)))
+                                                                                            (let
+                                                                                              ((a44
+                                                                                                 :
+                                                                                                 A
+                                                                                                 (s
+                                                                                                   a43)))
+                                                                                              (let
+                                                                                                ((a45
+                                                                                                   :
+                                                                                                   A
+                                                                                                   (s
+                                                                                                     a44)))
+                                                                                                (let
+                                                                                                  ((a46
+                                                                                                     :
+                                                                                                     A
+                                                                                                     (s
+                                                                                                       a45)))
+                                                                                                  (let
+                                                                                                    ((a47
+                                                                                                       :
+                                                                                                       A
+                                                                                                       (s
+                                                                                                         a46)))
+                                                                                                    (let
+                                                                                                      ((a48
+                                                                                                         :
+                                                                                                         A
+                                                                                                         (s
+                                                                                                           a47)))
+                                                                                                      (let
+                                                                                                        ((a49
+                                                                                                           :
+                                                                                                           A
+                                                                                                           (s
+                                                                                                             a48)))
+                                                                                                        (let
+                                                                                                          ((a50
+                                                                                                             :
+                                                                                                             A
+                                                                                                             (s
+                                                                                                               a49)))
+                                                                                                          (let
+                                                                                                            ((a51
+                                                                                                               :
+                                                                                                               A
+                                                                                                               (s
+                                                                                                                 a50)))
+                                                                                                            (let
+                                                                                                              ((a52
+                                                                                                                 :
+                                                                                                                 A
+                                                                                                                 (s
+                                                                                                                   a51)))
+                                                                                                              (let
+                                                                                                                ((a53
+                                                                                                                   :
+                                                                                                                   A
+                                                                                                                   (s
+                                                                                                                     a52)))
+                                                                                                                (let
+                                                                                                                  ((a54
+                                                                                                                     :
+                                                                                                                     A
+                                                                                                                     (s
+                                                                                                                       a53)))
+                                                                                                                  (let
+                                                                                                                    ((a55
+                                                                                                                       :
+                                                                                                                       A
+                                                                                                                       (s
+                                                                                                                         a54)))
+                                                                                                                    (let
+                                                                                                                      ((a56
+                                                                                                                         :
+                                                                                                                         A
+                                                                                                                         (s
+                                                                                                                           a55)))
+                                                                                                                      (let
+                                                                                                                        ((a57
+                                                                                                                           :
+                                                                                                                           A
+                                                                                                                           (s
+                                                                                                                             a56)))
+                                                                                                                        (let
+                                                                                                                          ((a58
+                                                                                                                             :
+                                                                                                                             A
+                                                                                                                             (s
+                                                                                                                               a57)))
+                                                                                                                          (let
+                                                                                                                            ((a59
+                                                                                                                               :
+                                                                                                                               A
+                                                                                                                               (s
+                                                                                                                                 a58)))
+                                                                                                                            (->
+                                                                                                                              ((holds
+                                                                                                                                 (=
+                                                                                                                                   i
+                                                                                                                                   0)))
+                                                                                                                              (P
+                                                                                                                                a59))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+
+(define (t)
+  (->
+    ((i : dim)
+     (j : dim)
+     (v : (sub A ((= i 0) (ida (f i j)))))
+     (holds (= i 0)))
+    (P
+      (s
+        (s
+          (s
+            (s
+              (s
+                (s
+                  (s
+                    (s
+                      (s
+                        (s
+                          (s
+                            (s
+                              (s
+                                (s
+                                  (s
+                                    (s
+                                      (s
+                                        (s
+                                          (s
+                                            (s
+                                              (s
+                                                (s
+                                                  (s
+                                                    (s
+                                                      (s
+                                                        (s
+                                                          (s
+                                                            (s
+                                                              (s
+                                                                (s
+                                                                  (s
+                                                                    (s
+                                                                      (s
+                                                                        (s
+                                                                          (s
+                                                                            (s
+                                                                              (s
+                                                                                (s
+                                                                                  (s
+                                                                                    (s
+                                                                                      (s
+                                                                                        (s
+                                                                                          (s
+                                                                                            (s
+                                                                                              (s
+                                                                                                (s
+                                                                                                  (s
+                                                                                                    (s
+                                                                                                      (s
+                                                                                                        (s
+                                                                                                          (s
+                                                                                                            (s
+                                                                                                              (s
+                                                                                                                (s
+                                                                                                                  (s
+                                                                                                                    (s
+                                                                                                                      (s
+                                                                                                                        (s
+                                                                                                                          (s
+                                                                                                                            (K
+                                                                                                                              (Bx
+                                                                                                                                A)
+                                                                                                                              (bx
+                                                                                                                                (f
+                                                                                                                                  0
+                                                                                                                                  j))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+  (lambda ((i : dim) (j : dim)) (h i j)))

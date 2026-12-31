@@ -1,0 +1,86 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A two-dimensional constructor in a PARAMETERIZED declaration whose faces are an earlier path
+;; constructor at the parameters and a field (`seg A a j`) and earlier point constructors at a
+;; field: the cylinder on A with a square filling each segment's "degenerate square". In a
+;; boundary an earlier path constructor is written as elsewhere — the constant applied to the
+;; declaration's own parameters (docs/kernel/signatures.md R3: exactly those, in order), its
+;; fields, then dimension terms over this constructor's dimensions and 0/1 (Cavallo–Harper, CHTT
+;; Part IV Def. 3.1, Fig. 2). The corners agree because `seg A a 0 ≡ inl a`. The method for `sq`
+;; is the extension type over its square whose faces read the constructor's dependently: the
+;; `seg` face becomes `mseg a @ j`, the point faces `minl a`, `minr a` (docs/kernel/eliminators.md:
+;; an earlier constructor reads as its method at the fields; docs/kernel/extension-types.md §7).
+
+(data (Cyl) ((A : (Type 0))) () (Type 0)
+  (inl (_ : A))
+  (inr (_ : A))
+  (seg (a : A) (j : dim) ((= j 0) (inl a)) ((= j 1) (inr a)))
+  (sq
+    (a : A)
+    (i : dim)
+    (j : dim)
+    ((= i 0) (seg a j))
+    ((= i 1) (seg a j))
+    ((= j 0) (inl a))
+    ((= j 1) (inr a))))
+
+(define (ind)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (Cyl A))) (Type 0)))
+     (minl : (-> ((a : A)) (P (inl a))))
+     (minr : (-> ((a : A)) (P (inr a))))
+     (mseg : (-> ((a : A)) (path-over (j) (P (seg A a j)) (minl a) (minr a))))
+     (msq
+       :
+       (-> ((a : A))
+         (ext
+           (i j)
+           (P (sq A a i j))
+           ((= i 0) (at (mseg a) j))
+           ((= i 1) (at (mseg a) j))
+           ((= j 0) (minl a))
+           ((= j 1) (minr a)))))
+     (x : (Cyl A)))
+    (P x))
+  (lambda (A P minl minr mseg msq x)
+    ((eliminator Cyl 0) A P minl minr mseg msq x)))
+
+(define (ind-sq)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (Cyl A))) (Type 0)))
+     (minl : (-> ((a : A)) (P (inl a))))
+     (minr : (-> ((a : A)) (P (inr a))))
+     (mseg : (-> ((a : A)) (path-over (j) (P (seg A a j)) (minl a) (minr a))))
+     (msq
+       :
+       (-> ((a : A))
+         (ext
+           (i j)
+           (P (sq A a i j))
+           ((= i 0) (at (mseg a) j))
+           ((= i 1) (at (mseg a) j))
+           ((= j 0) (minl a))
+           ((= j 1) (minr a)))))
+     (a : A)
+     (i : dim)
+     (j : dim))
+    (path
+      (P (sq A a i j))
+      (ind A P minl minr mseg msq (sq A a i j))
+      (at (msq a) i j)))
+  (lambda (A P minl minr mseg msq a (i : dim) (j : dim))
+    (cube (_) (at (msq a) i j))))
+
+;; faces through the earlier path constructor, and a corner
+(define (sq-i1)
+  (-> ((A : (Type 0)) (a : A) (j : dim))
+    (path (Cyl A) (sq A a 1 j) (seg A a j)))
+  (lambda (A a (j : dim)) (cube (_) (seg A a j))))
+
+(define (sq-corner)
+  (-> ((A : (Type 0)) (a : A)) (path (Cyl A) (sq A a 1 1) (inr a)))
+  (lambda (A a) (cube (_) (inr a))))

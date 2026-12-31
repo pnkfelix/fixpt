@@ -1,0 +1,237 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Both sides apply h, at the same 70 arguments and the same function type, to zero.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (ok)
+  (->
+    ((h
+       :
+       (->
+         ((_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (_ : ℕ)
+          (A : (Type 0)))
+         A))
+     (P : (-> ((_ : ℕ)) (Type 0)))
+     (_
+       :
+       (P
+         (h
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           zero
+           (-> ((_ : ℕ)) ℕ)
+           zero))))
+    (P
+      (h
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        zero
+        (-> ((_ : ℕ)) ℕ)
+        zero)))
+  (lambda (h P a) a))

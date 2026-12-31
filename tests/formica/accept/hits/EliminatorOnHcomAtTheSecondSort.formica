@@ -1,0 +1,69 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; At a declaration that is not plain the eliminator on hcom is com in the motive along the composite's own filler
+;; (docs/kernel/theory-data.md, row E3). Here the composite is in the SECOND sort of two, so the motive is the second, PB.
+
+(data-group () () (Type 0) ((A) (B))
+  (a0 (target A))
+  (inb (_ : A) (target B))
+  (link
+    (x : A)
+    (y : A)
+    (i : dim)
+    (target B)
+    ((= i 0) (inb x))
+    ((= i 1) (inb y))))
+
+(define (row)
+  (->
+    ((PA : (-> ((_ : A)) (Type 0)))
+     (PB : (-> ((_ : B)) (Type 0)))
+     (m0 : (PA a0))
+     (minb : (-> ((x : A) (xᴰ : (PA x))) (PB (inb x))))
+     (mlink
+       :
+       (-> ((x : A) (xᴰ : (PA x)) (y : A) (yᴰ : (PA y)))
+         (path-over (i) (PB (link x y i)) (minb x xᴰ) (minb y yᴰ))))
+     (r : dim)
+     (s : dim)
+     (φ : cof)
+     (t : (-> ((_ : dim)) B)))
+    (path
+      (PB (hcom r s B ((φ (y) (t y))) (t r)))
+      ((eliminator B 0)
+       PA
+       PB
+       m0
+       minb
+       mlink
+       (hcom r s B ((φ (y) (t y))) (t r)))
+      (hcom
+        r
+        s
+        (PB (hcom r s B ((φ (y) (t y))) (t r)))
+        ((φ
+           (y)
+           (coe
+             y
+             s
+             (w)
+             (PB (hcom r w B ((φ (y) (t y))) (t r)))
+             ((eliminator B 0) PA PB m0 minb mlink (t y)))))
+        (coe
+          r
+          s
+          (w)
+          (PB (hcom r w B ((φ (y) (t y))) (t r)))
+          ((eliminator B 0) PA PB m0 minb mlink (t r))))))
+  (lambda (PA PB m0 minb mlink (r : dim) (s : dim) (φ : cof) t)
+    (cube
+      (_)
+      ((eliminator B 0)
+       PA
+       PB
+       m0
+       minb
+       mlink
+       (hcom r s B ((φ (y) (t y))) (t r))))))

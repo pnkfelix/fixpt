@@ -1,0 +1,24 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A declared record's universe is a bound on its fields' levels, not their join
+;; (docs/kernel/signatures.md, "Record declarations"; docs/kernel/core.md, "Universes"): `Up`, whose one
+;; field is in Type 0, is declared in Type 1 and lives there, with the β and η of any record.
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(record (Up) () (Type 1) (lower ℕ))
+
+(define (isInType1) (Type 1) Up)
+
+(define (up) Up (product (lower (suc zero))))
+
+(define (beta)
+  (-> ((P : (-> ((_ : ℕ)) (Type 0))) (_ : (P (suc zero))))
+    (P (extract up lower)))
+  (lambda (P x) x))
+
+(define (eta)
+  (-> ((P : (-> ((_ : Up)) (Type 0))) (x : Up) (_ : (P x)))
+    (P (product (lower (extract x lower)))))
+  (lambda (P x p) p))

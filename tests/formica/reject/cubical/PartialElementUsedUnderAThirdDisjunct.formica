@@ -1,0 +1,18 @@
+;; expect: reject CofibrationNotEntailed bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; `u *` is formed only where φ ∨ ψ is true (docs/kernel/theory.md, J5). Under the hypothesis φ ∨ ψ ∨ χ it is true
+;; only if each of the three disjuncts gives it (J0's seventh rule), and χ does not.
+;; Accepted where u is defined on all three: accept/cubical/PartialElementUsedUnderAThirdDisjunctTwin.core.antt.
+
+(define (bad)
+  (->
+    ((φ : cof)
+     (ψ : cof)
+     (χ : cof)
+     (A : (Type 0))
+     (_ : (-> ((holds (or φ ψ))) A))
+     (holds (or φ ψ χ)))
+    A)
+  (lambda ((φ : cof) (ψ : cof) (χ : cof) A u (holds (or φ ψ χ))) (u holds)))

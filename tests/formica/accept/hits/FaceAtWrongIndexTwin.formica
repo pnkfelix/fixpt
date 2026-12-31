@@ -1,0 +1,45 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Honest twin of fixtures/reject/hits/FaceAtWrongIndex.core.antt: a path constructor in an indexed
+;; family whose target index is one of its FIELDS and whose faces are an earlier constructor at
+;; that same index — `cell b i : Fam b` with faces `inj b`. Indexed higher inductive types are in
+;; the schema (docs/kernel/hits.md "Scope": "because the schema has indices, indexed HITs and the
+;; identity family"). The method for `cell` is a dependent path over the motive refined at the
+;; index, `PathP (i. P b (cell b i)) (minj b) (minj b)` (docs/kernel/eliminators.md) — `ind` states
+;; it by hand — and ι on `cell` at a variable dimension holds by refl.
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(data (Fam) () ((b : Bool)) (Type 0)
+  (inj (b : Bool) (target b))
+  (cell (b : Bool) (i : dim) (target b) ((= i 0) (inj b)) ((= i 1) (inj b))))
+
+(define (loopAt)
+  (-> ((b : Bool)) (path (Fam b) (inj b) (inj b)))
+  (lambda (b) (cube (i) (cell b i))))
+
+(define (ind)
+  (->
+    ((P : (-> ((b : Bool) (_ : (Fam b))) (Type 0)))
+     (minj : (-> ((b : Bool)) (P b (inj b))))
+     (mcell
+       :
+       (-> ((b : Bool)) (path-over (i) (P b (cell b i)) (minj b) (minj b))))
+     (b : Bool)
+     (x : (Fam b)))
+    (P b x))
+  (lambda (P minj mcell b x) ((eliminator Fam 0) P minj mcell b x)))
+
+(define (ind-cell)
+  (->
+    ((P : (-> ((b : Bool) (_ : (Fam b))) (Type 0)))
+     (minj : (-> ((b : Bool)) (P b (inj b))))
+     (mcell
+       :
+       (-> ((b : Bool)) (path-over (i) (P b (cell b i)) (minj b) (minj b))))
+     (b : Bool)
+     (i : dim))
+    (path (P b (cell b i)) (ind P minj mcell b (cell b i)) (at (mcell b) i)))
+  (lambda (P minj mcell b (i : dim)) (cube (_) (at (mcell b) i))))

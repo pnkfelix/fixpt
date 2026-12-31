@@ -1,0 +1,22 @@
+;; expect: accept
+;; stage: K2b
+;; theory: B6
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row B6: the indices δ̄ of the line are external terms. This one is a
+;; β-redex over ℕ alone.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Q) () ((_ : ℕ)) (Type 0)
+  (pt (target zero))
+  (cell
+    (x : (Q zero))
+    (i : dim)
+    (target zero)
+    ((= i 0)
+     (fcoe 0 1 (z) (Q ((the (-> ((_ : ℕ)) ℕ) (lambda (_) zero)) zero)) x))))
+
+(define (row)
+  (-> ((x : (Q zero))) (path (Q zero) (cell x 0) (fcoe 0 1 (z) (Q zero) x)))
+  (lambda (x) (cube (_) (cell x 0))))

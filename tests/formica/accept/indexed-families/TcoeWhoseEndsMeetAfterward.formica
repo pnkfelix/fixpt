@@ -1,0 +1,46 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A total-space coercion whose ends are equated afterward is its argument.
+
+(axiom (A) (Type 0))
+
+(axiom (s) (-> ((_ : A)) A))
+
+(define (U) (Type 0) (productof))
+
+(axiom (Q) (-> ((T : (Type 0)) (_ : T)) (Type 0)))
+
+(axiom (F) (-> ((_ : dim)) (Type 0)))
+
+(data (Fam) ((X : (Type 0))) ((x : X)) (Type 0)
+  (pt (x : X) (target x))
+  (lp (x : X) (i : dim) (target x) ((= i 0) (pt x)) ((= i 1) (pt x))))
+
+(define (id) (-> ((X : (Type 0)) (_ : X)) X) (lambda (X x) x))
+
+(define (t)
+  (->
+    ((r : dim)
+     (s : dim)
+     (e : (F r))
+     (v : (Fam (F r) e))
+     (_
+       :
+       (Q (Fam (F s) (coe r s (z) (F z) e)) (tcoe r s (z) (Fam (F z)) (e) v))))
+    U)
+  (lambda ((r : dim) (s : dim) e v x)
+    (let
+      ((y
+         :
+         (Q
+           (Fam (F s) (coe r s (z) (F z) e))
+           (tcoe r s (z) (Fam (F z)) (e) (id (Fam (F r) e) v)))
+         x))
+      (let
+        ((z
+           :
+           (-> ((holds (= r s))) (Q (Fam (F s) e) v))
+           (lambda ((holds (= r s))) x)))
+        (product)))))

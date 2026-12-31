@@ -1,0 +1,12 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Two spellings of one level: 1 and 1 ⊔ 0.
+
+(record (R α) () (Type (max (+ α 1) 9)) (f (Type α)) (g (Type 8)))
+
+(define (ok)
+  (-> ((P : (-> ((_ : (Type 9))) (Type 0))) (_ : (P (inst R 1))))
+    (P (inst R (max 1 0))))
+  (lambda (P p) p))

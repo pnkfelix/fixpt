@@ -1,0 +1,18 @@
+;; expect: reject BoundaryMismatch h
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; hcom at a record: the tube must agree with the cap at r on every field (cubical.md hcom rule).
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (P) (Type 0) (productof (fst ℕ) (snd ℕ)))
+
+(define (h)
+  (-> ((k : dim)) P)
+  (lambda ((k : dim))
+    (hcom
+      0
+      1
+      P
+      (((= k 0) (j) (product (fst zero) (snd (suc zero)))))
+      (product (fst zero) (snd zero)))))

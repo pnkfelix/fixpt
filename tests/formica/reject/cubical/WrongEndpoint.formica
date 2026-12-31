@@ -1,0 +1,11 @@
+;; expect: reject BoundaryMismatch badRefl
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A path abstraction is checked against its type's endpoints (docs/kernel/cubical.md: PathP is
+;; Ext i. A [i=0 ↦ a₀ | i=1 ↦ a₁]); ⟨i⟩ a has endpoint a, not b.
+;; Twin: refl in accept/cubical/Prelude.core.antt.
+
+(define (badRefl)
+  (-> ((A : (Type 0)) (a : A) (b : A)) (path A a b))
+  (lambda (A a b) (cube (i) a)))

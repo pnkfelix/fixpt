@@ -1,0 +1,21 @@
+;; expect: reject BoundaryMismatch refdiagBad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Extension faces fire on a glued head (docs/kernel/extension-types.md §5, Ev::fired_ext_frame):
+;; twin of accept/cubical/GluedExtFaces.core.antt's refdiag — the frame after the extension
+;; frame is replayed on the fired component: under i = j the value is f b, the type demands f c.
+;; a defined diagonal square OF FUNCTIONS, applied after (a frame after the extension frame)
+(define (FDiag)
+  (-> ((A : (Type 0)) (f : (-> ((_ : A)) A))) (Type 0))
+  (lambda (A f) (ext (i j) (-> ((_ : A)) A) ((= i j) f))))
+
+(define (dfdiag)
+  (-> ((A : (Type 0)) (f : (-> ((_ : A)) A)) (_ : (FDiag A f))) (FDiag A f))
+  (lambda (A f e) (cube (x y) (at e x y))))
+
+(define (refdiagBad)
+  (->
+    ((A : (Type 0)) (f : (-> ((_ : A)) A)) (e : (FDiag A f)) (b : A) (c : A))
+    (ext (i j) A ((= i j) (f c))))
+  (lambda (A f e b c) (cube (i j) ((at (dfdiag A f e) i j) b))))

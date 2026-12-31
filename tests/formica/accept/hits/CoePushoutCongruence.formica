@@ -1,0 +1,117 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The case that tells a right coercion at a higher sort from a plausible wrong one: the pushout,
+;; whose faces apply a PARAMETER (`inl (f c)`), coerced along a line on which all five parameters
+;; A, B, C, f, g move. Congruence demands that under i = 0 the coercion of `push c i` be coe of its
+;; face, `inl (coe r s (z. LA z) (lf r c))` — f applied at the SOURCE, then coerced — which differs
+;; from the face of the coerced fields, `inl (lf s (coe r s (z. LC z) c))` (f at the target): the
+;; two agree only up to a path, and Cavallo–Harper's backward composite (CHTT Part IV Fig. 8;
+;; docs/kernel/kan-data.md "Coercion") is what interpolates — its tube at stage z is
+;; `inl (coe z s LA (lf z (coe r z LC c)))`, the parameter applied AT z. Checked by restricting
+;; after building, at both faces and on the diagonal; fixtures/reject/hits/CoePushoutUncorrected.core.antt
+;; pins that the uncorrected boundary is refused. (This is the shape for which redtt's
+;; implementation reads the parameters under a questionable binder; cctt's agrees with CH.)
+
+(data (Pushout)
+  ((A : (Type 0))
+   (B : (Type 0))
+   (C : (Type 0))
+   (f : (-> ((_ : C)) A))
+   (g : (-> ((_ : C)) B)))
+  ()
+  (Type 0)
+  (inl (_ : A))
+  (inr (_ : B))
+  (push (c : C) (i : dim) ((= i 0) (inl (f c))) ((= i 1) (inr (g c)))))
+
+(define (P)
+  (->
+    ((LA : (-> ((_ : dim)) (Type 0)))
+     (LB : (-> ((_ : dim)) (Type 0)))
+     (LC : (-> ((_ : dim)) (Type 0)))
+     (lf : (-> ((z : dim) (_ : (LC z))) (LA z)))
+     (lg : (-> ((z : dim) (_ : (LC z))) (LB z)))
+     (_ : dim))
+    (Type 0))
+  (lambda (LA LB LC lf lg (z : dim))
+    (Pushout (LA z) (LB z) (LC z) (lf z) (lg z))))
+
+(define (pmove)
+  (->
+    ((LA : (-> ((_ : dim)) (Type 0)))
+     (LB : (-> ((_ : dim)) (Type 0)))
+     (LC : (-> ((_ : dim)) (Type 0)))
+     (lf : (-> ((z : dim) (_ : (LC z))) (LA z)))
+     (lg : (-> ((z : dim) (_ : (LC z))) (LB z)))
+     (r : dim)
+     (s : dim)
+     (c : (LC r))
+     (i : dim))
+    (P LA LB LC lf lg s))
+  (lambda (LA LB LC lf lg (r : dim) (s : dim) c (i : dim))
+    (coe
+      r
+      s
+      (z)
+      (P LA LB LC lf lg z)
+      (push (LA r) (LB r) (LC r) (lf r) (lg r) c i))))
+
+;; congruence: under i = 0 it is coe of inl (lf r c) = inl (coe r s LA (lf r c))
+(define (pmove0)
+  (->
+    ((LA : (-> ((_ : dim)) (Type 0)))
+     (LB : (-> ((_ : dim)) (Type 0)))
+     (LC : (-> ((_ : dim)) (Type 0)))
+     (lf : (-> ((z : dim) (_ : (LC z))) (LA z)))
+     (lg : (-> ((z : dim) (_ : (LC z))) (LB z)))
+     (r : dim)
+     (s : dim)
+     (c : (LC r))
+     (i : dim)
+     (u : (P LA LB LC lf lg s))
+     (_ : (path (P LA LB LC lf lg s) (pmove LA LB LC lf lg r s c i) u))
+     (holds (= i 0)))
+    (path (P LA LB LC lf lg s) (inl (coe r s (z) (LA z) (lf r c))) u))
+  (lambda (LA LB LC lf lg (r : dim) (s : dim) c (i : dim) u α (holds (= i 0)))
+    α))
+
+(define (pmove1)
+  (->
+    ((LA : (-> ((_ : dim)) (Type 0)))
+     (LB : (-> ((_ : dim)) (Type 0)))
+     (LC : (-> ((_ : dim)) (Type 0)))
+     (lf : (-> ((z : dim) (_ : (LC z))) (LA z)))
+     (lg : (-> ((z : dim) (_ : (LC z))) (LB z)))
+     (r : dim)
+     (s : dim)
+     (c : (LC r))
+     (i : dim)
+     (u : (P LA LB LC lf lg s))
+     (_ : (path (P LA LB LC lf lg s) (pmove LA LB LC lf lg r s c i) u))
+     (holds (= i 1)))
+    (path (P LA LB LC lf lg s) (inr (coe r s (z) (LB z) (lg r c))) u))
+  (lambda (LA LB LC lf lg (r : dim) (s : dim) c (i : dim) u α (holds (= i 1)))
+    α))
+
+(define (pmoveD)
+  (->
+    ((LA : (-> ((_ : dim)) (Type 0)))
+     (LB : (-> ((_ : dim)) (Type 0)))
+     (LC : (-> ((_ : dim)) (Type 0)))
+     (lf : (-> ((z : dim) (_ : (LC z))) (LA z)))
+     (lg : (-> ((z : dim) (_ : (LC z))) (LB z)))
+     (r : dim)
+     (s : dim)
+     (c : (LC r))
+     (i : dim)
+     (u : (P LA LB LC lf lg s))
+     (_ : (path (P LA LB LC lf lg s) (pmove LA LB LC lf lg r s c i) u))
+     (holds (= r s)))
+    (path
+      (P LA LB LC lf lg r)
+      (push (LA r) (LB r) (LC r) (lf r) (lg r) c i)
+      u))
+  (lambda (LA LB LC lf lg (r : dim) (s : dim) c (i : dim) u α (holds (= r s)))
+    α))

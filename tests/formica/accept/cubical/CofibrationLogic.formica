@@ -1,0 +1,132 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Cofibration entailment and splitting (cubical.md "Entailment and the shape of the context").
+
+;; diagonal equation: under i = j, p @ i ≡ p @ j
+(define (diag)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (b : A)
+     (p : (path A a b))
+     (i : dim)
+     (j : dim)
+     (holds (= i j)))
+    (path A (at p i) (at p j)))
+  (lambda (A a b p (i : dim) (j : dim) (holds (= i j))) (cube (_) (at p i))))
+
+;; transitivity through a chain: i=j ∧ j=k ∧ k=0 entails i=0
+(define (chain)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (b : A)
+     (p : (path A a b))
+     (i : dim)
+     (j : dim)
+     (k : dim)
+     (holds (and (= i j) (and (= j k) (= k 0)))))
+    (path A (at p i) a))
+  (lambda
+    (A
+      a
+      b
+      p
+      (i : dim)
+      (j : dim)
+      (k : dim)
+      (holds (and (= i j) (and (= j k) (= k 0)))))
+    (cube (_) a)))
+
+;; an inconsistent conjunction: the empty split written under it, as a type and as a term
+;; (ABCFHL's abort; nothing is typed there: docs/kernel/cubical.md "Dead positions")
+(define (absurd)
+  (-> ((i : dim) (holds (and (= i 0) (= i 1)))) (system))
+  (lambda ((i : dim) (holds (and (= i 0) (= i 1)))) (system)))
+
+(define (absurd2)
+  (-> ((i : dim) (j : dim) (holds (and (= i j) (and (= i 0) (= j 1)))))
+    (system))
+  (lambda ((i : dim) (j : dim) (holds (and (= i j) (and (= i 0) (= j 1)))))
+    (system)))
+
+;; bi-entailment of hypotheses: commutativity, absorption, distribution
+(define (comm)
+  (->
+    ((A : (Type 0))
+     (φ : cof)
+     (ψ : cof)
+     (u : (-> ((holds (or φ ψ))) A))
+     (holds (or ψ φ)))
+    A)
+  (lambda (A (φ : cof) (ψ : cof) u (holds (or ψ φ))) (u holds)))
+
+(define (absorb)
+  (->
+    ((A : (Type 0))
+     (φ : cof)
+     (ψ : cof)
+     (u : (-> ((holds φ)) A))
+     (holds (or φ (and φ ψ))))
+    A)
+  (lambda (A (φ : cof) (ψ : cof) u (holds (or φ (and φ ψ)))) (u holds)))
+
+(define (distrib)
+  (->
+    ((A : (Type 0))
+     (φ : cof)
+     (ψ : cof)
+     (χ : cof)
+     (u : (-> ((holds (and (or φ ψ) χ))) A))
+     (holds (or (and φ χ) (and ψ χ))))
+    A)
+  (lambda (A (φ : cof) (ψ : cof) (χ : cof) u (holds (or (and φ χ) (and ψ χ))))
+    (u holds)))
+
+;; a cofibration-variable hypothesis instantiated: g (i = 0) * needs i = 0
+(define (inst_)
+  (->
+    ((A : (Type 0))
+     (g : (-> ((φ : cof) (holds φ)) A))
+     (i : dim)
+     (holds (= i 0)))
+    A)
+  (lambda (A g (i : dim) (holds (= i 0))) (g (= i 0) holds)))
+
+;; … and instantiated at a formula that the hypothesis entails, not syntactically equal
+(define (inst2)
+  (->
+    ((A : (Type 0))
+     (g : (-> ((φ : cof) (holds φ)) A))
+     (i : dim)
+     (j : dim)
+     (holds (and (= i 0) (= j 1))))
+    A)
+  (lambda (A g (i : dim) (j : dim) (holds (and (= i 0) (= j 1))))
+    (g (and (= j 1) (or (= i 0) (= i j))) holds)))
+
+;; the top cofibration and 0 = 0
+(define (topc)
+  (-> ((A : (Type 0)) (u : (-> ((holds #t)) A))) A)
+  (lambda (A u) (u holds)))
+
+(define (refl0)
+  (-> ((A : (Type 0)) (u : (-> ((holds (= 0 0))) A)) (holds #t)) A)
+  (lambda (A u (holds #t)) (u holds)))
+
+;; a split over a three-way disjunction with pairwise-agreeing overlaps (agreement up to computation:
+;; on i=0 ∧ j=0 the faces are p @ j and p @ i, equal only after restricting)
+(define (three)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (b : A)
+     (p : (path A a b))
+     (i : dim)
+     (j : dim)
+     (holds (or (= i 0) (= j 0) (= i j))))
+    A)
+  (lambda (A a b p (i : dim) (j : dim) (holds (or (= i 0) (= j 0) (= i j))))
+    (system ((= i 0) (at p j)) ((= j 0) (at p i)) ((= i j) (at p i)))))

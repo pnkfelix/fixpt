@@ -1,0 +1,22 @@
+;; expect: accept
+;; stage: K1
+;; theory: P4.i, P4.e, P4.β
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row P4: eapp(elam(f)) = f, at two dimensions, one face and generic
+;; arguments.
+
+(define (row)
+  (->
+    ((A : (-> ((_ : dim) (_ : dim)) (Type 0)))
+     (f : (-> ((i : dim) (j : dim)) (A i j)))
+     (r : dim)
+     (s : dim))
+    (path
+      (A r s)
+      (at
+        (the (ext (i j) (A i j) ((= i 0) (f 0 j))) (cube (i j) (f i j)))
+        r
+        s)
+      (f r s)))
+  (lambda (A f (r : dim) (s : dim)) (cube (_) (f r s))))

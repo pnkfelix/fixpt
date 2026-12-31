@@ -1,0 +1,7 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A recursive field is a term in its constructor's face, also behind a constructor with a dimension and no field.
+
+(data (D) () () (Type 0) (q (i : dim)) (d (x : D) (i : dim) ((= i 0) x)))

@@ -1,0 +1,17 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; `[i = 0] → A` is equal to itself, and `[⊤] → A` to `[0 = 0] → A` (docs/kernel/theory.md, J8 (c), C3 and C8: ⊤ and
+;; 0 = 0 entail each other).
+;; Twin of reject/cubical/APartialElementTakenForATotalOne.core.antt.
+
+(define (good)
+  (->
+    ((A : (Type 0)) (i : dim) (_ : (-> ((holds (= i 0))) A)) (holds (= i 0)))
+    A)
+  (lambda (A (i : dim) u) u))
+
+(define (total)
+  (-> ((A : (Type 0)) (_ : (-> ((holds #t)) A)) (holds (= 0 0))) A)
+  (lambda (A u) u))

@@ -1,0 +1,38 @@
+;; expect: accept
+;; stage: K2a
+;; nf: total
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A data declaration whose constructor fields mention a declared record (both in an external
+;; field and as an infinitary domain): records are ordinary ambient types to the signature
+;; language (docs/kernel/signatures.md R1), nominal and non-recursive.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(record (Box) ((X : (Type 0))) (Type 0) (unbox X))
+
+(data (Rose) () () (Type 0)
+  (leaf (_ : (Box ℕ)))
+  (node (_ : (-> ((_ : (Box ℕ))) Rose))))
+
+(define (add)
+  (-> ((_ : ℕ) (_ : ℕ)) ℕ)
+  (lambda (m n)
+    ((eliminator ℕ 0) (lambda (_) ℕ) n (lambda (k ih) (suc ih)) m)))
+
+;; sum of a rose tree probed at two boxed indices
+(define (sum)
+  (-> ((_ : Rose)) ℕ)
+  (lambda (t)
+    ((eliminator Rose 0)
+     (lambda (_) ℕ)
+     (lambda (b) (extract b unbox))
+     (lambda (f fᴰ)
+       (add (fᴰ (product (unbox zero))) (fᴰ (product (unbox (suc zero))))))
+     t)))
+
+(define (t1)
+  Rose
+  (node (lambda (b) (leaf (product (unbox (suc (extract b unbox))))))))
+
+(define (total) ℕ (sum t1))

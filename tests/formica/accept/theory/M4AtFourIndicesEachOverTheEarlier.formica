@@ -1,0 +1,66 @@
+;; expect: accept
+;; stage: K2b
+;; theory: M4, N6
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, rows M4 and N6: the type of tcoe at a telescope of four indices. The fourth index goes
+;; along its own type at the fillers of all three earlier ones, each filler along its own line.
+
+(data (F4)
+  ((A : (Type 0))
+   (B : (-> ((_ : A)) (Type 0)))
+   (C : (-> ((x : A) (_ : (B x))) (Type 0)))
+   (D : (-> ((x : A) (y : (B x)) (_ : (C x y))) (Type 0))))
+  ((x : A) (y : (B x)) (w : (C x y)) (v : (D x y w)))
+  (Type 0)
+  (mk (a : A) (b : (B a)) (c : (C a b)) (d : (D a b c)) (target a b c d)))
+
+(define (row)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (B : (-> ((z : dim) (_ : (A z))) (Type 0)))
+     (C : (-> ((z : dim) (x : (A z)) (_ : (B z x))) (Type 0)))
+     (D : (-> ((z : dim) (x : (A z)) (y : (B z x)) (_ : (C z x y))) (Type 0)))
+     (r : dim)
+     (s : dim)
+     (a : (A r))
+     (b : (B r a))
+     (c : (C r a b))
+     (d : (D r a b c))
+     (t : (F4 (A r) (B r) (C r) (D r) a b c d)))
+    (F4
+      (A s)
+      (B s)
+      (C s)
+      (D s)
+      (coe r s (k) (A k) a)
+      (coe r s (l) (B l (coe r l (k) (A k) a)) b)
+      (coe
+        r
+        s
+        (m)
+        (C
+          m
+          (coe r m (k) (A k) a)
+          (coe r m (l) (B l (coe r l (k) (A k) a)) b))
+        c)
+      (coe
+        r
+        s
+        (n)
+        (D
+          n
+          (coe r n (k) (A k) a)
+          (coe r n (l) (B l (coe r l (k) (A k) a)) b)
+          (coe
+            r
+            n
+            (m)
+            (C
+              m
+              (coe r m (k) (A k) a)
+              (coe r m (l) (B l (coe r l (k) (A k) a)) b))
+            c))
+        d)))
+  (lambda (A B C D (r : dim) (s : dim) a b c d t)
+    (tcoe r s (z) (F4 (A z) (B z) (C z) (D z)) (a b c d) t)))

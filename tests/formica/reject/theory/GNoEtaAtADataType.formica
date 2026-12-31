@@ -1,0 +1,11 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K2a
+;; theory: 20
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, section 20 "What is NOT an equation": there is no η at a data type,
+;; not even at one with a single constructor.
+
+(data (U) () () (Type 0) (tt))
+
+(define (claim) (-> ((u : U)) (path U u tt)) (lambda (u) (cube (_) tt)))

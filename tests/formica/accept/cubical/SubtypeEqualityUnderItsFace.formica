@@ -1,0 +1,64 @@
+;; expect: accept
+;; stage: K1
+;; nf: ptn2
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; At a cubical subtype A [φ ↦ u] two values are compared through `out_s` WITH THE TYPE'S
+;; BOUNDARY (type-directed conversion), so under a face where φ holds both are u and a neutral y
+;; equals in_s (out_s y) in every branch. Under an untyped conversion the
+;; η-expansion of y is an `out_s y` with no boundary, which does not reduce under the face, so the same
+;; pair is decided equal in Γ and unequal under i = 0 — not monotone under restriction, and a
+;; non-transitive triple with any face-entering partner (here λ[i = 0]). All accepted.
+
+(define (n)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (C : (Type 0))
+     (i : dim)
+     (u : (-> ((holds (= i 0))) A))
+     (y : (sub A ((= i 0) (u holds))))
+     (k : (-> ((_ : (sub A ((= i 0) (u holds)))) (holds (= i 0))) B))
+     (h : (-> ((_ : (-> ((holds (= i 0))) B))) C)))
+    C)
+  (lambda (A B C (i : dim) u y k h) (h (k y))))
+
+(define (n2)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (C : (Type 0))
+     (i : dim)
+     (u : (-> ((holds (= i 0))) A))
+     (y : (sub A ((= i 0) (u holds))))
+     (k : (-> ((_ : (sub A ((= i 0) (u holds)))) (holds (= i 0))) B))
+     (h : (-> ((_ : (-> ((holds (= i 0))) B))) C)))
+    C)
+  (lambda (A B C (i : dim) u y k h) (h (k (in-sub (out-sub y))))))
+
+(define (t)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (C : (Type 0))
+     (i : dim)
+     (u : (-> ((holds (= i 0))) A))
+     (y : (sub A ((= i 0) (u holds))))
+     (k : (-> ((_ : (sub A ((= i 0) (u holds)))) (holds (= i 0))) B))
+     (h : (-> ((_ : (-> ((holds (= i 0))) B))) C)))
+    C)
+  (lambda (A B C (i : dim) u y k h)
+    (h (lambda ((holds (= i 0))) (k y holds)))))
+
+(define (ptn2)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (C : (Type 0))
+     (i : dim)
+     (u : (-> ((holds (= i 0))) A))
+     (y : (sub A ((= i 0) (u holds))))
+     (k : (-> ((_ : (sub A ((= i 0) (u holds)))) (holds (= i 0))) B))
+     (h : (-> ((_ : (-> ((holds (= i 0))) B))) C)))
+    (path C (t A B C i u y k h) (n2 A B C i u y k h)))
+  (lambda (A B C (i : dim) u y k h) (cube (_) (t A B C i u y k h))))

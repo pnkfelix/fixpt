@@ -1,0 +1,11 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The same cofibration spelled in the other order, and the same element.
+;; Twin of reject/cubical/ExtensionTypesDifferInADisjunctiveFacesTerm.core.antt.
+
+(define (ok)
+  (-> ((A : (Type 0)) (a : A) (_ : (ext (i j) A ((or (= i 0) (= j 0)) a))))
+    (ext (i j) A ((or (= j 0) (= i 0)) a)))
+  (lambda (A a s) s))

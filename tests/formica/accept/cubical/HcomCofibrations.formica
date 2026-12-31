@@ -1,0 +1,125 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; hcom with tube cofibrations beyond endpoint equations: a diagonal i = j, a cofibration
+;; variable α, a conjunction, ⊤. "No validity requirement on the tube cofibration" (cubical.md,
+;; The Kan operations). On a true face the composite is its tube at s; checked by restricting.
+
+(define (diagTube)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (p : (-> ((_ : dim)) A))
+     (i : dim)
+     (j : dim)
+     (_ : (sub A ((= i j) (p 0)))))
+    A)
+  (lambda (A a p (i : dim) (j : dim) b)
+    (hcom 0 1 A (((= i j) (z) (p z))) (out-sub b))))
+
+(define (diagTubeFace)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (p : (-> ((_ : dim)) A))
+     (i : dim)
+     (j : dim)
+     (b : (sub A ((= i j) (p 0))))
+     (holds (= j i)))
+    (path A (diagTube A a p i j b) (p 1)))
+  (lambda (A a p (i : dim) (j : dim) b (holds (= j i))) (cube (_) (p 1))))
+
+;; the same composite with i and j identified in the context from the start equals the one
+;; restricted afterward (substitution then evaluation = evaluation then restriction)
+(define (diagTube2)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (p : (-> ((_ : dim)) A))
+     (i : dim)
+     (_ : (sub A ((= i i) (p 0)))))
+    A)
+  (lambda (A a p (i : dim) b) (diagTube A a p i i b)))
+
+(define (diagTube2Is)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (p : (-> ((_ : dim)) A))
+     (i : dim)
+     (b : (sub A ((= i i) (p 0)))))
+    (path A (diagTube2 A a p i b) (p 1)))
+  (lambda (A a p (i : dim) b) (cube (_) (p 1))))
+
+(define (varTube)
+  (->
+    ((A : (Type 0))
+     (α : cof)
+     (p : (-> ((_ : dim)) A))
+     (_ : (sub A (α (p 0)))))
+    A)
+  (lambda (A (α : cof) p b) (hcom 0 1 A ((α (z) (p z))) (out-sub b))))
+
+(define (varTubeFace)
+  (->
+    ((A : (Type 0))
+     (α : cof)
+     (p : (-> ((_ : dim)) A))
+     (b : (sub A (α (p 0))))
+     (holds α))
+    (path A (varTube A α p b) (p 1)))
+  (lambda (A (α : cof) p b (holds α)) (cube (_) (p 1))))
+
+;; instantiating α := ⊤ from outside makes the face true everywhere
+(define (varTubeTop)
+  (-> ((A : (Type 0)) (p : (-> ((_ : dim)) A)) (b : (sub A (#t (p 0)))))
+    (path A (varTube A #t p b) (p 1)))
+  (lambda (A p b) (cube (_) (p 1))))
+
+;; instantiating α := (i = 0) and then restricting
+(define (varTubeEq)
+  (->
+    ((A : (Type 0))
+     (p : (-> ((_ : dim)) A))
+     (i : dim)
+     (b : (sub A ((= i 0) (p 0))))
+     (holds (= i 0)))
+    (path A (varTube A (= i 0) p b) (p 1)))
+  (lambda (A p (i : dim) b (holds (= i 0))) (cube (_) (p 1))))
+
+(define (conjTube)
+  (->
+    ((A : (Type 0))
+     (p : (-> ((_ : dim)) A))
+     (i : dim)
+     (j : dim)
+     (_ : (sub A ((and (= i 0) (= j 1)) (p 0)))))
+    A)
+  (lambda (A p (i : dim) (j : dim) b)
+    (hcom 0 1 A (((and (= i 0) (= j 1)) (z) (p z))) (out-sub b))))
+
+;; only one conjunct true: still stuck (must NOT reduce)
+(define (conjTubeHalf)
+  (->
+    ((A : (Type 0))
+     (p : (-> ((_ : dim)) A))
+     (i : dim)
+     (j : dim)
+     (b : (sub A ((and (= i 0) (= j 1)) (p 0))))
+     (holds (= i 0)))
+    A)
+  (lambda (A p (i : dim) (j : dim) b (holds (= i 0))) (conjTube A p i j b)))
+
+(define (conjTubeFace)
+  (->
+    ((A : (Type 0))
+     (p : (-> ((_ : dim)) A))
+     (i : dim)
+     (j : dim)
+     (b : (sub A ((and (= i 0) (= j 1)) (p 0))))
+     (holds (= j 1))
+     (holds (= i 0)))
+    (path A (conjTube A p i j b) (p 1)))
+  (lambda (A p (i : dim) (j : dim) b (holds (= j 1)) (holds (= i 0)))
+    (cube (_) (p 1))))

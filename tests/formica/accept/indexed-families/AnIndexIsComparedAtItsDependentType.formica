@@ -1,0 +1,12 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; An index is compared at its type, which names the indices before it.
+
+(define (U) (Type 0) (productof))
+
+(data (D) () ((C : (Type 0)) (_ : C)) (Type 1)
+  (mk (C : (Type 0)) (x : C) (target C x)))
+
+(define (t) (-> ((x : U) (y : U)) (D U y)) (lambda (x y) (mk U x)))

@@ -1,0 +1,11 @@
+;; expect: reject ExtBoundaryScope bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A face of an extension type that can never be true is refused (docs/kernel/extension-types.md §1), even
+;; with the component [], which other systems allow on such a face: Ext (i. A) [] would have two spellings.
+
+(define (bad)
+  (-> ((A : (Type 0)) (_ : (ext (i) A ((and (= i 0) (= i 1)) (system)))))
+    (ext (i) A ((and (= i 0) (= i 1)) (system))))
+  (lambda (A e) e))

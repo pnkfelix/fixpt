@@ -1,0 +1,18 @@
+;; expect: reject ExpectedDataType claim
+;; stage: K2b
+;; theory: G5, N6, R12
+;; twin: accept/theory/N5N6AtTheIndexedSortOfAMixedDeclaration.core.antt; broken: the field t and its tcoe are at A, the sort without an index
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, N6 and R12: Δ_σ not empty is asked of the SORT of the line. That
+;; another sort of the declaration has an index does not count.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data-group () () (Type 0) ((A) (B (_ : ℕ)))
+  (a0 (target A))
+  (b0 (target B zero)))
+
+(define (claim)
+  (productof (f (B zero)) (t A))
+  (product (f (fcoe 0 1 (z) (B zero) b0)) (t (tcoe 0 1 (z) A () a0))))

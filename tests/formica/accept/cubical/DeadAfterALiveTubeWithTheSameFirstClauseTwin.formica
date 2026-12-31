@@ -1,0 +1,36 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Two tubes under one and the same list of hypotheses. The first face, j = 1 ∨ k = 1, is live: its second clause
+;; holds where k = 1. The second face begins with the same clause, j = 1, and its other clause can never hold, so it
+;; is dead, and nothing is typed in it (docs/kernel/cubical.md "Dead positions"). This is the honest twin: the dead
+;; tube is written `[]`, a term, where reject/cubical/DeadAfterALiveTubeWithTheSameFirstClause has `𝕀`, which is none.
+(define (t)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (i : dim)
+     (j : dim)
+     (k : dim)
+     (holds (or (= i 0) (= i 1))))
+    A)
+  (lambda (A a (i : dim) (j : dim) (k : dim) (holds (or (= i 0) (= i 1))))
+    (let
+      ((u
+         :
+         (-> ((holds (or (and (= j 0) (= k 0)) (and (= j 0) (= k 1))))) A)
+         (lambda ((holds (or (and (= j 0) (= k 0)) (and (= j 0) (= k 1)))))
+           (hcom 0 1 A (((or (= j 1) (= k 1)) (z) a)) a))))
+      (let
+        ((v
+           :
+           (-> ((holds (or (and (= j 0) (= k 0)) (and (= j 0) (= k 1))))) A)
+           (lambda ((holds (or (and (= j 0) (= k 0)) (and (= j 0) (= k 1)))))
+             (hcom
+               0
+               1
+               A
+               (((or (= j 1) (and (= k 0) (= k 1))) (z) (system)))
+               a))))
+        a))))

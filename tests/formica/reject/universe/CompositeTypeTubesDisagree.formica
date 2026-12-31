@@ -1,0 +1,40 @@
+;; expect: reject BoundaryMismatch T
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The formal composite TYPE is an hcom at Type ℓ, so hcom's own premises apply to it as at any
+;; type — in particular two tubes must agree where their faces overlap (docs/kernel/cubical.md "The
+;; Kan operations": the tube is one partial element on φ₁ ∨ … ∨ φₙ, a split whose components agree
+;; on overlaps, "The judgmental layer"; docs/kernel/universe.md "Formal composite types"). Here
+;; the tube on j = 0 is the constant line Bool and the tube on k = 0 the univalence line of `not`:
+;; both are Bool at z = 0, so each agrees with the cap, but under j = 0 ∧ k = 0 they are different
+;; lines of types and the composite is refused. Honest twin (the same T with both tubes the
+;; univalence line): accept/universe/CompositeTypeTubesDisagreeTwin.core.antt.
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (not)
+  (-> ((_ : Bool)) Bool)
+  (lambda (b) ((eliminator Bool 0) (lambda (_) Bool) false true b)))
+
+(define (IsEquivNot)
+  (Type 0)
+  (-> ((b : Bool)) ((inst is-contr 0) ((inst fiber 0) Bool Bool not b))))
+
+(define (notEquiv)
+  (-> ((_ : IsEquivNot)) ((inst equiv 0) Bool Bool))
+  (lambda (c) (product (0 not) (1 c))))
+
+(define (uaNot)
+  (-> ((_ : IsEquivNot)) (path (Type 0) Bool Bool))
+  (lambda (c) (cube (x) (V x Bool Bool (notEquiv c)))))
+
+(define (T)
+  (-> ((_ : IsEquivNot) (_ : dim) (_ : dim)) (Type 0))
+  (lambda (c (j : dim) (k : dim))
+    (hcom
+      0
+      1
+      (Type 0)
+      (((= j 0) (z) Bool) ((= k 0) (z) (at (uaNot c) z)))
+      Bool)))

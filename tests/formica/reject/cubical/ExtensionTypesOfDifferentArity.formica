@@ -1,0 +1,11 @@
+;; expect: reject TypeMismatch bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; "**Two extension types**: equal arity" (docs/kernel/extension-types.md, conversion). One binds a dimension and the other
+;; two; family and boundary are the same.
+;; Twin: accept/cubical/ExtensionTypesOfDifferentArityTwin.
+
+(define (bad)
+  (-> ((A : (Type 0)) (x : (ext (i) A))) (ext (i j) A))
+  (lambda (A x) x))

@@ -1,0 +1,11 @@
+;; expect: reject IllSorted t
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; In a dead position: the interval as a component of a system of types. The system is the body of a λ, a place for a
+;; term, so each component is one too, and `𝕀` is no term. The walk refuses that before anything is typed, and does
+;; not ask whether a face can hold (docs/kernel/raw-terms.md). DeadTypeComponentHoldsIntervalLive has the
+;; same text in a live position.
+(define (t)
+  (-> ((A : (Type 0)) (i : dim) (holds (= i 0))) (Type 0))
+  (lambda (A (i : dim) (holds (= i 0))) (system ((= i 0) A) ((= i 1) dim))))

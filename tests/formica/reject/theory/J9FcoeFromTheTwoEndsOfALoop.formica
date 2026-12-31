@@ -1,0 +1,35 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K2b
+;; theory: J9.q, N5
+;; twin: accept/theory/J9CongruenceAtFcoeFromItsStart.core.antt; broken: on the right the start is 1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J9: equals for equals. The start counts, also where the argument and the
+;; line are the same and are typed at both starts.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Vec) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (vnil (target zero))
+  (vcons (m : ℕ) (_ : A) (_ : (Vec m)) (target (suc m))))
+
+(define (claim)
+  (->
+    ((A : (Type 0))
+     (m : ℕ)
+     (n : (path ℕ m m))
+     (v : (Vec A m))
+     (i : dim)
+     (j : dim)
+     (holds (= i 0)))
+    (path
+      (Vec A (at n j))
+      (fcoe 0 j (k) (Vec A (at n k)) v)
+      (fcoe
+        1
+        j
+        (k)
+        (Vec (the (Type 0) A) (at (the (path ℕ m m) n) k))
+        (the (Vec A m) v))))
+  (lambda (A m n v (i : dim) (j : dim) (holds (= i 0)))
+    (cube (_) (fcoe 0 j (k) (Vec A (at n k)) v))))

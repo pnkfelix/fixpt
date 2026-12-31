@@ -1,0 +1,13 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Twin of reject/core/IllTypedLet.core.antt: with the right type the let checks, in both
+;; directions (inferred here in `good`, checked in `idT`), and the bound variable unfolds
+;; definitionally to its value (T ≡ Type 0 below).
+
+(define (good) (Type 1) (let ((T : (Type 1) (Type 0))) T))
+
+(define (idT)
+  (-> ((A : (Type 0)) (_ : A)) A)
+  (lambda (A) (let ((T : (Type 0) A)) (lambda (x) (the T x)))))

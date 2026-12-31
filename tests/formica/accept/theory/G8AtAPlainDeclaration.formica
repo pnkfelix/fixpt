@@ -1,0 +1,36 @@
+;; expect: accept
+;; stage: K2a
+;; theory: G8, G5, M4
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row G8 with G5 at a plain declaration with parameters: coerce the
+;; fields (M4), rebuild the constructor.
+
+(data (D) ((A : (Type 0)) (P : (-> ((_ : A)) (Type 0))) (B : (Type 0))) ()
+  (Type 0)
+  (nil)
+  (mk (a : A) (d : D) (p : (P a)) (b : B) (f : (-> ((_ : B)) D))))
+
+(define (row)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (P : (-> ((z : dim) (_ : (A z))) (Type 0)))
+     (B : (-> ((_ : dim)) (Type 0)))
+     (r : dim)
+     (s : dim)
+     (a : (A r))
+     (d : (D (A r) (P r) (B r)))
+     (p : (P r a))
+     (b : (B r))
+     (f : (-> ((_ : (B r))) (D (A r) (P r) (B r)))))
+    (path
+      (D (A s) (P s) (B s))
+      (coe r s (z) (D (A z) (P z) (B z)) (mk a d p b f))
+      (mk
+        (coe r s (z) (A z) a)
+        (coe r s (z) (D (A z) (P z) (B z)) d)
+        (coe r s (z) (P z (coe r z (w) (A w) a)) p)
+        (coe r s (z) (B z) b)
+        (coe r s (z) (-> ((_ : (B z))) (D (A z) (P z) (B z))) f))))
+  (lambda (A P B (r : dim) (s : dim) a d p b f)
+    (cube (_) (coe r s (z) (D (A z) (P z) (B z)) (mk a d p b f)))))

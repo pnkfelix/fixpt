@@ -1,0 +1,22 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; (twin of accept/core/ReplayGlued t3): k3 picks its second argument.
+(data (N) () () (Type 0) (z) (s (_ : N)))
+
+(define (k3) (-> ((_ : N) (_ : N) (_ : N)) N) (lambda (a b c) b))
+
+(define (ap) (-> ((A : (Type 0)) (_ : A)) A) (lambda (A x) x))
+
+(define (bad)
+  (-> ((a : N) (b : N) (c : N))
+    (path
+      N
+      (ap
+        (-> ((_ : N) (_ : N)) N)
+        (ap (-> ((_ : N) (_ : N) (_ : N)) N) k3 a)
+        b
+        c)
+      c))
+  (lambda (a b c) (cube (_) c)))

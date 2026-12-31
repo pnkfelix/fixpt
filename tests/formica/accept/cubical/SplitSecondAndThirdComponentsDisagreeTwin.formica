@@ -1,0 +1,28 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Three components that agree pairwise: a and p @ i where i = 0, and p @ i with itself (docs/kernel/theory.md, L2).
+;; Twin of reject/cubical/SplitSecondAndThirdComponentsDisagree.core.antt.
+
+(define (good)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (b : A)
+     (p : (path A a b))
+     (i : dim)
+     (j : dim)
+     (k : dim)
+     (holds (or (= i 0) (= j 0) (= k 0))))
+    A)
+  (lambda
+    (A
+      a
+      b
+      p
+      (i : dim)
+      (j : dim)
+      (k : dim)
+      (holds (or (= i 0) (= j 0) (= k 0))))
+    (system ((= i 0) a) ((= j 0) (at p i)) ((= k 0) (at p i)))))

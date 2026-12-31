@@ -1,0 +1,122 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Two stuck applications whose arguments are equal only by unfolding are equal under a projection.
+
+(data (B) () () (Type 0) (tt) (ff))
+
+(axiom (A) (Type 0))
+
+(axiom (a) A)
+
+(axiom (b) A)
+
+(axiom (s) (-> ((_ : A)) A))
+
+(define (R) (Type 0) (productof (u A) (v B)))
+
+(axiom (f) (-> ((_ : A)) R))
+
+(define (k) (-> ((_ : A) (_ : A)) A) (lambda (x y) x))
+
+(define (g) (-> ((_ : R)) A) (lambda (r) (extract r u)))
+
+(define (t)
+  (->
+    ((P : (-> ((_ : A)) (Type 0)))
+     (_
+       :
+       (P
+         (g
+           (f
+             (k
+               a
+               (s
+                 (s
+                   (s
+                     (s
+                       (s
+                         (s
+                           (s
+                             (s
+                               (s
+                                 (s
+                                   (s
+                                     (s
+                                       (s
+                                         (s
+                                           (s
+                                             (s
+                                               (s
+                                                 (s
+                                                   (s
+                                                     (s
+                                                       (s
+                                                         (s
+                                                           (s
+                                                             (s
+                                                               (s
+                                                                 (s
+                                                                   (s
+                                                                     (s
+                                                                       (s
+                                                                         (s
+                                                                           (s
+                                                                             (s
+                                                                               (s
+                                                                                 (s
+                                                                                   (s
+                                                                                     (s
+                                                                                       (s
+                                                                                         (s
+                                                                                           (s
+                                                                                             (s
+                                                                                               a))))))))))))))))))))))))))))))))))))))))))))))
+    (P
+      (g
+        (f
+          (k
+            a
+            (s
+              (s
+                (s
+                  (s
+                    (s
+                      (s
+                        (s
+                          (s
+                            (s
+                              (s
+                                (s
+                                  (s
+                                    (s
+                                      (s
+                                        (s
+                                          (s
+                                            (s
+                                              (s
+                                                (s
+                                                  (s
+                                                    (s
+                                                      (s
+                                                        (s
+                                                          (s
+                                                            (s
+                                                              (s
+                                                                (s
+                                                                  (s
+                                                                    (s
+                                                                      (s
+                                                                        (s
+                                                                          (s
+                                                                            (s
+                                                                              (s
+                                                                                (s
+                                                                                  (s
+                                                                                    (s
+                                                                                      (s
+                                                                                        (s
+                                                                                          (s
+                                                                                            b)))))))))))))))))))))))))))))))))))))))))))))
+  (lambda (P x) x))

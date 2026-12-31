@@ -1,0 +1,45 @@
+;; expect: reject BoundaryMismatch t
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; At a plain declaration the eliminator has no equation on an hcom (docs/kernel/theory-data.md, row E3, "not plain"), so these two
+;; are stuck, each a composition under an eliminator. The caps are `nil` and `nil`, and the tubes are one path, under i = 0, where
+;; both types are List A. But one is made at List (P @ i) and the other at List (Q @ i). With P on both sides:
+;; accept/kan-data/StuckCompositionsAtTwoTypesUnderEliminatorsTwin.
+
+(data (List) ((A : (Type 0))) () (Type 0) (nil) (cons (_ : A) (_ : List)))
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (t)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (C : (Type 0))
+     (P : (path (Type 0) A B))
+     (Q : (path (Type 0) A C))
+     (p : (path (List A) nil nil))
+     (i : dim))
+    (path
+      ℕ
+      ((eliminator List 0)
+       (at P i)
+       (lambda (_) ℕ)
+       zero
+       (lambda (_ _ n) n)
+       (hcom 0 1 (List (at P i)) (((= i 0) (y) (at p y))) nil))
+      ((eliminator List 0)
+       (at Q i)
+       (lambda (_) ℕ)
+       zero
+       (lambda (_ _ n) n)
+       (hcom 0 1 (List (at Q i)) (((= i 0) (y) (at p y))) nil))))
+  (lambda (A B C P Q p (i : dim))
+    (cube
+      (_)
+      ((eliminator List 0)
+       (at P i)
+       (lambda (_) ℕ)
+       zero
+       (lambda (_ _ n) n)
+       (hcom 0 1 (List (at P i)) (((= i 0) (y) (at p y))) nil)))))

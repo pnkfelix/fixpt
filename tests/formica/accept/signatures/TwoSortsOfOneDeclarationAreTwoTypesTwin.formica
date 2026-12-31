@@ -1,0 +1,12 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The nearby text that is well typed.
+
+(data-group () () (Type 0) ((Ev) (Od))
+  (ez (target Ev))
+  (es (_ : Od) (target Ev))
+  (os (_ : Ev) (target Od)))
+
+(define (t) (-> ((_ : Ev)) Ev) (lambda (x) x))

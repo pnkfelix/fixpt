@@ -1,0 +1,15 @@
+;; expect: reject IllSorted t
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The live twin of DeadTypeComponentNested: a pretype as a component of a system of types, which is the codomain of a
+;; function type in a Kan position. Here no outer system stands round it, so the component's cofibration can hold. The
+;; two are refused alike: the walk does not ask whether a face can hold (docs/kernel/raw-terms.md).
+(define (t)
+  (-> ((A : (Type 0)) (a : A) (i : dim) (holds (or (= i 0) (= i 1))))
+    (Type 0))
+  (lambda (A a (i : dim) (holds (or (= i 0) (= i 1))))
+    (path
+      (-> ((_ : A)) (system ((= i 0) A) ((= i 1) (sub A (#t a)))))
+      (lambda (x) x)
+      (lambda (x) x))))

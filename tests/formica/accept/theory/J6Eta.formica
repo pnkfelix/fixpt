@@ -1,0 +1,18 @@
+;; expect: accept
+;; stage: K1
+;; theory: J6.η
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row J6: in_s(out_s(u)) = u. An extent is no type, so the two sides are
+;; compared through a function k into a type.
+
+(define (row)
+  (->
+    ((φ : cof)
+     (A : (Type 0))
+     (B : (Type 0))
+     (u : (-> ((holds φ)) A))
+     (k : (-> ((_ : (sub A (φ (u holds))))) B))
+     (y : (sub A (φ (u holds)))))
+    (path B (k y) (k (in-sub (out-sub y)))))
+  (lambda ((φ : cof) A B u k y) (cube (_) (k y))))

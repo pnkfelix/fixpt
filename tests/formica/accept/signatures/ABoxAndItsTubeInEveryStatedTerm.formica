@@ -1,0 +1,938 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A box, whose tube binds a dimension, in every place where a data declaration states a term: a parameter's type, an index type,
+;; an external field's type after a recursive field, an infinitary domain, an instance's index, a
+;; target's index and a face (docs/kernel/signatures.md R1; docs/kernel/eliminators.md, the installed
+;; declaration is compared with the signature). The kernel keeps its own copies of these terms with
+;; their free variables renumbered, so each mentions variables from both sides of a recursive field
+;; UNDER the form's own binder. The two definitions use the constructors at four different numerals:
+;; a copy that mentions another variable than the one written does not type them.
+;; Each box stands under ⟨ii⟩, as an element of the extension type with no faces.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)) (node (_ : ℕ) (_ : ℕ)))
+
+(data (Fam) () ((n : ℕ)) (Type 0) (fam (n : ℕ) (target n)))
+
+(data (Vec) ((A : (Type 0))) ((n : ℕ)) (Type 0) (vnil (target zero)))
+
+(data (S¹) () () (Type 0)
+  (base)
+  (loop (i : dim) ((= i 0) base) ((= i 1) base)))
+
+(record (Pair) ((A : (Type 0)) (B : (Type 0))) (Type 0) (fst A) (snd B))
+
+(define (plev α) (-> ((A : (Type α)) (_ : A)) A) (lambda (A x) x))
+
+(define (W α) (-> ((A : (Type α)) (_ : A) (_ : ℕ)) ℕ) (lambda (A x n) n))
+
+(data (Dbox)
+  ((p : ℕ)
+   (q
+     :
+     (Fam
+       ((inst W 0)
+        (ext
+          (ii)
+          (hcom
+            0
+            1
+            (Type 0)
+            (((= ii 0) (jj) ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) p)))
+            ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) p)))
+        (cube
+          (ii)
+          (box
+            0
+            1
+            ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) p)
+            (((= ii 0)
+              (jj)
+              ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) p)
+              p))
+            p))
+        p))))
+  ((x : ℕ)
+   (y
+     :
+     (Fam
+       ((inst W 0)
+        (ext
+          (ii)
+          (hcom
+            0
+            1
+            (Type 0)
+            (((= ii 0) (jj) ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) p)))
+            ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) p)))
+        (cube
+          (ii)
+          (box
+            0
+            1
+            ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) p)
+            (((= ii 0)
+              (jj)
+              ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) p)
+              x))
+            x))
+        x))))
+  (Type 0)
+  (c0box
+    (a : ℕ)
+    (w
+      :
+      (Fam
+        ((inst W 0)
+         (ext
+           (ii)
+           (hcom
+             0
+             1
+             (Type 0)
+             (((= ii 0)
+               (jj)
+               ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) p)))
+             ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) p)))
+         (cube
+           (ii)
+           (box
+             0
+             1
+             ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) p)
+             (((= ii 0)
+               (jj)
+               ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) p)
+               a))
+             a))
+         a)))
+    (target a w))
+  (c1box
+    (a : ℕ)
+    (w
+      :
+      (Fam
+        ((inst W 0)
+         (ext
+           (ii)
+           (hcom
+             0
+             1
+             (Type 0)
+             (((= ii 0)
+               (jj)
+               ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) p)))
+             ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) p)))
+         (cube
+           (ii)
+           (box
+             0
+             1
+             ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) p)
+             (((= ii 0)
+               (jj)
+               ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) p)
+               a))
+             a))
+         a)))
+    (r : (Dbox a w))
+    (b : ℕ)
+    (v
+      :
+      (Fam
+        ((inst W 0)
+         (ext
+           (ii)
+           (hcom
+             0
+             1
+             (Type 0)
+             (((= ii 0)
+               (jj)
+               ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) a)))
+             ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) a)))
+         (cube
+           (ii)
+           (box
+             0
+             1
+             ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) a)
+             (((= ii 0)
+               (jj)
+               ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) a)
+               b))
+             b))
+         b)))
+    (s
+      :
+      (->
+        ((u : ℕ)
+         (_
+           :
+           (Fam
+             ((inst W 0)
+              (ext
+                (ii)
+                (hcom
+                  0
+                  1
+                  (Type 0)
+                  (((= ii 0)
+                    (jj)
+                    ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) u)))
+                  ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) u)))
+              (cube
+                (ii)
+                (box
+                  0
+                  1
+                  ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) u)
+                  (((= ii 0)
+                    (jj)
+                    ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) u)
+                    b))
+                  b))
+              b))))
+        (Dbox a w)))
+    (t
+      :
+      (->
+        ((u : ℕ)
+         (z
+           :
+           (Fam
+             ((inst W 0)
+              (ext
+                (ii)
+                (hcom
+                  0
+                  1
+                  (Type 0)
+                  (((= ii 0)
+                    (jj)
+                    ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) p)))
+                  ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) p)))
+              (cube
+                (ii)
+                (box
+                  0
+                  1
+                  ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) p)
+                  (((= ii 0)
+                    (jj)
+                    ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) p)
+                    ((inst W 0)
+                     (ext
+                       (ii)
+                       (hcom
+                         0
+                         1
+                         (Type 0)
+                         (((= ii 0)
+                           (jj)
+                           ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) u)))
+                         ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) u)))
+                     (cube
+                       (ii)
+                       (box
+                         0
+                         1
+                         ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) u)
+                         (((= ii 0)
+                           (jj)
+                           ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) u)
+                           b))
+                         b))
+                     b)))
+                  ((inst W 0)
+                   (ext
+                     (ii)
+                     (hcom
+                       0
+                       1
+                       (Type 0)
+                       (((= ii 0)
+                         (jj)
+                         ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) u)))
+                       ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) u)))
+                   (cube
+                     (ii)
+                     (box
+                       0
+                       1
+                       ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) u)
+                       (((= ii 0)
+                         (jj)
+                         ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) u)
+                         b))
+                       b))
+                   b)))
+              ((inst W 0)
+               (ext
+                 (ii)
+                 (hcom
+                   0
+                   1
+                   (Type 0)
+                   (((= ii 0)
+                     (jj)
+                     ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) u)))
+                   ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) u)))
+               (cube
+                 (ii)
+                 (box
+                   0
+                   1
+                   ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) u)
+                   (((= ii 0)
+                     (jj)
+                     ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) u)
+                     b))
+                   b))
+               b)))))
+        (Dbox
+          ((inst W 0)
+           (ext
+             (ii)
+             (hcom
+               0
+               1
+               (Type 0)
+               (((= ii 0)
+                 (jj)
+                 ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) u)))
+               ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) u)))
+           (cube
+             (ii)
+             (box
+               0
+               1
+               ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) u)
+               (((= ii 0)
+                 (jj)
+                 ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) u)
+                 b))
+               b))
+           b)
+          z)))
+    (c : ℕ)
+    (w2
+      :
+      (Fam
+        ((inst W 0)
+         (ext
+           (ii)
+           (hcom
+             0
+             1
+             (Type 0)
+             (((= ii 0)
+               (jj)
+               ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) p)))
+             ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) p)))
+         (cube
+           (ii)
+           (box
+             0
+             1
+             ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) p)
+             (((= ii 0)
+               (jj)
+               ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) p)
+               ((inst W 0)
+                (ext
+                  (ii)
+                  (hcom
+                    0
+                    1
+                    (Type 0)
+                    (((= ii 0)
+                      (jj)
+                      ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) b)))
+                    ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) b)))
+                (cube
+                  (ii)
+                  (box
+                    0
+                    1
+                    ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) b)
+                    (((= ii 0)
+                      (jj)
+                      ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) b)
+                      c))
+                    c))
+                c)))
+             ((inst W 0)
+              (ext
+                (ii)
+                (hcom
+                  0
+                  1
+                  (Type 0)
+                  (((= ii 0)
+                    (jj)
+                    ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) b)))
+                  ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) b)))
+              (cube
+                (ii)
+                (box
+                  0
+                  1
+                  ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) b)
+                  (((= ii 0)
+                    (jj)
+                    ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) b)
+                    c))
+                  c))
+              c)))
+         ((inst W 0)
+          (ext
+            (ii)
+            (hcom
+              0
+              1
+              (Type 0)
+              (((= ii 0)
+                (jj)
+                ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) b)))
+              ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) b)))
+          (cube
+            (ii)
+            (box
+              0
+              1
+              ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) b)
+              (((= ii 0)
+                (jj)
+                ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) b)
+                c))
+              c))
+          c))))
+    (target
+      ((inst W 0)
+       (ext
+         (ii)
+         (hcom
+           0
+           1
+           (Type 0)
+           (((= ii 0) (jj) ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) b)))
+           ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) b)))
+       (cube
+         (ii)
+         (box
+           0
+           1
+           ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) b)
+           (((= ii 0)
+             (jj)
+             ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) b)
+             c))
+           c))
+       c)
+      w2)))
+
+(data (Hbox) ((p : ℕ)) () (Type 0)
+  (ptbox (_ : ℕ))
+  (rcbox (_ : Hbox) (_ : ℕ))
+  (lnbox
+    (a : ℕ)
+    (r : Hbox)
+    (b : ℕ)
+    (i : dim)
+    ((= i 0)
+     (ptbox
+       ((inst W 0)
+        (ext
+          (ii)
+          (hcom
+            0
+            1
+            (Type 0)
+            (((= ii 0) (jj) ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) a)))
+            ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) a)))
+        (cube
+          (ii)
+          (box
+            0
+            1
+            ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) a)
+            (((= ii 0)
+              (jj)
+              ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) a)
+              b))
+            b))
+        b)))
+    ((= i 1)
+     (rcbox
+       r
+       ((inst W 0)
+        (ext
+          (ii)
+          (hcom
+            0
+            1
+            (Type 0)
+            (((= ii 0) (jj) ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) p)))
+            ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) p)))
+        (cube
+          (ii)
+          (box
+            0
+            1
+            ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) p)
+            (((= ii 0)
+              (jj)
+              ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) p)
+              b))
+            b))
+        b)))))
+
+(define (usebox)
+  (Dbox
+    (suc zero)
+    (fam
+      ((inst W 0)
+       (ext
+         (ii)
+         (hcom
+           0
+           1
+           (Type 0)
+           (((= ii 0)
+             (jj)
+             ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) (suc zero))))
+           ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) (suc zero))))
+       (cube
+         (ii)
+         (box
+           0
+           1
+           ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) (suc zero))
+           (((= ii 0)
+             (jj)
+             ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) (suc zero))
+             (suc zero)))
+           (suc zero)))
+       (suc zero)))
+    ((inst W 0)
+     (ext
+       (ii)
+       (hcom
+         0
+         1
+         (Type 0)
+         (((= ii 0)
+           (jj)
+           ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ))
+            (suc (suc (suc zero))))))
+         ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ))
+          (suc (suc (suc zero))))))
+     (cube
+       (ii)
+       (box
+         0
+         1
+         ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ))
+          (suc (suc (suc zero))))
+         (((= ii 0)
+           (jj)
+           ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ))
+            (suc (suc (suc zero))))
+           (suc (suc (suc (suc zero))))))
+         (suc (suc (suc (suc zero))))))
+     (suc (suc (suc (suc zero)))))
+    (fam
+      ((inst W 0)
+       (ext
+         (ii)
+         (hcom
+           0
+           1
+           (Type 0)
+           (((= ii 0)
+             (jj)
+             ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) (suc zero))))
+           ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) (suc zero))))
+       (cube
+         (ii)
+         (box
+           0
+           1
+           ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) (suc zero))
+           (((= ii 0)
+             (jj)
+             ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) (suc zero))
+             ((inst W 0)
+              (ext
+                (ii)
+                (hcom
+                  0
+                  1
+                  (Type 0)
+                  (((= ii 0)
+                    (jj)
+                    ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ))
+                     (suc (suc (suc zero))))))
+                  ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ))
+                   (suc (suc (suc zero))))))
+              (cube
+                (ii)
+                (box
+                  0
+                  1
+                  ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ))
+                   (suc (suc (suc zero))))
+                  (((= ii 0)
+                    (jj)
+                    ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ))
+                     (suc (suc (suc zero))))
+                    (suc (suc (suc (suc zero))))))
+                  (suc (suc (suc (suc zero))))))
+              (suc (suc (suc (suc zero)))))))
+           ((inst W 0)
+            (ext
+              (ii)
+              (hcom
+                0
+                1
+                (Type 0)
+                (((= ii 0)
+                  (jj)
+                  ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ))
+                   (suc (suc (suc zero))))))
+                ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ))
+                 (suc (suc (suc zero))))))
+            (cube
+              (ii)
+              (box
+                0
+                1
+                ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ))
+                 (suc (suc (suc zero))))
+                (((= ii 0)
+                  (jj)
+                  ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ))
+                   (suc (suc (suc zero))))
+                  (suc (suc (suc (suc zero))))))
+                (suc (suc (suc (suc zero))))))
+            (suc (suc (suc (suc zero)))))))
+       ((inst W 0)
+        (ext
+          (ii)
+          (hcom
+            0
+            1
+            (Type 0)
+            (((= ii 0)
+              (jj)
+              ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ))
+               (suc (suc (suc zero))))))
+            ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ))
+             (suc (suc (suc zero))))))
+        (cube
+          (ii)
+          (box
+            0
+            1
+            ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ))
+             (suc (suc (suc zero))))
+            (((= ii 0)
+              (jj)
+              ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ))
+               (suc (suc (suc zero))))
+              (suc (suc (suc (suc zero))))))
+            (suc (suc (suc (suc zero))))))
+        (suc (suc (suc (suc zero))))))))
+  (c1box
+    (suc (suc zero))
+    (fam
+      ((inst W 0)
+       (ext
+         (ii)
+         (hcom
+           0
+           1
+           (Type 0)
+           (((= ii 0)
+             (jj)
+             ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) (suc zero))))
+           ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) (suc zero))))
+       (cube
+         (ii)
+         (box
+           0
+           1
+           ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) (suc zero))
+           (((= ii 0)
+             (jj)
+             ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) (suc zero))
+             (suc (suc zero))))
+           (suc (suc zero))))
+       (suc (suc zero))))
+    (c0box
+      (suc (suc zero))
+      (fam
+        ((inst W 0)
+         (ext
+           (ii)
+           (hcom
+             0
+             1
+             (Type 0)
+             (((= ii 0)
+               (jj)
+               ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) (suc zero))))
+             ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) (suc zero))))
+         (cube
+           (ii)
+           (box
+             0
+             1
+             ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) (suc zero))
+             (((= ii 0)
+               (jj)
+               ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) (suc zero))
+               (suc (suc zero))))
+             (suc (suc zero))))
+         (suc (suc zero)))))
+    (suc (suc (suc zero)))
+    (fam
+      ((inst W 0)
+       (ext
+         (ii)
+         (hcom
+           0
+           1
+           (Type 0)
+           (((= ii 0)
+             (jj)
+             ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) (suc (suc zero)))))
+           ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) (suc (suc zero)))))
+       (cube
+         (ii)
+         (box
+           0
+           1
+           ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) (suc (suc zero)))
+           (((= ii 0)
+             (jj)
+             ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) (suc (suc zero)))
+             (suc (suc (suc zero)))))
+           (suc (suc (suc zero)))))
+       (suc (suc (suc zero)))))
+    (lambda (u x)
+      (c0box
+        (suc (suc zero))
+        (fam
+          ((inst W 0)
+           (ext
+             (ii)
+             (hcom
+               0
+               1
+               (Type 0)
+               (((= ii 0)
+                 (jj)
+                 ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) (suc zero))))
+               ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) (suc zero))))
+           (cube
+             (ii)
+             (box
+               0
+               1
+               ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) (suc zero))
+               (((= ii 0)
+                 (jj)
+                 ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) (suc zero))
+                 (suc (suc zero))))
+               (suc (suc zero))))
+           (suc (suc zero))))))
+    (lambda (u z)
+      (c0box
+        ((inst W 0)
+         (ext
+           (ii)
+           (hcom
+             0
+             1
+             (Type 0)
+             (((= ii 0)
+               (jj)
+               ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) u)))
+             ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) u)))
+         (cube
+           (ii)
+           (box
+             0
+             1
+             ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) u)
+             (((= ii 0)
+               (jj)
+               ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) u)
+               (suc (suc (suc zero)))))
+             (suc (suc (suc zero)))))
+         (suc (suc (suc zero))))
+        z))
+    (suc (suc (suc (suc zero))))
+    (fam
+      ((inst W 0)
+       (ext
+         (ii)
+         (hcom
+           0
+           1
+           (Type 0)
+           (((= ii 0)
+             (jj)
+             ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) (suc zero))))
+           ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) (suc zero))))
+       (cube
+         (ii)
+         (box
+           0
+           1
+           ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) (suc zero))
+           (((= ii 0)
+             (jj)
+             ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) (suc zero))
+             ((inst W 0)
+              (ext
+                (ii)
+                (hcom
+                  0
+                  1
+                  (Type 0)
+                  (((= ii 0)
+                    (jj)
+                    ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ))
+                     (suc (suc (suc zero))))))
+                  ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ))
+                   (suc (suc (suc zero))))))
+              (cube
+                (ii)
+                (box
+                  0
+                  1
+                  ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ))
+                   (suc (suc (suc zero))))
+                  (((= ii 0)
+                    (jj)
+                    ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ))
+                     (suc (suc (suc zero))))
+                    (suc (suc (suc (suc zero))))))
+                  (suc (suc (suc (suc zero))))))
+              (suc (suc (suc (suc zero)))))))
+           ((inst W 0)
+            (ext
+              (ii)
+              (hcom
+                0
+                1
+                (Type 0)
+                (((= ii 0)
+                  (jj)
+                  ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ))
+                   (suc (suc (suc zero))))))
+                ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ))
+                 (suc (suc (suc zero))))))
+            (cube
+              (ii)
+              (box
+                0
+                1
+                ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ))
+                 (suc (suc (suc zero))))
+                (((= ii 0)
+                  (jj)
+                  ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ))
+                   (suc (suc (suc zero))))
+                  (suc (suc (suc (suc zero))))))
+                (suc (suc (suc (suc zero))))))
+            (suc (suc (suc (suc zero)))))))
+       ((inst W 0)
+        (ext
+          (ii)
+          (hcom
+            0
+            1
+            (Type 0)
+            (((= ii 0)
+              (jj)
+              ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ))
+               (suc (suc (suc zero))))))
+            ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ))
+             (suc (suc (suc zero))))))
+        (cube
+          (ii)
+          (box
+            0
+            1
+            ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ))
+             (suc (suc (suc zero))))
+            (((= ii 0)
+              (jj)
+              ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ))
+               (suc (suc (suc zero))))
+              (suc (suc (suc (suc zero))))))
+            (suc (suc (suc (suc zero))))))
+        (suc (suc (suc (suc zero)))))))))
+
+(define (endsbox)
+  (-> ((r : (Hbox (suc zero))))
+    (path
+      (Hbox (suc zero))
+      (ptbox
+        ((inst W 0)
+         (ext
+           (ii)
+           (hcom
+             0
+             1
+             (Type 0)
+             (((= ii 0)
+               (jj)
+               ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ))
+                (suc (suc zero)))))
+             ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) (suc (suc zero)))))
+         (cube
+           (ii)
+           (box
+             0
+             1
+             ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) (suc (suc zero)))
+             (((= ii 0)
+               (jj)
+               ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ))
+                (suc (suc zero)))
+               (suc (suc (suc zero)))))
+             (suc (suc (suc zero)))))
+         (suc (suc (suc zero)))))
+      (rcbox
+        r
+        ((inst W 0)
+         (ext
+           (ii)
+           (hcom
+             0
+             1
+             (Type 0)
+             (((= ii 0)
+               (jj)
+               ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) (suc zero))))
+             ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) (suc zero))))
+         (cube
+           (ii)
+           (box
+             0
+             1
+             ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) (suc zero))
+             (((= ii 0)
+               (jj)
+               ((the (-> ((_ : ℕ)) (Type 0)) (lambda (xx) ℕ)) (suc zero))
+               (suc (suc (suc zero)))))
+             (suc (suc (suc zero)))))
+         (suc (suc (suc zero)))))))
+  (lambda (r)
+    (cube (i) (lnbox (suc zero) (suc (suc zero)) r (suc (suc (suc zero))) i))))

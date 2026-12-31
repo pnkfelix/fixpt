@@ -1,0 +1,18 @@
+;; expect: accept
+;; stage: K1
+;; theory: J0.7b, C3.1, C4.2, J0.4a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J0's seventh rule, second half, where ⊥ is not written: under i = 0 ∧ i =
+;; 1 the ends 0 and 1 are equal (C4), which is ⊥ (C8). So that disjunct entails χ, the two
+;; cofibrations are equal (C3), and so are the two forms.
+
+(define (row)
+  (->
+    ((i : dim)
+     (χ : cof)
+     (A : (Type 0))
+     (_ : (-> ((holds χ)) A))
+     (holds (or (and (= i 0) (= i 1)) χ)))
+    A)
+  (lambda ((i : dim) (χ : cof) A u) u))

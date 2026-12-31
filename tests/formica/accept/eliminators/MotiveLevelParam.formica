@@ -1,0 +1,25 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; large elimination at a level PARAMETER: the motive universe κ of elim is a level expression of
+;; the enclosing definition (core.md "Motives land in any level"); used at two instantiations.
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (F α)
+  (-> ((_ : ℕ)) (Type (+ α 1)))
+  (lambda (n)
+    ((eliminator ℕ (+ α 2))
+     (lambda (_) (Type (+ α 1)))
+     (Type α)
+     (lambda (k T) (-> ((_ : T)) T))
+     n)))
+
+(define (atZero α) (-> ((X : (Type α))) ((inst F α) zero)) (lambda (X) X))
+
+(define (atOne) ((inst F 0) (suc zero)) (lambda (A) A))
+
+(define (atOne3) ((inst F 3) (suc zero)) (lambda (A) A))
+
+;; F {0} (suc zero) = Type 0 → Type 0 : Type 1, and the instantiations are distinct universes
+(define (distinct) (Type 1) ((inst F 0) (suc zero)))

@@ -1,0 +1,16 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A square that is a on the whole face x = 0.
+;; Twin of reject/cubical/HypothesisWhoseLaterClauseIsWeaker.core.antt.
+
+(define (ok)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (s : (ext (x y) A ((= x 0) a)))
+     (i : dim)
+     (j : dim))
+    (sub A ((or (and (= i 0) (= j 0)) (= i 0)) a)))
+  (lambda (A a s (i : dim) (j : dim)) (in-sub (at s i j))))

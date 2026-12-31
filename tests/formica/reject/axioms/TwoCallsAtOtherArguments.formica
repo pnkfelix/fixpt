@@ -1,0 +1,12 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/interface.md, `add_assumed_definition`: a rigid head, so two calls are compared by their arguments.
+;; twin: accept/axioms/AnAxiomAndWhatUsesIt.core.antt; its `same`; broken: the arguments differ
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(axiom (f) (-> ((_ : ℕ)) ℕ))
+
+(define (claim) (path ℕ (f zero) (f (suc zero))) (cube (_) (f zero)))

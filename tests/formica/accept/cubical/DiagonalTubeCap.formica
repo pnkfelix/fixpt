@@ -1,0 +1,11 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; a tube on the diagonal i = j agrees with the cap at r because under i = j, p @ i ≡ p @ j
+;; (agreement up to computation under the face; docs/kernel/cubical.md, tube/cap agreement is checked under the tube's face).
+(define (ok)
+  (-> ((A : (Type 0)) (x : A) (y : A) (p : (path A x y)) (i : dim) (j : dim))
+    A)
+  (lambda (A x y p (i : dim) (j : dim))
+    (hcom 0 1 A (((= i j) (z) (at p i))) (at p j))))

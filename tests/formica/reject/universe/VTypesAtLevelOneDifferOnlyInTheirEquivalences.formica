@@ -1,0 +1,17 @@
+;; expect: reject TypeMismatch bad
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Two V types are equal only if their equivalences are, at `Equiv {ℓ} A B` (docs/kernel/theory-universe.md,
+;; 15.0). Here ℓ is 1. e and e' are two variables, so nothing makes them equal.
+
+(define (bad)
+  (->
+    ((A : (Type 1))
+     (B : (Type 1))
+     (e : ((inst equiv 1) A B))
+     (e* : ((inst equiv 1) A B))
+     (i : dim)
+     (_ : (V i A B e)))
+    (V i A B e*))
+  (lambda (A B e e* (i : dim) t) t))

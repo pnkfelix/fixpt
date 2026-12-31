@@ -1,0 +1,21 @@
+;; expect: reject TypeMismatch thm
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A call is one node with the same call under the same branch. The call made under ψ has come to `a`; where ψ is not assumed it has not.
+;; twin: accept/evaluation/OneCallUnderItsFaceAgain.core.antt; its `underACofibration`; broken: the last use does not assume ψ.
+(data (T) () () (Type 0) (a) (b))
+
+(define (id) (-> ((_ : T)) T) (lambda (x) x))
+
+(define (thm)
+  (->
+    ((ψ : cof) (s : (sub T (ψ a))) (Q : (-> ((_ : T)) (Type 0))) (_ : (Q a)))
+    T)
+  (lambda ((ψ : cof) s Q q)
+    (let ((x : T (out-sub s)))
+      (let ((f : (-> ((_ : T)) T) id))
+        (let
+          ((computes-x : (-> ((holds ψ)) (Q (f x))) (lambda ((holds ψ)) q)))
+          (let ((on : (-> ((holds ψ)) (Q (f x))) (lambda ((holds ψ)) q)))
+            (let ((off : (Q (f x)) q)) a)))))))

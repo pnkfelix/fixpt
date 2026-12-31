@@ -1,0 +1,19 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; (twin of accept/cubical/ReplayExtFace): without the face the extension
+;; application of a variable does not compute, so the path's endpoints differ.
+(data (N) () () (Type 0) (z) (s (_ : N)))
+
+(define (g) (-> ((_ : N) (_ : N)) N) (lambda (a b) (s a)))
+
+(define (ap) (-> ((A : (Type 0)) (_ : A)) A) (lambda (A x) x))
+
+(define (E) (Type 0) (ext (i) (-> ((_ : N) (_ : N)) N) ((= i 0) g)))
+
+(define (bad)
+  (->
+    ((h : (-> ((_ : N) (_ : N)) E)) (a : N) (b : N) (c : N) (d : N) (j : dim))
+    (path N ((at (ap (-> ((_ : N) (_ : N)) E) h a b) j) c d) (s c)))
+  (lambda (h a b c d (j : dim)) (cube (_) (s c))))

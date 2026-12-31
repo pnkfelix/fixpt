@@ -1,0 +1,19 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A definition used at level arguments is its body with those levels put for its parameters
+;; (docs/kernel/theory.md, row Δ1). Asked of the level argument of a declared record's type, Box {u}.
+;; Twin of reject/signatures/DeclaredRecordAtALevelInstance.core.antt.
+
+(record (Box u) () (Type (+ u 1)) (unbox (Type u)))
+
+(define (viaBox u) (Type (+ u 1)) (inst Box u))
+
+(define (atBox)
+  (path (Type 6) (inst viaBox 5) (inst Box 5))
+  (cube (_) (inst Box 5)))
+
+(define (good w)
+  (-> ((_ : (Type w)) (_ : (inst viaBox 5))) (inst Box 5))
+  (lambda (_ b) b))

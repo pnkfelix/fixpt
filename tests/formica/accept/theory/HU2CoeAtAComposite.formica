@@ -1,0 +1,132 @@
+;; expect: accept
+;; stage: K3
+;; theory: HU2, 16.2
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-universe.md, row HU2, letter for letter with its display: N, O, P, Q, H, then
+;; the box. The schema's instance: both ends j, k are variables of the context, and the faces are
+;; φ(x) = φ ∨ x = 0, so that ∀x.φ(x) = φ (16.2: the disjunct x = 0 has x on one side only) and
+;; ∀x.(j = k) = (j = k). Cap type and tubes are ONE partial element b, as in H1 (15.0): A(x) is
+;; b x j *, and B(x)(z) is b x z * under φ(x). All of r, r', j, k, φ, b, m are generic.
+;; `row`'s type is Sub T [⊤ ↦ lhs], so the body is accepted only if it equals the left side, which the
+;; checker computes by its own rule.
+
+(define (row α)
+  (->
+    ((r : dim)
+     (r* : dim)
+     (j : dim)
+     (k : dim)
+     (φ : cof)
+     (b
+       :
+       (-> ((x : dim) (z : dim) (holds (or (= z j) (or φ (= x 0))))) (Type α)))
+     (m
+       :
+       (hcom j k (Type α) (((or φ (= r 0)) (z) (b r z holds))) (b r j holds))))
+    (sub
+      (hcom
+        j
+        k
+        (Type α)
+        (((or φ (= r* 0)) (z) (b r* z holds)))
+        (b r* j holds))
+      (#t
+        (coe
+          r
+          r*
+          (x)
+          (hcom
+            j
+            k
+            (Type α)
+            (((or φ (= x 0)) (z) (b x z holds)))
+            (b x j holds))
+          m))))
+  (lambda ((r : dim) (r* : dim) (j : dim) (k : dim) (φ : cof) b m)
+    (in-sub
+      (let
+        ((N
+           :
+           (-> ((w : dim) (z : dim) (holds φ)) (b w z holds))
+           (lambda ((w : dim) (z : dim) (holds φ))
+             (coe k z (z*) (b w z* holds) (coe r w (x) (b x k holds) m)))))
+        (let
+          ((O
+             :
+             (-> ((z : dim)) (b r j holds))
+             (lambda ((z : dim))
+               (hcom
+                 k
+                 z
+                 (b r j holds)
+                 (((or φ (= r 0))
+                   (v)
+                   (coe
+                     v
+                     j
+                     (z*)
+                     (b r z* holds)
+                     (coe k v (z*) (b r z* holds) m))))
+                 (cap
+                   j
+                   k
+                   (b r j holds)
+                   (((or φ (= r 0)) (z*) (b r z* holds)))
+                   m)))))
+          (let
+            ((P
+               :
+               (b r* j holds)
+               (hcom
+                 r
+                 r*
+                 (b r* j holds)
+                 ((φ (x) (coe x r* (x*) (b x* j holds) (N x j holds)))
+                  ((= j k)
+                   (x)
+                   (coe
+                     x
+                     r*
+                     (x*)
+                     (b x* j holds)
+                     (coe r x (x*) (b x* j holds) m))))
+                 (coe r r* (x*) (b x* j holds) (O j)))))
+            (let
+              ((Q
+                 :
+                 (-> ((z : dim) (holds (or φ (= r* 0)))) (b r* z holds))
+                 (lambda ((z : dim) (holds (or φ (= r* 0))))
+                   (hcom
+                     j
+                     z
+                     (b r* z holds)
+                     ((φ (v) (coe v z (z*) (b r* z* holds) (N r* v holds)))
+                      ((= r r*)
+                       (v)
+                       (coe
+                         v
+                         z
+                         (z*)
+                         (b r* z* holds)
+                         (coe k v (z*) (b r* z* holds) m))))
+                     (coe j z (z*) (b r* z* holds) P)))))
+              (let
+                ((H
+                   :
+                   (b r* j holds)
+                   (hcom
+                     j
+                     k
+                     (b r* j holds)
+                     (((or φ (= r* 0))
+                       (v)
+                       (coe v j (z*) (b r* z* holds) (Q v holds)))
+                      ((= r r*) (v) (O v)))
+                     P)))
+                (box
+                  j
+                  k
+                  (b r* j holds)
+                  (((or φ (= r* 0)) (z) (b r* z holds) (Q k holds)))
+                  H)))))))))

@@ -1,0 +1,12 @@
+;; expect: reject ExtBoundaryScope bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; An extension type's faces are built from its own bound dimensions alone (docs/kernel/theory.md, row P4, and D9).
+;; That holds of BOTH sides of an equation: here the ambient k stands on the right of 0 = k. With such a face the
+;; type would not be Kan: see reject/cubical/ExtAmbientDimension, which has k on the left.
+;; Twin: accept/cubical/ExtAmbientDimensionOnTheRightTwin.
+
+(define (bad)
+  (-> ((A : (Type 0)) (u : A) (k : dim)) (Type 0))
+  (lambda (A u (k : dim)) (ext (i) A ((= 0 k) u))))

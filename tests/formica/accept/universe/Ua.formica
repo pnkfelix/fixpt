@@ -1,0 +1,99 @@
+;; expect: accept
+;; stage: K3
+;; nf: uaId
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Univalence through V types (docs/kernel/universe.md, decision (b)): `ua e := ⟨i⟩ V i A B e`
+;; is a path in the universe from A to B because V computes to A at i = 0 and to B at i = 1.
+;; The equivalence is checked against the kernel's built-in `Equiv` (prelude.rs): a function
+;; with contractible fibers, as positional records, the contraction pointing TO the center —
+;; so `idEquiv` below, written with the prelude's names, must produce exactly that shape. Its
+;; contraction is the connection square S (S 0 l = p @ l, S 1 l = b, S k 1 = b) built from two
+;; compositions, since the core has no built-in connections (docs/kernel/cubical.md). `etaV` is
+;; decided by conversion's η law for V; `vprojBeta` by vproj's β rule. Transport along `ua` is
+;; `UaNot.core.antt`'s subject.
+
+(define (idfun) (-> ((A : (Type 0)) (_ : A)) A) (lambda (A x) x))
+
+(define (idIsContr)
+  (-> ((A : (Type 0)) (b : A))
+    ((inst is-contr 0) ((inst fiber 0) A A (idfun A) b)))
+  (lambda (A b)
+    (product
+      (0 (product (0 b) (1 (cube (_) b))))
+      (1
+        (lambda (f)
+          (let
+            ((W
+               :
+               (-> ((_ : dim) (_ : dim)) A)
+               (lambda ((l : dim) (m : dim))
+                 (hcom
+                   1
+                   l
+                   A
+                   (((= m 0) (n) b) ((= m 1) (n) (at (extract f 1) n)))
+                   b))))
+            (let
+              ((S
+                 :
+                 (-> ((_ : dim) (_ : dim)) A)
+                 (lambda ((k : dim) (l : dim))
+                   (hcom
+                     0
+                     1
+                     A
+                     (((= k 0) (m) (W l m)) ((= k 1) (m) b) ((= l 1) (m) b))
+                     b))))
+              (cube (k) (product (0 (S k 0)) (1 (cube (l) (S k l))))))))))))
+
+(define (idEquiv)
+  (-> ((A : (Type 0))) ((inst equiv 0) A A))
+  (lambda (A) (product (0 (idfun A)) (1 (lambda (b) (idIsContr A b))))))
+
+(define (ua)
+  (-> ((A : (Type 0)) (B : (Type 0)) (_ : ((inst equiv 0) A B)))
+    (path (Type 0) A B))
+  (lambda (A B e) (cube (i) (V i A B e))))
+
+(define (uaId)
+  (-> ((A : (Type 0))) (path (Type 0) A A))
+  (lambda (A) (ua A A (idEquiv A))))
+
+;; an element of the V type over a : A is a vin whose B-component is e's image of a
+(define (vinOf)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (a : A)
+     (i : dim))
+    (V i A B e))
+  (lambda (A B e a (i : dim)) (vin i A B e a ((extract e 0) a))))
+
+(define (vprojBeta)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (a : A)
+     (i : dim))
+    (path B (vproj i A B e (vinOf A B e a i)) ((extract e 0) a)))
+  (lambda (A B e a (i : dim)) (cube (_) ((extract e 0) a))))
+
+;; η at V: any u is the vin of its r = 0 face and its projection
+(define (etaV)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (i : dim)
+     (u : (V i A B e)))
+    (path (V i A B e) u (vin i A B e u (vproj i A B e u))))
+  (lambda (A B e (i : dim) u) (cube (_) u)))
+
+;; the line's faces, by path application at the endpoints
+(define (uaFaces)
+  (-> ((A : (Type 0)) (B : (Type 0)) (e : ((inst equiv 0) A B)))
+    (path (Type 0) (at (ua A B e) 0) (at (ua A B e) 1)))
+  (lambda (A B e) (cube (k) (at (ua A B e) k))))

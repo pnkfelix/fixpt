@@ -1,0 +1,31 @@
+;; expect: accept
+;; stage: K2a
+;; theory: G1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row G1 at a plain declaration with two sorts: each field is composed
+;; at its own sort.
+
+(data-group () ((A : (Type 0))) (Type 0) ((Tree) (Forest))
+  (node (_ : A) (_ : Forest) (target Tree))
+  (fnil (target Forest))
+  (fcons (_ : Tree) (_ : Forest) (target Forest)))
+
+(define (row)
+  (->
+    ((A : (Type 0))
+     (r : dim)
+     (s : dim)
+     (φ : cof)
+     (t : (-> ((_ : dim)) (Tree A)))
+     (f : (-> ((_ : dim)) (Forest A))))
+    (path
+      (Forest A)
+      (hcom r s (Forest A) ((φ (y) (fcons (t y) (f y)))) (fcons (t r) (f r)))
+      (fcons
+        (hcom r s (Tree A) ((φ (y) (t y))) (t r))
+        (hcom r s (Forest A) ((φ (y) (f y))) (f r)))))
+  (lambda (A (r : dim) (s : dim) (φ : cof) t f)
+    (cube
+      (_)
+      (hcom r s (Forest A) ((φ (y) (fcons (t y) (f y)))) (fcons (t r) (f r))))))

@@ -1,0 +1,32 @@
+;; expect: accept
+;; stage: K2b
+;; nf: image
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Two circles whose constructors share their names, `base` and `loop` (docs/kernel/signatures.md,
+;; "Names"). Inside the second declaration the bare `base` would be ambiguous — the first
+;; circle's and the one just declared are both in view — so its boundary writes `C.base`: a sort
+;; of the declaration being read qualifies its own earlier constructors like an installed one.
+;; A path constructor is the constant `c{ℓ̄}` applied to parameters, fields and dimensions
+;; (docs/kernel/signatures.md R3); written by its sort it is `C.loop i`, and the printer writes
+;; it so wherever `S¹.loop` is also in view, as the pinned normal form of `image` shows — the
+;; first circle's loop carried to the second's by the eliminator, `⟨i⟩ C.loop i`.
+
+(data (S¹) () () (Type 0)
+  (S¹.base)
+  (S¹.loop (i : dim) ((= i 0) S¹.base) ((= i 1) S¹.base)))
+
+(data (C) () () (Type 0)
+  (C.base)
+  (C.loop (i : dim) ((= i 0) C.base) ((= i 1) C.base)))
+
+(define (around) (path C C.base C.base) (cube (i) (C.loop i)))
+
+;; the first circle's constructors, by their sort, map to the second's through the eliminator:
+;; methods base ↦ C.base, loop ↦ the path constructor as a line
+(define (toC)
+  (-> ((_ : S¹)) C)
+  (lambda (s)
+    ((eliminator S¹ 0) (lambda (x) C) C.base (cube (i) (C.loop i)) s)))
+
+(define (image) (path C C.base C.base) (cube (i) (toC (S¹.loop i))))

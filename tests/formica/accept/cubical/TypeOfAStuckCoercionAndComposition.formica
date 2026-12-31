@@ -1,0 +1,47 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/extension-types.md §12, "The type of a stuck term", the rows `coe r s (i. A) t`: `A[s/i]`, and `hcom r s A […] t`: `A`.
+;; The line of types is stuck at a variable and is a path type at its far end.
+
+(define (coercion)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (b : A)
+     (G : (-> ((z : dim)) (sub (Type 0) ((= z 1) (path A a b)))))
+     (x : (out-sub (G 0))))
+    (path A (at (coe 0 1 (z) (out-sub (G z)) x) 0) a))
+  (lambda (A a b G x) (cube (_) a)))
+
+(define (coercion-to-a-variable)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (b : A)
+     (G : (-> ((z : dim)) (sub (Type 0) ((= z 1) (path A a b)))))
+     (x : (out-sub (G 0)))
+     (k : dim)
+     (holds (= k 1)))
+    (path A (at (coe 0 k (z) (out-sub (G z)) x) 1) b))
+  (lambda (A a b G x (k : dim) (holds (= k 1))) (cube (_) b)))
+
+(define (composition)
+  (-> ((A : (Type 0)) (a : A) (b : A) (p : (path A a b)))
+    (path A (at (hcom 0 1 (path A a b) () p) 0) a))
+  (lambda (A a b p) (cube (_) a)))
+
+(define (composition-at-a-type-that-was-stuck)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (b : A)
+     (k : dim)
+     (T : (sub (Type 0) ((= k 1) (path A a b))))
+     (x : (out-sub T))
+     (holds (= k 1)))
+    (path A (at (hcom 0 1 (out-sub T) () x) 1) b))
+  (lambda (A a b (k : dim) T x)
+    (let ((v : (out-sub T) (hcom 0 1 (out-sub T) () x)))
+      (lambda ((holds (= k 1))) (cube (_) (at v 1))))))

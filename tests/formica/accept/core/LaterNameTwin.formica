@@ -1,0 +1,9 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Twin of reject/core/LaterName.core.antt: the same two definitions in dependency order.
+
+(define (b) (Type 1) (Type 0))
+
+(define (a) (Type 1) b)

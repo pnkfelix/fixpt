@@ -1,0 +1,11 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The cap is an earlier constructor.
+
+(data (T) ((A : (Type 0)) (x : A)) () (Type 0)
+  (pt)
+  (ln (i : dim) ((= i 0) (hcom 0 1 T () pt))))
+
+(define (use) (-> ((A : (Type 0)) (x : A)) (T A x)) (lambda (A x) pt))

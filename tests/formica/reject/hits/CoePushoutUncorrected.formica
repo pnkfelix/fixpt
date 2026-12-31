@@ -1,0 +1,131 @@
+;; expect: reject TypeMismatch bad
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Twin of fixtures/accept/hits/CoePushoutCongruence.core.antt: the boundary a coercion at the pushout
+;; would have WITHOUT Cavallo–Harper's correcting composite — the face of the coerced fields,
+;; `inl (lf s (coe r s (z. LC z) c))`, f applied at the target — is not what `coe` of `push c i` is
+;; under i = 0, and must be refused (docs/kernel/kan-data.md "Coercion": the faces "may not
+;; commute with coercion on the nose", CHTT Part IV §6.3). The accepted statements are repeated
+;; above `bad` so the file differs from its twin in the last definition only.
+
+(data (Pushout)
+  ((A : (Type 0))
+   (B : (Type 0))
+   (C : (Type 0))
+   (f : (-> ((_ : C)) A))
+   (g : (-> ((_ : C)) B)))
+  ()
+  (Type 0)
+  (inl (_ : A))
+  (inr (_ : B))
+  (push (c : C) (i : dim) ((= i 0) (inl (f c))) ((= i 1) (inr (g c)))))
+
+(define (P)
+  (->
+    ((LA : (-> ((_ : dim)) (Type 0)))
+     (LB : (-> ((_ : dim)) (Type 0)))
+     (LC : (-> ((_ : dim)) (Type 0)))
+     (lf : (-> ((z : dim) (_ : (LC z))) (LA z)))
+     (lg : (-> ((z : dim) (_ : (LC z))) (LB z)))
+     (_ : dim))
+    (Type 0))
+  (lambda (LA LB LC lf lg (z : dim))
+    (Pushout (LA z) (LB z) (LC z) (lf z) (lg z))))
+
+(define (pmove)
+  (->
+    ((LA : (-> ((_ : dim)) (Type 0)))
+     (LB : (-> ((_ : dim)) (Type 0)))
+     (LC : (-> ((_ : dim)) (Type 0)))
+     (lf : (-> ((z : dim) (_ : (LC z))) (LA z)))
+     (lg : (-> ((z : dim) (_ : (LC z))) (LB z)))
+     (r : dim)
+     (s : dim)
+     (c : (LC r))
+     (i : dim))
+    (P LA LB LC lf lg s))
+  (lambda (LA LB LC lf lg (r : dim) (s : dim) c (i : dim))
+    (coe
+      r
+      s
+      (z)
+      (P LA LB LC lf lg z)
+      (push (LA r) (LB r) (LC r) (lf r) (lg r) c i))))
+
+;; congruence: under i = 0 it is coe of inl (lf r c) = inl (coe r s LA (lf r c))
+(define (pmove0)
+  (->
+    ((LA : (-> ((_ : dim)) (Type 0)))
+     (LB : (-> ((_ : dim)) (Type 0)))
+     (LC : (-> ((_ : dim)) (Type 0)))
+     (lf : (-> ((z : dim) (_ : (LC z))) (LA z)))
+     (lg : (-> ((z : dim) (_ : (LC z))) (LB z)))
+     (r : dim)
+     (s : dim)
+     (c : (LC r))
+     (i : dim)
+     (u : (P LA LB LC lf lg s))
+     (_ : (path (P LA LB LC lf lg s) (pmove LA LB LC lf lg r s c i) u))
+     (holds (= i 0)))
+    (path (P LA LB LC lf lg s) (inl (coe r s (z) (LA z) (lf r c))) u))
+  (lambda (LA LB LC lf lg (r : dim) (s : dim) c (i : dim) u α (holds (= i 0)))
+    α))
+
+(define (pmove1)
+  (->
+    ((LA : (-> ((_ : dim)) (Type 0)))
+     (LB : (-> ((_ : dim)) (Type 0)))
+     (LC : (-> ((_ : dim)) (Type 0)))
+     (lf : (-> ((z : dim) (_ : (LC z))) (LA z)))
+     (lg : (-> ((z : dim) (_ : (LC z))) (LB z)))
+     (r : dim)
+     (s : dim)
+     (c : (LC r))
+     (i : dim)
+     (u : (P LA LB LC lf lg s))
+     (_ : (path (P LA LB LC lf lg s) (pmove LA LB LC lf lg r s c i) u))
+     (holds (= i 1)))
+    (path (P LA LB LC lf lg s) (inr (coe r s (z) (LB z) (lg r c))) u))
+  (lambda (LA LB LC lf lg (r : dim) (s : dim) c (i : dim) u α (holds (= i 1)))
+    α))
+
+(define (pmoveD)
+  (->
+    ((LA : (-> ((_ : dim)) (Type 0)))
+     (LB : (-> ((_ : dim)) (Type 0)))
+     (LC : (-> ((_ : dim)) (Type 0)))
+     (lf : (-> ((z : dim) (_ : (LC z))) (LA z)))
+     (lg : (-> ((z : dim) (_ : (LC z))) (LB z)))
+     (r : dim)
+     (s : dim)
+     (c : (LC r))
+     (i : dim)
+     (u : (P LA LB LC lf lg s))
+     (_ : (path (P LA LB LC lf lg s) (pmove LA LB LC lf lg r s c i) u))
+     (holds (= r s)))
+    (path
+      (P LA LB LC lf lg r)
+      (push (LA r) (LB r) (LC r) (lf r) (lg r) c i)
+      u))
+  (lambda (LA LB LC lf lg (r : dim) (s : dim) c (i : dim) u α (holds (= r s)))
+    α))
+
+;; the WRONG boundary (faces of the coerced fields, no correction) must be rejected
+(define (bad)
+  (->
+    ((LA : (-> ((_ : dim)) (Type 0)))
+     (LB : (-> ((_ : dim)) (Type 0)))
+     (LC : (-> ((_ : dim)) (Type 0)))
+     (lf : (-> ((z : dim) (_ : (LC z))) (LA z)))
+     (lg : (-> ((z : dim) (_ : (LC z))) (LB z)))
+     (r : dim)
+     (s : dim)
+     (c : (LC r))
+     (i : dim)
+     (u : (P LA LB LC lf lg s))
+     (_ : (path (P LA LB LC lf lg s) (pmove LA LB LC lf lg r s c i) u))
+     (holds (= i 0)))
+    (path (P LA LB LC lf lg s) (inl (lf s (coe r s (z) (LC z) c))) u))
+  (lambda (LA LB LC lf lg (r : dim) (s : dim) c (i : dim) u α (holds (= i 0)))
+    α))

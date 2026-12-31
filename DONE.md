@@ -5415,3 +5415,21 @@ found the tag, checked by `fixpt test`, and nothing of it in a build
 Tests: `invariants/datatype-*.fx`, `specs/invariant-datatype*.fx`,
 `a_datatypes_values_drawn_satisfy_its_invariants`, and those of the entry
 for `define-generative`'s above. CLAUDE_CHOICES.md 356 to 358.
+
+## 2026-12-31: Formica's rules, and AnTT's fixtures (§373, steps 1 and 2)
+
+The user's "Go ahead". Nothing here is a kernel, and none has run.
+
+- `docs/formica-rules.md`: 200 numbered rules for all stages, each with the row
+  of AnTT's theory it restates, the refusal for each premise, and where we
+  differ from AnTT (§15).
+- `scripts/formica-import.py`, written from the documentation of AnTT's text
+  format, and `tests/formica/`: 2,074 of its 2,293 fixtures and 91 normal
+  forms, by the stage each needs. The 219 left out are listed with reasons.
+
+Checked by hand-run scripts that are not kept: every file reads with
+`sexp-edit check`; every file fits the rules' grammar, and has an unbound name
+exactly where one is expected; and each of 147,237 names has the binder it had
+in AnTT's file, by comparing with an output in which no two binders share a
+name. The last found a capture in the importer. Reading the refusals that the
+fixtures expect corrected four of the rules' own. CLAUDE_CHOICES.md 359 to 366.

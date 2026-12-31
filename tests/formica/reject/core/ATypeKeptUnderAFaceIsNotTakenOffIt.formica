@@ -1,0 +1,30 @@
+;; expect: reject BoundaryMismatch wrong
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Conversion keeps what a Π type comes to at an argument, along a definition's call. The BRANCH is part of
+;; the key. `f i y1` and `f i y2` are compared twice. First under the face `i = 0`, in the boundary of `in_s (f i y2)`: there the type
+;; of `f`'s second argument, `Sub ℕ [i = 0 ↦ zero]`, has its face holding, so `y1` and `y2` are both `in_s zero`, and equal. Then off
+;; the face, in the path's end: there they are two variables, and differ. Were the type that was kept under the face taken off
+;; it, they would be found equal again, and the false path admitted. (Run with the branch out of the key: admitted.)
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (f)
+  (-> ((i : dim) (_ : (sub ℕ ((= i 0) zero)))) ℕ)
+  (lambda ((i : dim) y) (out-sub y)))
+
+(define (both)
+  (->
+    ((i : dim)
+     (y1 : (sub ℕ ((= i 0) zero)))
+     (y2 : (sub ℕ ((= i 0) zero)))
+     (_ : (sub ℕ ((= i 0) (f i y1))))
+     (_ : (path ℕ (f i y1) (f i y2))))
+    ℕ)
+  (lambda ((i : dim) y1 y2 p q) zero))
+
+(define (wrong)
+  (-> ((i : dim) (y1 : (sub ℕ ((= i 0) zero))) (y2 : (sub ℕ ((= i 0) zero))))
+    ℕ)
+  (lambda ((i : dim) y1 y2)
+    (both i y1 y2 (in-sub (f i y2)) (cube (_) (f i y1)))))

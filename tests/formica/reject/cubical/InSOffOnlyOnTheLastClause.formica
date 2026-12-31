@@ -1,0 +1,44 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; in_s t ⇐ A [φ ↦ u] needs t ≡ u under EVERY clause of φ (docs/kernel/cubical.md, "The judgmental
+;; layer" and "Agreement premises"): `true` meets i = 0 and i = 1 ∧ j = 0, but not the last clause,
+;; i = 1 ∧ j = 1. Admitted, it would give a path from true to false.
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (under)
+  (->
+    ((_
+       :
+       (-> ((i : dim) (j : dim))
+         (sub
+           Bool
+           ((or (= i 0) (and (= i 1) (= j 0)) (and (= i 1) (= j 1)))
+            (system
+              ((= i 0) true)
+              ((and (= i 1) (= j 0)) true)
+              ((and (= i 1) (= j 1)) false))))))
+     (i : dim)
+     (j : dim))
+    Bool)
+  (lambda (f (i : dim) (j : dim)) (out-sub (f i j))))
+
+(define (edge)
+  (->
+    ((_
+       :
+       (-> ((i : dim) (j : dim))
+         (sub
+           Bool
+           ((or (= i 0) (and (= i 1) (= j 0)) (and (= i 1) (= j 1)))
+            (system
+              ((= i 0) true)
+              ((and (= i 1) (= j 0)) true)
+              ((and (= i 1) (= j 1)) false)))))))
+    (path Bool true false))
+  (lambda (f) (cube (j) (under f 1 j))))
+
+(define (bad)
+  (path Bool true false)
+  (edge (lambda ((i : dim) (j : dim)) (in-sub true))))

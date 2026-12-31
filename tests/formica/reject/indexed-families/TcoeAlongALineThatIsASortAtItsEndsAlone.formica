@@ -1,0 +1,22 @@
+;; expect: reject IllSorted t
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The line of a `tcoe` is a sort at its parameters at every point of the line (docs/kernel/kan-data.md, "Typing of the kernel-internal
+;; formers"). This one is a path between two such sorts: it is one at 0 and at 1, and stuck between.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Vec) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (vnil (target zero))
+  (vcons (n : ℕ) (_ : A) (_ : (Vec n)) (target (suc n))))
+
+(define (t)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (p : (path (-> ((_ : ℕ)) (Type 0)) (Vec A) (Vec B)))
+     (n : ℕ)
+     (_ : (Vec A n)))
+    (Vec B n))
+  (lambda (A B p n v) (tcoe 0 1 (z) (at p z) (n) v)))

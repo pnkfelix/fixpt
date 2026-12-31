@@ -1,0 +1,20 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The honest twin of reject/evaluation/RememberedCallTwoLevelInstances.
+;; U {0, 1} and U {1, 0} are two types in Type 1; one closure meets both. (The fault: the table of bare constants without the level arguments.)
+(data (U α β) () () (Type (max α β)) (mk))
+
+(data (Pr α) ((A : (Type α))) () (Type α)
+  (pr (_ : A) (_ : A) (_ : A) (_ : A)))
+
+(data (Id α) ((A : (Type α)) (x : A)) ((y : A)) (Type α) (refl (target x)))
+
+(define (thm)
+  ((inst Id 2)
+   ((inst Pr 2) (Type 1))
+   (let ((f : (-> ((_ : (Type 1))) (Type 1)) (lambda (A) A)))
+     (pr (f (inst U 0 1)) (f (inst U 0 1)) (f (inst U 1 0)) (f (inst U 1 0))))
+   (pr (inst U 0 1) (inst U 0 1) (inst U 1 0) (inst U 1 0)))
+  refl)

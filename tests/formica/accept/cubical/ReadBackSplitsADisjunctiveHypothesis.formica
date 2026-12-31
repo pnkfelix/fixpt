@@ -1,0 +1,21 @@
+;; expect: accept
+;; stage: K1
+;; nf: splitRead
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A body under a disjunctive hypothesis is normal clause by clause: its normal form is the split
+;; over the hypothesis's clauses, each component read back under its clause
+;; (docs/kernel/cubical.md "The judgmental layer"). p @ i
+;; is a under i = 0 and b under i = 1. Keeping the first clause's reading alone would print a,
+;; which is wrong at i = 1 and does not re-check.
+
+(define (splitRead)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (b : A)
+     (p : (path A a b))
+     (i : dim)
+     (holds (or (= i 0) (= i 1))))
+    A)
+  (lambda (A a b p (i : dim) (holds (or (= i 0) (= i 1)))) (at p i)))

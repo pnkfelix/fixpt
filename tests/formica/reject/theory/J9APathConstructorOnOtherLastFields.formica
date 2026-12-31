@@ -1,0 +1,25 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K2b
+;; theory: J9.q
+;; twin: accept/theory/J9CongruenceAtAPathConstructor.core.antt; broken: on the right the last field is another variable z
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J9: equals for equals. Each field of a path constructor counts, the last
+;; as the first.
+
+(data (Tr) ((A : (Type 0))) () (Type 0)
+  (inc (_ : A))
+  (sq (x : Tr) (y : Tr) (i : dim) ((= i 0) x) ((= i 1) y)))
+
+(define (claim)
+  (->
+    ((A : (Type 0))
+     (x : (Tr A))
+     (y : (Tr A))
+     (z : (Tr A))
+     (i : dim)
+     (j : dim)
+     (holds (= i j)))
+    (path (Tr A) (sq A x y i) (sq A (the (Tr A) x) (the (Tr A) z) j)))
+  (lambda (A x y z (i : dim) (j : dim) (holds (= i j)))
+    (cube (_) (sq A x y i))))

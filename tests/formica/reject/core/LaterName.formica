@@ -1,0 +1,11 @@
+;; expect: reject UnboundName a
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A definition may mention only definitions admitted before it: `b` is
+;; defined below `a`, so inside `a` it is an unbound name. Reordering the two makes the file
+;; check (that is the twin: accept/core/LaterNameTwin.core.antt).
+
+(define (a) (Type 1) b)
+
+(define (b) (Type 1) (Type 0))

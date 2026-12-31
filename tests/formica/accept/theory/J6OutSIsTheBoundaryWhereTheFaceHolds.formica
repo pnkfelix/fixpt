@@ -1,0 +1,16 @@
+;; expect: accept
+;; stage: K1
+;; theory: J6.1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row J6: under φ, out_s(u) = a(*).
+
+(define (row)
+  (->
+    ((φ : cof)
+     (A : (Type 0))
+     (u : (-> ((holds φ)) A))
+     (y : (sub A (φ (u holds))))
+     (holds φ))
+    (path A (out-sub y) (u holds)))
+  (lambda ((φ : cof) A u y (holds φ)) (cube (_) (u holds))))

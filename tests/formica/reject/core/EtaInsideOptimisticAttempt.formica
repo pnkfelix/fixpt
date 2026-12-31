@@ -1,0 +1,83 @@
+;; expect: reject TypeMismatch t13
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; η-directed comparisons (paths, records, Π) INSIDE a Flex attempt that then fails,
+;; so the alternative (both sides unfolded a layer, judged again) must redo them.
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (add)
+  (-> ((_ : ℕ) (_ : ℕ)) ℕ)
+  (lambda (m n)
+    ((eliminator ℕ 0) (lambda (_) ℕ) n (lambda (k ih) (suc ih)) m)))
+
+(define (two) ℕ (suc (suc zero)))
+
+(define (two*) ℕ (add (suc zero) (suc zero)))
+
+(define (three) ℕ (suc two))
+
+;; constant in its dimension argument
+(define (k) (-> ((_ : ℕ) (_ : dim)) ℕ) (lambda (x (i : dim)) x))
+
+(define (f) (-> ((_ : ℕ)) ℕ) (lambda (x) x))
+
+(define (g) (-> ((_ : ℕ)) ℕ) (lambda (x) (suc x)))
+
+(define (EqN)
+  (-> ((_ : ℕ) (_ : ℕ)) (Type 1))
+  (lambda (m n) (-> ((P : (-> ((_ : ℕ)) (Type 0))) (_ : (P m))) (P n))))
+
+(define (refl1) (-> ((x : ℕ)) (path ℕ x x)) (lambda (x) (cube (_) x)))
+
+(define (refl2) (-> ((x : ℕ)) (path ℕ x x)) (lambda (x) (cube (_) (f x))))
+
+(define (kp)
+  (-> ((x : ℕ) (_ : (path ℕ x x)) (_ : dim)) (path ℕ x x))
+  (lambda (x p (i : dim)) p))
+
+(define (gp) (-> ((x : ℕ) (_ : (path ℕ x x))) ℕ) (lambda (x p) two))
+
+(define (EqP)
+  (-> ((x : ℕ) (_ : (path ℕ x x)) (_ : (path ℕ x x))) (Type 1))
+  (lambda (x p q)
+    (-> ((Q : (-> ((_ : (path ℕ x x))) (Type 0))) (_ : (Q p))) (Q q))))
+
+(define (t9)
+  (-> ((n : ℕ)) (EqP n (kp n (refl1 n) 0) (kp n (refl2 n) 1)))
+  (lambda (n Q q) q))
+
+(define (t10)
+  (-> ((n : ℕ)) (EqN (gp n (refl1 n)) (gp (f n) (refl2 n))))
+  (lambda (n P p) p))
+
+(record (R) ((A : (Type 0))) (Type 0) (fst A) (snd ℕ))
+
+(define (kr)
+  (-> ((_ : (R ℕ)) (_ : dim)) ℕ)
+  (lambda (r (i : dim)) (extract r snd)))
+
+(define (mk1) (-> ((_ : ℕ)) (R ℕ)) (lambda (n) (product (fst n) (snd two))))
+
+(define (mk2)
+  (-> ((_ : ℕ)) (R ℕ))
+  (lambda (n) (product (fst (f n)) (snd two*))))
+
+(define (t11)
+  (-> ((n : ℕ)) (EqN (kr (mk1 n) 0) (kr (mk2 n) 1)))
+  (lambda (n P p) p))
+
+(define (kf)
+  (-> ((_ : (-> ((_ : ℕ)) ℕ)) (_ : dim)) ℕ)
+  (lambda (h (i : dim)) (h zero)))
+
+(define (t12)
+  (EqN (kf (lambda (x) (g x)) 0) (kf (lambda (x) (suc (f x))) 1))
+  (lambda (P p) p))
+
+;; and a rejection decided only after the failed attempt's fallback: kr (mk1 n) vs kr (mk3 n), snd differs
+(define (mk3) (-> ((_ : ℕ)) (R ℕ)) (lambda (n) (product (fst n) (snd three))))
+
+(define (t13)
+  (-> ((n : ℕ)) (EqN (kr (mk1 n) 0) (kr (mk3 n) 1)))
+  (lambda (n P p) p))

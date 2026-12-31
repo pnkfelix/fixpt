@@ -1,0 +1,18 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Twin of reject/core/RememberedFieldBeforeOneThatDiffers: here snd asks for n a t ≡ n b t, and both fields are equal.
+
+(data (Two) () () (Type 0) (t) (f))
+
+(data (T) () () (Type 0) (l) (n (_ : T) (_ : Two)))
+
+(define (ok)
+  (let ((g : (-> ((_ : T)) T) (lambda (x) (n (n (n (n x t) t) t) t))))
+    (let ((h : (-> ((_ : T)) T) (lambda (x) (g (g (g (g (g x))))))))
+      (let ((a : T (h (h (h (h (h l)))))))
+        (let ((b : T (h (h (h (h (h l)))))))
+          (-> ((P : (-> ((_ : T)) (Type 0))) (p : (P (n a t))))
+            (productof (fst (P (n b t))) (snd (P (n b t)))))))))
+  (lambda (P p) (product (fst p) (snd p))))

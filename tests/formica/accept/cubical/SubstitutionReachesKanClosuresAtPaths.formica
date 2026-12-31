@@ -1,0 +1,30 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; As SubstitutionReachesKanClosuresAtPi for coe at an extension type, which is an abstraction
+;; waiting for its dimensions (docs/kernel/extension-types.md §4 "Kan operations"): the coerced
+;; cube h k must become h 1 when the tube is read at k := 1.
+
+(define (coeCube)
+  (->
+    ((A : (Type 0))
+     (C : (Type 0))
+     (a : A)
+     (b : A)
+     (G : (-> ((_ : (path A a b))) C))
+     (h : (-> ((_ : dim)) (path A a b)))
+     (j : dim))
+    (sub C ((= j 0) (G (coe 0 1 (z) (path A a b) (h 1))))))
+  (lambda (A C a b G h (j : dim))
+    (let
+      ((v
+         :
+         C
+         (hcom
+           0
+           1
+           C
+           (((= j 0) (k) (G (coe 0 1 (z) (path A a b) (h k)))))
+           (G (coe 0 1 (z) (path A a b) (h 0))))))
+      (in-sub v))))

@@ -1,0 +1,76 @@
+;; expect: accept
+;; stage: K2b
+;; theory: G8
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row G8 at a declaration with an index: a constructor of two dimensions
+;; whose one face is the diagonal. The tube stands on i = j.
+
+(data (Q) ((A : (Type 0)) (C : (Type 0)) (f : (-> ((_ : A)) C))) ((_ : C))
+  (Type 0)
+  (pt (a : A) (target (f a)))
+  (half (a : A) (x : (Q (f a))) (i : dim) (target (f a)) ((= i 0) x))
+  (diag (a : A) (i : dim) (j : dim) (target (f a)) ((= i j) (pt a)))
+  (ln (a : A) (i : dim) (target (f a))))
+
+(define (row)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (C : (-> ((_ : dim)) (Type 0)))
+     (f : (-> ((z : dim) (_ : (A z))) (C z)))
+     (r : dim)
+     (s : dim)
+     (a : (A r))
+     (i : dim)
+     (j : dim))
+    (path
+      (Q (A s) (C s) (f s) (coe r s (w) (C w) (f r a)))
+      (tcoe
+        r
+        s
+        (z)
+        (Q (A z) (C z) (f z))
+        ((f r a))
+        (diag (A r) (C r) (f r) a i j))
+      (hcom
+        s
+        r
+        (Q (A s) (C s) (f s) (coe r s (w) (C w) (f r a)))
+        (((= i j)
+          (y)
+          (fcoe
+            y
+            r
+            (z)
+            (Q
+              (A s)
+              (C s)
+              (f s)
+              (coe z s (w) (C w) (f z (coe r z (v) (A v) a))))
+            (tcoe
+              y
+              s
+              (z)
+              (Q (A z) (C z) (f z))
+              ((f y (coe r y (v) (A v) a)))
+              (pt (coe r y (v) (A v) a))))))
+        (fcoe
+          s
+          r
+          (z)
+          (Q
+            (A s)
+            (C s)
+            (f s)
+            (coe z s (w) (C w) (f z (coe r z (v) (A v) a))))
+          (diag (A s) (C s) (f s) (coe r s (v) (A v) a) i j)))))
+  (lambda (A C f (r : dim) (s : dim) a (i : dim) (j : dim))
+    (cube
+      (_)
+      (tcoe
+        r
+        s
+        (z)
+        (Q (A z) (C z) (f z))
+        ((f r a))
+        (diag (A r) (C r) (f r) a i j)))))

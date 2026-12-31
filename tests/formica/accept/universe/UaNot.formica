@@ -1,0 +1,63 @@
+;; expect: accept
+;; stage: K3
+;; nf: notTwice
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Transport along univalence computes (docs/kernel/universe.md "Coercion at V", the redtt form
+;; of App. B's rule): coe 0⇝1 (x. V x A B e) a ≡ coe 0⇝1 (_. B) (e.0 a), and coe at a closed data
+;; sort is the identity (docs/kernel/kan-data.md), so transporting a closed boolean along
+;; `ua notEquiv` applies `not`. The contractibility half of the equivalence is a parameter: the
+;; forward rule never inspects it (backward, coe 1⇝0 goes through the center of contraction and
+;; would). `notTwice` transports there and back again and is pinned as the normal form `true`
+;; under the abstract proof.
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (not)
+  (-> ((_ : Bool)) Bool)
+  (lambda (b) ((eliminator Bool 0) (lambda (_) Bool) false true b)))
+
+(define (IsEquivNot)
+  (Type 0)
+  (-> ((b : Bool)) ((inst is-contr 0) ((inst fiber 0) Bool Bool not b))))
+
+(define (notEquiv)
+  (-> ((_ : IsEquivNot)) ((inst equiv 0) Bool Bool))
+  (lambda (c) (product (0 not) (1 c))))
+
+(define (uaNot)
+  (-> ((_ : IsEquivNot)) (path (Type 0) Bool Bool))
+  (lambda (c) (cube (x) (V x Bool Bool (notEquiv c)))))
+
+(define (transport)
+  (-> ((A : (Type 0)) (B : (Type 0)) (_ : (path (Type 0) A B)) (_ : A)) B)
+  (lambda (A B p a) (coe 0 1 (x) (at p x) a)))
+
+(define (notByTransport)
+  (-> ((_ : IsEquivNot) (_ : Bool)) Bool)
+  (lambda (c) (transport Bool Bool (uaNot c))))
+
+(define (onTrue)
+  (-> ((c : IsEquivNot)) (path Bool (notByTransport c true) false))
+  (lambda (c) (cube (_) false)))
+
+(define (onFalse)
+  (-> ((c : IsEquivNot)) (path Bool (notByTransport c false) true))
+  (lambda (c) (cube (_) true)))
+
+(define (notTwice)
+  (-> ((_ : IsEquivNot)) Bool)
+  (lambda (c) (notByTransport c (notByTransport c true))))
+
+;; to the middle of the line the transported value is a vin over the starting point
+(define (toTheMiddle)
+  (-> ((c : IsEquivNot) (j : dim)) (V j Bool Bool (notEquiv c)))
+  (lambda (c (j : dim)) (coe 0 j (x) (at (uaNot c) x) true)))
+
+(define (middleIsVin)
+  (-> ((c : IsEquivNot) (j : dim))
+    (path
+      (V j Bool Bool (notEquiv c))
+      (toTheMiddle c j)
+      (vin j Bool Bool (notEquiv c) true (coe 0 j (z) Bool false))))
+  (lambda (c (j : dim)) (cube (_) (toTheMiddle c j))))

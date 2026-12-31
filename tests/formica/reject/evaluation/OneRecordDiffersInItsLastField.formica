@@ -1,0 +1,16 @@
+;; expect: reject TypeMismatch thm
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Two records are one row only if every name and every value is the same. These differ in the last field.
+;; twin: accept/evaluation/OneRecordOfTheSameParts.core.antt; its `sameParts`; broken: the last field of the second record.
+(data (T) () () (Type 0) (a) (b))
+
+(define (thm)
+  (->
+    ((x : T)
+     (y : T)
+     (Q : (-> ((_ : (productof (u T) (v T) (w T)))) (Type 0)))
+     (_ : (Q (product (u x) (v x) (w x)))))
+    (Q (product (u x) (v x) (w y))))
+  (lambda (x y Q q) q))

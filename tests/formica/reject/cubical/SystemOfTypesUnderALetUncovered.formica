@@ -1,0 +1,14 @@
+;; expect: reject CofibrationNotEntailed t
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Under a `let` a system of types is held to the same premises as anywhere (docs/kernel/cubical.md,
+;; "a system of types"): its faces must cover the context, and `i = 0` alone does not.
+;; (The accepted `let`s: accept/cubical/SystemOfTypesUnderALet.)
+(define (t)
+  (->
+    ((X : (Type 0))
+     (i : dim)
+     (_ : (let ((y : (Type 1) (Type 0))) (system ((= i 0) X)))))
+    X)
+  (lambda (X (i : dim) x) x))

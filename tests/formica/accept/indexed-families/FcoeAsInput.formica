@@ -1,0 +1,48 @@
+;; expect: accept
+;; stage: K2b
+;; nf: agrees
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; fcoe and tcoe are accepted as INPUT (docs/kernel/kan-data.md, "Typing of the kernel-internal
+;; formers"; Cavallo–Harper App. C (4.14), (6.18)), so the normal forms the kernel prints can be
+;; written back and re-checked. Here the normal form eliminators.md gives for coercion along a
+;; parameter line of Vec is written by hand and is, by conversion, the coercion: `agrees` checks
+;; at the path type between them with the constant path.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Vec) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (vnil (target zero))
+  (vcons (m : ℕ) (_ : A) (_ : (Vec m)) (target (suc m))))
+
+(define (computed)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0))) (m : ℕ) (x : (A 0)) (xs : (Vec (A 0) m)))
+    (Vec (A 1) (suc m)))
+  (lambda (A m x xs) (coe 0 1 (z) (Vec (A z) (suc m)) (vcons m x xs))))
+
+(define (written)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0))) (m : ℕ) (x : (A 0)) (xs : (Vec (A 0) m)))
+    (Vec (A 1) (suc m)))
+  (lambda (A m x xs)
+    (fcoe
+      0
+      1
+      (z)
+      (Vec (A 1) (suc m))
+      (fcoe
+        1
+        0
+        (z)
+        (Vec (A 1) (suc m))
+        (vcons
+          m
+          (coe 0 1 (z) (A z) x)
+          (fcoe 0 1 (z) (Vec (A 1) m) (tcoe 0 1 (z) (Vec (A z)) (m) xs)))))))
+
+(define (agrees)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0))) (m : ℕ) (x : (A 0)) (xs : (Vec (A 0) m)))
+    (path (Vec (A 1) (suc m)) (computed A m x xs) (written A m x xs)))
+  (lambda (A m x xs) (cube (_) (computed A m x xs))))

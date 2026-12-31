@@ -1,0 +1,19 @@
+;; expect: accept
+;; stage: K1
+;; theory: J9.q, H4.1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J9: equals for equals. On the right the end of the coercion is 0 by a
+;; hypothesis (C4). P is a loop of types, so the result is in X at the end 0 and at the end 1.
+
+(define (row)
+  (->
+    ((X : (Type 0))
+     (P : (path (Type 0) X X))
+     (i : dim)
+     (j : dim)
+     (x : (at P i))
+     (holds (= j 0)))
+    (path X (coe i 0 (k) (at P k) x) (coe i j (k) (at P k) x)))
+  (lambda (X P (i : dim) (j : dim) x (holds (= j 0)))
+    (cube (_) (coe i 0 (k) (at P k) x))))

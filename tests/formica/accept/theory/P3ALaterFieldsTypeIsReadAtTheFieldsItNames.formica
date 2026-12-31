@@ -1,0 +1,12 @@
+;; expect: accept
+;; stage: K1
+;; theory: P3.e
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row P3: the k-th projection of t is in Aₖ at t's own earlier fields, each
+;; in its own place. The third field's type names the second field, so r.c is a path at r.b.
+
+(define (row)
+  (-> ((A : (Type 0)) (r : (productof (a A) (b A) (c (path A b b)))))
+    (path A (extract r b) (extract r b)))
+  (lambda (A r) (extract r c)))

@@ -1,0 +1,13 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The declaration's own sort at its own parameter.
+
+(data (O α) ((A : (Type α))) () (Type α) (o))
+
+(data (T α) ((A : (Type α))) () (Type α)
+  (pt)
+  (ln (i : dim) ((= i 0) (hcom 0 1 T () pt))))
+
+(define (use α) (-> ((A : (Type α))) ((inst T α) A)) (lambda (A) pt))

@@ -1,0 +1,18 @@
+;; expect: reject TypeMismatch h
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; What not gave for true must not be given for false.
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (not)
+  (-> ((_ : Bool)) Bool)
+  (lambda (b) ((eliminator Bool 0) (lambda (_) Bool) false true b)))
+
+(define (h)
+  (-> ((Q : (-> ((_ : Bool)) (Type 0))) (_ : (-> ((b : Bool)) (Q b))))
+    (Q false))
+  (lambda (Q qq)
+    (let ((w1 : (Q false) (qq (not true))))
+      (let ((w2 : (Q false) (qq (not true))))
+        (let ((w3 : (Q false) (qq (not true)))) (qq (not false)))))))

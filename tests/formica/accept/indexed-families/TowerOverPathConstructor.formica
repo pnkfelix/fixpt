@@ -1,0 +1,26 @@
+;; expect: accept
+;; stage: K2b
+;; nf: twiceLp
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A coercion back and forth at an indexed higher inductive family over a path constructor away
+;; from its faces: the second walk goes rule 2 → rule 4, whose line L is built one binder below
+;; the walk and whose tubes start walks of their own under their faces.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Z) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (pt (n : ℕ) (_ : A) (target n))
+  (lp
+    (n : ℕ)
+    (x : A)
+    (i : dim)
+    (target n)
+    ((= i 0) (pt n x))
+    ((= i 1) (pt n x))))
+
+(define (twiceLp)
+  (-> ((B : (-> ((_ : dim)) (Type 0))) (k : ℕ) (x : (B 0)) (j : dim))
+    (Z (B 0) k))
+  (lambda (B k x (j : dim))
+    (coe 1 0 (z) (Z (B z) k) (coe 0 1 (z) (Z (B z) k) (lp (B 0) k x j)))))

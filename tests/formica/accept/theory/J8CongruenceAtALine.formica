@@ -1,0 +1,16 @@
+;; expect: accept
+;; stage: K1
+;; theory: J8.c3, J3.f
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J8 (c) at J3: the codomains are compared under the binder.
+
+(define (row)
+  (->
+    ((φ : cof)
+     (A : (-> ((_ : dim)) (Type 0)))
+     (_ : (-> ((i : dim) (holds (or (= i 0) φ))) (A i)))
+     (j : dim)
+     (holds (or φ (= j 0))))
+    (A j))
+  (lambda ((φ : cof) A l) l))

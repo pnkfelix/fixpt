@@ -1,0 +1,71 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The composite that corrects the coercion of a path constructor, written out where a face applies a PARAMETER to a field
+;; (docs/kernel/kan-data.md, "Coercion", the fourth rule; docs/kernel/theory-data.md, row G8 with G5). At stage v of a tube the
+;; face is read at the fields carried to v AND at the parameters at v: `inl (lf v (coe r v (z. LC z) c))`.
+;; fixtures/accept/hits/CoePushoutCongruence.core.antt asks what this composite is at its end, where v = r. There a tube that
+;; reads the parameters at r throughout is the same, and it is ill-typed at every other stage.
+
+(data (Pushout)
+  ((A : (Type 0))
+   (B : (Type 0))
+   (C : (Type 0))
+   (f : (-> ((_ : C)) A))
+   (g : (-> ((_ : C)) B)))
+  ()
+  (Type 0)
+  (inl (_ : A))
+  (inr (_ : B))
+  (push (c : C) (i : dim) ((= i 0) (inl (f c))) ((= i 1) (inr (g c)))))
+
+(define (row)
+  (->
+    ((LA : (-> ((_ : dim)) (Type 0)))
+     (LB : (-> ((_ : dim)) (Type 0)))
+     (LC : (-> ((_ : dim)) (Type 0)))
+     (lf : (-> ((z : dim) (_ : (LC z))) (LA z)))
+     (lg : (-> ((z : dim) (_ : (LC z))) (LB z)))
+     (r : dim)
+     (s : dim)
+     (c : (LC r))
+     (i : dim))
+    (path
+      (Pushout (LA s) (LB s) (LC s) (lf s) (lg s))
+      (coe
+        r
+        s
+        (z)
+        (Pushout (LA z) (LB z) (LC z) (lf z) (lg z))
+        (push (LA r) (LB r) (LC r) (lf r) (lg r) c i))
+      (hcom
+        s
+        r
+        (Pushout (LA s) (LB s) (LC s) (lf s) (lg s))
+        (((= i 0)
+          (v)
+          (coe
+            v
+            s
+            (z)
+            (Pushout (LA z) (LB z) (LC z) (lf z) (lg z))
+            (inl (lf v (coe r v (z) (LC z) c)))))
+         ((= i 1)
+          (v)
+          (coe
+            v
+            s
+            (z)
+            (Pushout (LA z) (LB z) (LC z) (lf z) (lg z))
+            (inr (lg v (coe r v (z) (LC z) c))))))
+        (push (LA s) (LB s) (LC s) (lf s) (lg s) (coe r s (z) (LC z) c) i))))
+  (lambda (LA LB LC lf lg (r : dim) (s : dim) c (i : dim))
+    (cube
+      (_)
+      (coe
+        r
+        s
+        (z)
+        (Pushout (LA z) (LB z) (LC z) (lf z) (lg z))
+        (push (LA r) (LB r) (LC r) (lf r) (lg r) c i)))))

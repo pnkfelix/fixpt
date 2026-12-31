@@ -1,0 +1,15 @@
+;; expect: accept
+;; stage: K1
+;; theory: J4.i, J4.e, J4.β, C3.1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row J4: abstraction over a cofibration, application to one, and β. On the
+;; right (φ ∧ ψ) ∨ ψ is spelled ψ: the two are equal (C3).
+
+(define (row)
+  (-> ((A : (Type 0)) (g : (-> ((_ : cof) (_ : cof)) A)) (φ : cof) (ψ : cof))
+    (path
+      A
+      ((the (-> ((_ : cof)) A) (lambda ((α : cof)) (g α (or α ψ)))) (and φ ψ))
+      (g (and φ ψ) ψ)))
+  (lambda (A g (φ : cof) (ψ : cof)) (cube (_) (g (and φ ψ) ψ))))

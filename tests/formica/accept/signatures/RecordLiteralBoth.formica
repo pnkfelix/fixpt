@@ -1,0 +1,17 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The same literal checks at both the nominal and the structural type (literals carry no type;
+;; core.md: the structural former "supplies the literals, projections, β and η of declared records too").
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(record (P1) () (Type 0) (fst ℕ) (snd ℕ))
+
+(define (a) P1 (product (fst zero) (snd (suc zero))))
+
+(define (b)
+  (productof (fst ℕ) (snd ℕ))
+  (product (fst (extract a fst)) (snd (extract a snd))))
+
+(define (c) P1 (product (fst (extract b fst)) (snd (extract b snd))))

@@ -1,0 +1,52 @@
+;; expect: accept
+;; stage: K2b
+;; theory: G8
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row G8 at a point constructor of an indexed family: fcoe, backward
+;; along L, of the rebuilt constructor.
+
+(data (Fam) ((A : (Type 0)) (B : (-> ((_ : A)) (Type 0))))
+  ((x : A) (y : (B x)))
+  (Type 0)
+  (mk (a : A) (b : (B a)) (target a b))
+  (lp
+    (a : A)
+    (b : (B a))
+    (i : dim)
+    (target a b)
+    ((= i 0) (mk a b))
+    ((= i 1) (mk a b))))
+
+(define (row)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (B : (-> ((z : dim) (_ : (A z))) (Type 0)))
+     (r : dim)
+     (s : dim)
+     (a : (A r))
+     (b : (B r a)))
+    (path
+      (Fam
+        (A s)
+        (B s)
+        (coe r s (w) (A w) a)
+        (coe r s (w) (B w (coe r w (v) (A v) a)) b))
+      (tcoe r s (z) (Fam (A z) (B z)) (a b) (mk a b))
+      (fcoe
+        s
+        r
+        (z)
+        (Fam
+          (A s)
+          (B s)
+          (coe z s (w) (A w) (coe r z (w) (A w) a))
+          (coe
+            z
+            s
+            (w)
+            (B w (coe z w (v) (A v) (coe r z (w) (A w) a)))
+            (coe r z (w) (B w (coe r w (v) (A v) a)) b)))
+        (mk (coe r s (w) (A w) a) (coe r s (w) (B w (coe r w (v) (A v) a)) b)))))
+  (lambda (A B (r : dim) (s : dim) a b)
+    (cube (_) (tcoe r s (z) (Fam (A z) (B z)) (a b) (mk a b)))))

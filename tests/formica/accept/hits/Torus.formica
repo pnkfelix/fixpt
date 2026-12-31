@@ -1,0 +1,145 @@
+;; expect: accept
+;; stage: K2b
+;; nf: flipTwice
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The torus (Cavallo–Harper, CHTT Part IV §7.2: `surf : x,y. [x=0 ↪ loopb_y, x=1 ↪ loopb_y,
+;; y=0 ↪ loopa_x, y=1 ↪ loopa_x]`). A constructor may take several dimension parameters after
+;; its fields; its boundary is a list of faces over its own dimensions, each a term of the closed
+;; grammar — here earlier PATH constructors applied at the other dimension — and the faces must
+;; AGREE where two of them hold (docs/kernel/signatures.md R4; docs/kernel/hits.md): at the
+;; corner i = 0 ∧ j = 0 both `q j` and `p i` are pt because a path constructor at its own endpoint
+;; reduces to its face. The method for surf is ONE element of the extension type over the square
+;; (docs/kernel/extension-types.md §7; Cavallo–Harper Def. 6.26) whose faces are the lower
+;; methods read dependently — `Ext (i j. P (surf i j)) [i = 0 ↦ mq @ j | i = 1 ↦ mq @ j | j = 0 ↦ mp @ i | j = 1 ↦ mp @ i]`,
+;; written out by hand in `ind` below (it checks only if the kernel derived exactly that type) — and ι on
+;; `surf i j` at VARIABLE i, j is its application at both dimensions, pinned by
+;; refl. That the type is well formed at all is the dependent corner agreement: mp @ 0 ≡ mb ≡ mq @ 0.
+
+(data (T²) () () (Type 0)
+  (pt)
+  (p (i : dim) ((= i 0) pt) ((= i 1) pt))
+  (q (j : dim) ((= j 0) pt) ((= j 1) pt))
+  (surf
+    (i : dim)
+    (j : dim)
+    ((= i 0) (q j))
+    ((= i 1) (q j))
+    ((= j 0) (p i))
+    ((= j 1) (p i))))
+
+;; the faces, by computation (and the corners: surf at i = 0, j = 1 is q 1 is pt)
+(define (face-i0)
+  (-> ((j : dim)) (path T² (surf 0 j) (q j)))
+  (lambda ((j : dim)) (cube (_) (q j))))
+
+(define (face-j1)
+  (-> ((i : dim)) (path T² (surf i 1) (p i)))
+  (lambda ((i : dim)) (cube (_) (p i))))
+
+(define (corner) (path T² (surf 0 1) pt) (cube (_) pt))
+
+;; surf as an element of the square's extension type, and of the nested path type (both exist)
+(define (surfE)
+  (ext
+    (i j)
+    T²
+    ((= i 0) (q j))
+    ((= i 1) (q j))
+    ((= j 0) (p i))
+    ((= j 1) (p i)))
+  (cube (i j) (surf i j)))
+
+(define (surfP)
+  (path-over (i) (path T² (p i) (p i)) (cube (j) (q j)) (cube (j) (q j)))
+  (cube (i) (cube (j) (surf i j))))
+
+;; the surf method's type, stated by hand
+(define (MS)
+  (->
+    ((P : (-> ((_ : T²)) (Type 0)))
+     (mb : (P pt))
+     (mp : (path-over (i) (P (p i)) mb mb))
+     (mq : (path-over (j) (P (q j)) mb mb)))
+    (Type 0))
+  (lambda (P mb mp mq)
+    (ext
+      (i j)
+      (P (surf i j))
+      ((= i 0) (at mq j))
+      ((= i 1) (at mq j))
+      ((= j 0) (at mp i))
+      ((= j 1) (at mp i)))))
+
+;; the induction principle, its method types stated by hand
+(define (ind)
+  (->
+    ((P : (-> ((_ : T²)) (Type 0)))
+     (mb : (P pt))
+     (mp : (path-over (i) (P (p i)) mb mb))
+     (mq : (path-over (j) (P (q j)) mb mb))
+     (ms : (MS P mb mp mq))
+     (x : T²))
+    (P x))
+  (lambda (P mb mp mq ms x) ((eliminator T² 0) P mb mp mq ms x)))
+
+;; ι on the square at variable dimensions: ms applied at both, by refl
+(define (ind-surf)
+  (->
+    ((P : (-> ((_ : T²)) (Type 0)))
+     (mb : (P pt))
+     (mp : (path-over (i) (P (p i)) mb mb))
+     (mq : (path-over (j) (P (q j)) mb mb))
+     (ms : (MS P mb mp mq))
+     (i : dim)
+     (j : dim))
+    (path (P (surf i j)) (ind P mb mp mq ms (surf i j)) (at ms i j)))
+  (lambda (P mb mp mq ms (i : dim) (j : dim)) (cube (_) (at ms i j))))
+
+;; and on an edge it is the lower method, by computation through the face: surf 0 j ≡ q j
+(define (ind-edge)
+  (->
+    ((P : (-> ((_ : T²)) (Type 0)))
+     (mb : (P pt))
+     (mp : (path-over (i) (P (p i)) mb mb))
+     (mq : (path-over (j) (P (q j)) mb mb))
+     (ms : (MS P mb mp mq))
+     (j : dim))
+    (path (P (q j)) (ind P mb mp mq ms (surf 0 j)) (at mq j)))
+  (lambda (P mb mp mq ms (j : dim)) (cube (_) (at mq j))))
+
+;; the boundary CARRIED on the neutral `elim … (surf i j)` at variable i, j fires on a LATER assumption
+;; (j = 0), where it must give the lower method at the other dimension's actual argument (mp @ i)
+(define (ind-carried)
+  (->
+    ((P : (-> ((_ : T²)) (Type 0)))
+     (mb : (P pt))
+     (mp : (path-over (i) (P (p i)) mb mb))
+     (mq : (path-over (j) (P (q j)) mb mb))
+     (ms : (MS P mb mp mq))
+     (i : dim)
+     (j : dim)
+     (y : (P (surf i j)))
+     (_
+       :
+       (path (P (surf i j)) ((eliminator T² 0) P mb mp mq ms (surf i j)) y))
+     (holds (= j 0)))
+    (path (P (p i)) (at mp i) y))
+  (lambda (P mb mp mq ms (i : dim) (j : dim) y α (holds (= j 0))) α))
+
+;; a recursive use: the flip T² → T² exchanging the two loops, whose surf method is the square
+;; read transposed; flipping twice along the surface gives the surface back (the nf pins it)
+(define (flip)
+  (-> ((_ : T²)) T²)
+  (lambda (x)
+    ((eliminator T² 0)
+     (lambda (_) T²)
+     pt
+     (cube (j) (q j))
+     (cube (i) (p i))
+     (cube (i j) (surf j i))
+     x)))
+
+(define (flipTwice)
+  (path-over (i) (path T² (p i) (p i)) (cube (j) (q j)) (cube (j) (q j)))
+  (cube (i) (cube (j) (flip (flip (surf i j))))))

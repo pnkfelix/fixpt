@@ -1,0 +1,27 @@
+;; expect: reject ExpectedDataType boom
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The method for `b2` has type `P b2`. A checker that typed it at `a2` would admit this whole file,
+;; which ends in a closed term of `Empty`.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Empty) () () (Type 0))
+
+(data (Unit) () () (Type 0) (tt))
+
+(data (Id) ((A : (Type 0)) (a : A)) ((_ : A)) (Type 0) (refl (target a)))
+
+(define (IsZero)
+  (-> ((_ : ℕ)) (Type 0))
+  (lambda (k)
+    ((eliminator ℕ 1) (lambda (_) (Type 0)) Unit (lambda (_ _) Empty) k)))
+
+(data (M2) () () (Type 0) (a2) (b2))
+
+(define (Code2)
+  (-> ((_ : M2)) (Type 0))
+  (lambda (x) ((eliminator M2 1) (lambda (_) (Type 0)) Unit Empty x)))
+
+(define (boom) Empty ((eliminator M2 0) Code2 tt tt b2))

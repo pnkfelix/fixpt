@@ -1,0 +1,14 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; `p @ i` carries nothing. On a stuck `p` its ends come from the type of `p` (docs/kernel/extension-types.md, section 12): the
+;; abstraction is checked against `Path A a b`, which asks that `p @ 0` be `a` and `p @ 1` be `b`.
+(define (eta)
+  (-> ((A : (Type 0)) (a : A) (b : A) (p : (path A a b))) (path A a b))
+  (lambda (A a b p) (cube (i) (at p i))))
+
+;; at a constant dimension
+(define (left)
+  (-> ((A : (Type 0)) (a : A) (b : A) (p : (path A a b))) (path A a (at p 0)))
+  (lambda (A a b p) (cube (_) a)))

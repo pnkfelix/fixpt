@@ -1,0 +1,22 @@
+;; expect: accept
+;; stage: K1
+;; theory: J8.a2, J8.1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J8 (a): one equation of forms, used from left to right and from right to
+;; left. An element of J is an element of J' when J = J'.
+
+(define (row)
+  (->
+    ((φ : cof)
+     (ψ : cof)
+     (A : (Type 0))
+     (B : (Type 0))
+     (_
+       :
+       (->
+         ((_ : (-> ((_ : (-> ((holds (and φ ψ))) A)) (holds (and ψ φ))) A))
+          (_ : (-> ((_ : (-> ((holds (and ψ φ))) A)) (holds (and φ ψ))) A)))
+         B)))
+    B)
+  (lambda ((φ : cof) (ψ : cof) A B k) (k (lambda (u) u) (lambda (u) u))))

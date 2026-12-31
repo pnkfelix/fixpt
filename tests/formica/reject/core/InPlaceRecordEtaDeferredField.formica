@@ -1,0 +1,29 @@
+;; expect: reject TypeMismatch test
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The conversion machine deciding in place: record η whose first field is a same-head glued pair
+;; (K tt / K ff: the optimistic attempt refused, the unfoldings compared in place or from the
+;; stack as the budget allows) and whose second field is typed by the first (G fst). The second
+;; pair must not be compared before the first.
+(data (Bool) () () (Type 0) (tt) (ff))
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(record (R) () (Type 0) (fst ℕ) (snd ℕ))
+
+(define (G)
+  (-> ((_ : Bool)) (Type 0))
+  (lambda (b)
+    ((eliminator Bool 1) (lambda (_) (Type 0)) (-> ((_ : ℕ)) ℕ) R b)))
+
+(define (K) (-> ((_ : Bool)) Bool) (lambda (b) b))
+
+(define (S) (Type 0) (productof (fst Bool) (snd (G fst))))
+
+(define (test)
+  (->
+    ((h : (-> ((_ : S)) (Type 0)))
+     (_ : (h (product (fst (K tt)) (snd (lambda (n) n))))))
+    (h (product (fst (K ff)) (snd (product (fst zero) (snd zero))))))
+  (lambda (h a) a))

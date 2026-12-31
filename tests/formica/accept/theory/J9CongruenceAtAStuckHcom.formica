@@ -1,0 +1,47 @@
+;; expect: accept
+;; stage: K1
+;; theory: J9.q, H4.2
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J9: equals for equals. At a variable type hcom does not compute. On the
+;; right its two ends are equal by hypotheses (C4), and its faces, its two tubes and its cap are
+;; respelled. The tubes are loops at a, so they meet the cap from 0 and from 1.
+
+(define (row)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (l : dim)
+     (u : (path A a a))
+     (v : (path A a a))
+     (c : (sub A ((or (= l 0) (= l 1)) a)))
+     (i : dim)
+     (j : dim)
+     (r : dim)
+     (holds (= i j))
+     (holds (= r 0)))
+    (path
+      A
+      (hcom 0 i A (((= l 0) (k) (at u k)) ((= l 1) (k) (at v k))) (out-sub c))
+      (hcom
+        r
+        j
+        A
+        (((= 0 l) (k) (at (the (path A a a) u) k))
+         ((= 1 l) (k) (at (the (path A a a) v) k)))
+        (the A (out-sub c)))))
+  (lambda
+    (A
+      a
+      (l : dim)
+      u
+      v
+      c
+      (i : dim)
+      (j : dim)
+      (r : dim)
+      (holds (= i j))
+      (holds (= r 0)))
+    (cube
+      (_)
+      (hcom 0 i A (((= l 0) (k) (at u k)) ((= l 1) (k) (at v k))) (out-sub c)))))

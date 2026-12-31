@@ -1,0 +1,17 @@
+;; expect: accept
+;; stage: K1
+;; theory: Δ2.5
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row Δ2: let x : J = t in J' is a form from t : J and J'[t/x] form. Here J'
+;; does not mention x.
+
+(define (row)
+  (->
+    ((φ : cof)
+     (A : (Type 0))
+     (a : A)
+     (_ : (let ((X : (Type 0) A)) (-> ((holds φ)) A)))
+     (holds φ))
+    A)
+  (lambda ((φ : cof) A a u) u))

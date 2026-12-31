@@ -1,0 +1,16 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; η at a record type: x is the record of its fields.
+;; Twin of reject/core/AVariableAgainstARecordWithItsFirstField.core.antt.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (claim)
+  (->
+    ((x : (productof (a ℕ) (b ℕ)))
+     (Q : (-> ((_ : (productof (a ℕ) (b ℕ)))) (Type 0)))
+     (_ : (Q x)))
+    (Q (product (a (extract x a)) (b (extract x b)))))
+  (lambda (x Q h) h))

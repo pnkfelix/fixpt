@@ -1,0 +1,33 @@
+;; expect: reject BoundaryMismatch overlapBad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Extension faces fire on a glued head (docs/kernel/extension-types.md §5, Ev::fired_ext_frame):
+;; twin of accept/cubical/GluedExtFaces.core.antt's overlap — under i = 0 ∧ j = 1 the glued
+;; `dfun … @ j` made under i = 0 fires to g, so f a on the other component disagrees.
+(define (Path1)
+  (-> ((A : (Type 0)) (f : (-> ((_ : A)) A)) (g : (-> ((_ : A)) A))) (Type 0))
+  (lambda (A f g) (path (-> ((_ : A)) A) f g)))
+
+(define (dfun)
+  (->
+    ((A : (Type 0))
+     (f : (-> ((_ : A)) A))
+     (g : (-> ((_ : A)) A))
+     (_ : (Path1 A f g)))
+    (Path1 A f g))
+  (lambda (A f g p) (cube (k) (at p k))))
+
+(define (overlapBad)
+  (->
+    ((A : (Type 0))
+     (f : (-> ((_ : A)) A))
+     (g : (-> ((_ : A)) A))
+     (p : (Path1 A f g))
+     (a : A)
+     (i : dim)
+     (j : dim)
+     (holds (or (= i 0) (= j 1))))
+    A)
+  (lambda (A f g p a (i : dim) (j : dim) (holds (or (= i 0) (= j 1))))
+    (system ((= i 0) ((at (dfun A f g p) j) a)) ((= j 1) (f a)))))

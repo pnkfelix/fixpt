@@ -1,0 +1,29 @@
+;; expect: accept
+;; stage: K2b
+;; theory: N7, 19.4
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row N7 and 19.4: an eliminator is a constant at a TYPE. Applied to
+;; fewer arguments it is an ordinary element, equal to its η-expansion.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Vec) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (vnil (target zero))
+  (vcons (n : ℕ) (_ : A) (_ : (Vec n)) (target (suc n))))
+
+(define (row)
+  (-> ((A : (Type 0)) (P : (-> ((n : ℕ) (_ : (Vec A n))) (Type 0))))
+    (path
+      (->
+        ((m0 : (P zero vnil))
+         (mc
+           :
+           (-> ((n : ℕ) (a : A) (v : (Vec A n)) (h : (P n v)))
+             (P (suc n) (vcons n a v))))
+         (n : ℕ)
+         (v : (Vec A n)))
+        (P n v))
+      ((eliminator Vec 0) A P)
+      (lambda (m0 mc n v) ((eliminator Vec 0) A P m0 mc n v))))
+  (lambda (A P) (cube (_) ((eliminator Vec 0) A P))))

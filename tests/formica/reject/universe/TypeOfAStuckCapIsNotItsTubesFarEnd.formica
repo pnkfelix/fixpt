@@ -1,0 +1,20 @@
+;; expect: reject BoundaryMismatch row
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A stuck cap is in the cap type, and an @ on it fires that type's faces (docs/kernel/extension-types.md, section 12).
+;; twin: accept/universe/TypeOfAStuckCapIsNotItsTubesFarEndTwin.core.antt; broken: the end is read off the tube's far end
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (row)
+  (->
+    ((a : ℕ)
+     (b : ℕ)
+     (c : ℕ)
+     (d : ℕ)
+     (P : (path (Type 0) (path ℕ a b) (path ℕ c d)))
+     (j : dim)
+     (t : (hcom 0 1 (Type 0) (((= j 0) (z) (at P z))) (path ℕ a b))))
+    (path ℕ (at (cap 0 1 (path ℕ a b) (((= j 0) (z) (at P z))) t) 0) c))
+  (lambda (a b c d P (j : dim) t) (cube (_) c)))

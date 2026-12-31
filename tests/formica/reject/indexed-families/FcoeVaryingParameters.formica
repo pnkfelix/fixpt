@@ -1,0 +1,16 @@
+;; expect: reject TypeMismatch bad
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; An fcoe moves a value between INDICES; its parameters may not vary along the line (that is
+;; coe's job, which then decomposes into tcoe and fcoe — docs/kernel/kan-data.md "Coercion").
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Vec) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (vnil (target zero))
+  (vcons (m : ℕ) (_ : A) (_ : (Vec m)) (target (suc m))))
+
+(define (bad)
+  (-> ((A : (-> ((_ : dim)) (Type 0)))) (Vec (A 1) zero))
+  (lambda (A) (fcoe 0 1 (z) (Vec (A z) zero) vnil)))

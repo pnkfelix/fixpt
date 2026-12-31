@@ -1,0 +1,18 @@
+;; expect: accept
+;; stage: K1
+;; theory: J0.6a, J0.6b, C7.1, C7.2
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J0's sixth rule with row C7: φ ∨ ψ is true where φ is, and where ψ is.
+
+(define (row)
+  (->
+    ((φ : cof)
+     (ψ : cof)
+     (A : (Type 0))
+     (B : (Type 0))
+     (_ : (-> ((holds (or φ ψ))) A))
+     (_ : (-> ((_ : (-> ((holds φ)) A)) (_ : (-> ((holds ψ)) A))) B)))
+    B)
+  (lambda ((φ : cof) (ψ : cof) A B u k)
+    (k (lambda ((holds φ)) (u holds)) (lambda ((holds ψ)) (u holds)))))

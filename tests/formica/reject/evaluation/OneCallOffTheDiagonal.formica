@@ -1,0 +1,30 @@
+;; expect: reject TypeMismatch thm
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A call is one node with the same call under the same branch. A formal coercion from i to j is its argument where i = j, and nowhere else.
+;; twin: accept/evaluation/OneCallUnderItsFaceAgain.core.antt; its `onTheDiagonal`; broken: the last use is off the face.
+(data (T) () () (Type 0) (a) (b))
+
+(data (Fam) () ((_ : T)) (Type 0) (mk (t : T) (target t)))
+
+(define (move)
+  (-> ((r : dim) (s : dim) (_ : (Fam a))) (Fam a))
+  (lambda ((r : dim) (s : dim) u) (fcoe r s (k) (Fam a) u)))
+
+(define (thm)
+  (->
+    ((i : dim)
+     (j : dim)
+     (u : (Fam a))
+     (Q : (-> ((_ : (Fam a))) (Type 0)))
+     (_ : (Q u)))
+    T)
+  (lambda ((i : dim) (j : dim) u Q q)
+    (let ((f : (-> ((r : dim) (s : dim) (_ : (Fam a))) (Fam a)) move))
+      (let
+        ((on
+           :
+           (-> ((holds (= i j))) (Q (f i j u)))
+           (lambda ((holds (= i j))) q)))
+        (let ((off : (Q (f i j u)) q)) a)))))

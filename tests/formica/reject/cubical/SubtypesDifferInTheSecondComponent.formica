@@ -1,0 +1,19 @@
+;; expect: reject TypeMismatch bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Two cubical subtypes of one type on one cofibration are equal only if their partial elements are, under every face
+;; (docs/kernel/theory.md, J8 (d) and L2). These differ where i = 1.
+;; Accepted with components that are equal under their faces:
+;; accept/cubical/SubtypesDifferInTheSecondComponentTwin.core.antt.
+
+(define (bad)
+  (->
+    ((A : (Type 0))
+     (x : A)
+     (y : A)
+     (w : A)
+     (i : dim)
+     (_ : (sub A ((or (= i 0) (= i 1)) (system ((= i 0) x) ((= i 1) y))))))
+    (sub A ((or (= i 0) (= i 1)) (system ((= i 0) x) ((= i 1) w)))))
+  (lambda (A x y w (i : dim) s) s))

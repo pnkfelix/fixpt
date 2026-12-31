@@ -1,0 +1,23 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; c {ℓ̄} unfolds to its body with ℓ̄ for its level parameters EVERYWHERE in the body
+;; (docs/kernel/core.md "Universes"), the cases of an eliminator included, whenever they are
+;; evaluated (a case may wait until the scrutinee selects it). F {1}
+;; true selects the first case at α := 1.
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (F α)
+  (-> ((_ : Bool)) (Type (+ α 1)))
+  (lambda (b)
+    ((eliminator Bool (+ α 2))
+     (lambda (c) (Type (+ α 1)))
+     (-> ((_ : (Type α))) (Type α))
+     (Type α)
+     b)))
+
+(define (atOne)
+  (path (Type 2) ((inst F 1) true) (-> ((_ : (Type 1))) (Type 1)))
+  (cube (_) (-> ((_ : (Type 1))) (Type 1))))

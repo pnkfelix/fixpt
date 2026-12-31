@@ -1,0 +1,17 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/interface.md, `add_assumed_definition`: an axiom has prenex level parameters as a definition has. In `row` the instance at
+;; level 1 stands in the type and the instance at level 0 in the body.
+
+(axiom (pick α) (-> ((A : (Type α)) (_ : A)) A))
+
+(define (row)
+  (-> ((A : (Type 0)) (_ : A) (_ : ((inst pick 1) (Type 0) A))) A)
+  (lambda (A a _) ((inst pick 0) A a)))
+
+(define (same)
+  (-> ((A : (Type 0)) (a : A))
+    (path A ((inst pick 0) A a) ((inst pick 0) A a)))
+  (lambda (A a) (cube (_) ((inst pick 0) A a))))

@@ -1,0 +1,14 @@
+;; expect: reject IllSorted D
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A field cannot stand for a dimension in a face, though the same text stood rightly in an earlier constructor's face over two dimensions.
+
+(data (N) () () (Type 0) (z) (s (_ : N)))
+
+(axiom (p) (path N z z))
+
+(data (D) () () (Type 0)
+  (c (_ : N))
+  (q (j : dim) (i : dim) ((= i 0) (c (at p j))))
+  (d (n : N) (i : dim) ((= i 0) (c (at p n)))))

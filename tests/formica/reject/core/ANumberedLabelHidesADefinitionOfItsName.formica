@@ -1,0 +1,13 @@
+;; expect: reject TypeMismatch r
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The twin of accept/core/ANumberedLabelBindsInTheLaterFields: zz is an element of the DEFINITION "7", which is Type 0,
+;; and not of the field 7, which is Type 0 → Type 0 here. A reader that took "7" in zz's type for the definition would
+;; accept this.
+
+(define (|7|) (Type 1) (Type 0))
+
+(define (R) (Type 2) (productof (7 |7| (Type 1)) (zz |7|)))
+
+(define (r) R (product (7 (-> ((_ : (Type 0))) (Type 0))) (zz (productof))))

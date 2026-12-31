@@ -1,0 +1,51 @@
+;; expect: reject TypeMismatch bad
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; `p.a` was found equal to `q.a`. `o` eliminates what `q` eliminates, with another case.
+;; `id w` against `w` spends the decisions that a step makes in place, so the later pairs wait on the stack.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (W1)
+  (Type 0)
+  (productof (a (productof)) (b (productof)) (c (productof)) (d (productof))))
+
+(define (W2) (Type 0) (productof (a W1) (b W1) (c W1) (d W1)))
+
+(define (W) (Type 0) (productof (a W2) (b W2) (c W2) (d W2)))
+
+(define (id) (-> ((_ : W)) W) (lambda (w) w))
+
+(define (T) (Type 0) (productof (a ℕ) (b ℕ)))
+
+(define (idn) (-> ((_ : ℕ)) ℕ) (lambda (n) n))
+
+(define (bad)
+  (->
+    ((w : W)
+     (m : ℕ)
+     (n : ℕ)
+     (P : (-> ((_ : W) (_ : ℕ) (_ : ℕ)) (Type 0)))
+     (s : T)
+     (t : T)
+     (line : (ext (l) (-> ((_ : ℕ)) ℕ)))
+     (l : dim))
+    (let ((y : (-> ((_ : ℕ)) ℕ) (at line l)))
+      (let ((x : ℕ (y m)))
+        (let ((x* : ℕ (y (idn m))))
+          (let
+            ((p : T ((eliminator ℕ 0) (lambda (_) T) s (lambda (_ ih) ih) x)))
+            (let
+              ((q
+                 :
+                 T
+                 ((eliminator ℕ 0) (lambda (_) T) s (lambda (_ ih) ih) x*)))
+              (let
+                ((o
+                   :
+                   T
+                   ((eliminator ℕ 0) (lambda (_) T) t (lambda (_ ih) ih) x*)))
+                (-> ((_ : (P (id w) (extract p a) (extract p b))))
+                  (P w (extract q a) (extract o b))))))))))
+  (lambda (w m n P s t line (l : dim) k) k))

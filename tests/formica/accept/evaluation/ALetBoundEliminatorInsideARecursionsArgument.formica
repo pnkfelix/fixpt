@@ -1,0 +1,55 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A let-bound eliminator applied inside the argument of a recursion is that eliminator, not a hypothesis.
+
+(data (N) () () (Type 0) (zero) (suc (_ : N)))
+
+(define (add)
+  (-> ((_ : N) (_ : N)) N)
+  (lambda (a b) ((eliminator N 0) (lambda (_) N) b (lambda (_ r) (suc r)) a)))
+
+(define (mul)
+  (-> ((_ : N) (_ : N)) N)
+  (lambda (a b)
+    ((eliminator N 0) (lambda (_) N) zero (lambda (_ r) (add b r)) a)))
+
+(data (B) () () (Type 0) (tt) (ff))
+
+(define (h)
+  (-> ((_ : (-> ((_ : N) (_ : B)) N)) (_ : N) (_ : B)) N)
+  (lambda (e)
+    (let ((c : (-> ((_ : B)) B) ((eliminator B 0) (lambda (_) B) ff tt)))
+      (lambda (n y) (e n (c y))))))
+
+(define (w)
+  (-> ((_ : N) (_ : B)) N)
+  (lambda (n y)
+    (h
+      ((eliminator N 0)
+       (lambda (_) (-> ((_ : B)) N))
+       (lambda (a)
+         (suc ((eliminator B 0) (lambda (_) N) (suc zero) (suc (suc zero)) a)))
+       (lambda (_ r a) (r a)))
+      n
+      y)))
+
+(define (t)
+  (->
+    ((P : (-> ((_ : N)) (Type 0)))
+     (_
+       :
+       (P
+         (add
+           (mul
+             (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))))
+             (w (suc (suc (suc zero))) tt))
+           (w (suc (suc (suc zero))) ff)))))
+    (P
+      (add
+        (suc (suc zero))
+        (mul
+          (suc (suc (suc zero)))
+          (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))))))))
+  (lambda (P p) p))

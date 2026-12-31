@@ -1,0 +1,23 @@
+;; expect: reject AnnotationMismatch bad
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; `vin r A B e u v` carries the V type's equivalence as an annotation: it is inferred, required to
+;; have the type of an equivalence between the type's A and B, and then COMPARED with the type's
+;; own e under r = 0 (docs/kernel/universe.md "V types": "An annotation different from the type's
+;; is an `AnnotationMismatch`, not a silently different computation" — conversion uses the carried
+;; e to decide η at V against a neutral). Here f has exactly the right type, Equiv A B, and the
+;; B-component f.0 a is even coherent with it, so only the comparison with the type's e can refuse
+;; it: e and f are distinct variables. (reject/universe/VprojAnnotation.core.antt pins the same
+;; comparison for vproj's annotation; this is vin's.)
+
+(define (bad)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (f : ((inst equiv 0) A B))
+     (i : dim)
+     (a : A))
+    (V i A B e))
+  (lambda (A B e f (i : dim) a) (vin i A B f a ((extract f 0) a))))

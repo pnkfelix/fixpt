@@ -1,0 +1,16 @@
+;; expect: reject UnboundName t
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; source: docs/listing.md ("What a name means in core text"): the kernel's four own definitions for the Kan rules (docs/kernel/universe.md) are no items that a text can mean
+;; (even at its own type and level)
+(define (t)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : dim)) (Type 0)))
+     (e : ((inst equiv 0) A (B 0)))
+     (r : dim)
+     (s : dim)
+     (u : (V r A (B r) e)))
+    (sub (V s A (B s) e) ((= r s) u)))
+  (inst coe:V/along 0))

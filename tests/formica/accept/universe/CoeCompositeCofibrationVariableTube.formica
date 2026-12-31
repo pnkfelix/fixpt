@@ -1,0 +1,121 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; coe along a line of formal composite types x. H φ x j one of whose tubes is on a COFIBRATION
+;; VARIABLE φ : 𝔽 (docs/kernel/cubical.md "The interval and the cofibration language") next to a
+;; tube on the line variable, x = j. The hand-written rule (docs/kernel/universe.md "Formal
+;; composite types", coercion: App. B p.164 transcribed as universe.rs coe_fcom) distinguishes tubes
+;; ξ with ∀x.ξ from the others; φ does not mention x, so ∀x.φ = φ and it enters the rule's inner
+;; compositions as a tube with clause φ, while x = j does not. Coherence, stated through Sub types on
+;; a let-bound value, so that the generically computed value is restricted AFTER evaluation: under [φ] the type line
+;; is its tube's far end x. ua not @ 1 = Bool throughout, so the coercion must be coe along that
+;; (underPhi) — on the neutral m j; at j = 0 / j = 1 and at k = 0 / k = 1 it must be the same term
+;; written at that face (atJ, atK; k = 0 by coe r r ≡ id, docs/kernel/cubical.md "The Kan
+;; operations"). Likewise hcom in such a type is, under [φ], the hcom in Bool (hUnderPhi). No normal
+;; form is pinned: the generic value is a large box whose shape is the rule's business, not the
+;; fixture's.
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (not)
+  (-> ((_ : Bool)) Bool)
+  (lambda (b) ((eliminator Bool 0) (lambda (_) Bool) false true b)))
+
+(define (IsEquivNot)
+  (Type 0)
+  (-> ((b : Bool)) ((inst is-contr 0) ((inst fiber 0) Bool Bool not b))))
+
+(define (notEquiv)
+  (-> ((_ : IsEquivNot)) ((inst equiv 0) Bool Bool))
+  (lambda (c) (product (0 not) (1 c))))
+
+(define (uaNot)
+  (-> ((_ : IsEquivNot)) (path (Type 0) Bool Bool))
+  (lambda (c) (cube (x) (V x Bool Bool (notEquiv c)))))
+
+(define (H)
+  (-> ((_ : IsEquivNot) (_ : cof) (_ : dim) (_ : dim)) (Type 0))
+  (lambda (c (φ : cof) (x : dim) (j : dim))
+    (hcom
+      0
+      1
+      (Type 0)
+      ((φ (z) (at (uaNot c) z)) ((= x j) (z) (at (uaNot c) z)))
+      Bool)))
+
+(define (g)
+  (->
+    ((c : IsEquivNot)
+     (φ : cof)
+     (m : (-> ((j : dim)) (H c φ 0 j)))
+     (j : dim)
+     (k : dim))
+    (H c φ k j))
+  (lambda (c (φ : cof) m (j : dim) (k : dim)) (coe 0 k (x) (H c φ x j) (m j))))
+
+(define (underPhi)
+  (->
+    ((c : IsEquivNot)
+     (φ : cof)
+     (m : (-> ((j : dim)) (H c φ 0 j)))
+     (j : dim)
+     (k : dim))
+    (sub (H c φ k j) (φ (coe 0 k (x) (at (uaNot c) 1) (m j)))))
+  (lambda (c (φ : cof) m (j : dim) (k : dim))
+    (let ((v : (H c φ k j) (g c φ m j k))) (in-sub v))))
+
+(define (atJ)
+  (->
+    ((c : IsEquivNot)
+     (φ : cof)
+     (m : (-> ((j : dim)) (H c φ 0 j)))
+     (j : dim)
+     (k : dim))
+    (sub
+      (H c φ k j)
+      ((or (= j 0) (= j 1))
+       (system
+         ((= j 0) (coe 0 k (x) (H c φ x 0) (m 0)))
+         ((= j 1) (coe 0 k (x) (H c φ x 1) (m 1)))))))
+  (lambda (c (φ : cof) m (j : dim) (k : dim))
+    (let ((v : (H c φ k j) (g c φ m j k))) (in-sub v))))
+
+(define (atK)
+  (->
+    ((c : IsEquivNot)
+     (φ : cof)
+     (m : (-> ((j : dim)) (H c φ 0 j)))
+     (j : dim)
+     (k : dim))
+    (sub
+      (H c φ k j)
+      ((or (= k 0) (= k 1))
+       (system ((= k 0) (m j)) ((= k 1) (coe 0 1 (x) (H c φ x j) (m j)))))))
+  (lambda (c (φ : cof) m (j : dim) (k : dim))
+    (let ((v : (H c φ k j) (g c φ m j k))) (in-sub v))))
+
+;; and hcom in such a type: under φ it is hcom in Bool
+(define (hg)
+  (->
+    ((c : IsEquivNot)
+     (φ : cof)
+     (t : (-> ((y : dim) (j : dim)) (H c φ 0 j)))
+     (j : dim)
+     (k : dim))
+    (H c φ 0 j))
+  (lambda (c (φ : cof) t (j : dim) (k : dim))
+    (hcom 0 1 (H c φ 0 j) (((= k 0) (y) (t y j))) (t 0 j))))
+
+(define (hUnderPhi)
+  (->
+    ((c : IsEquivNot)
+     (φ : cof)
+     (t : (-> ((y : dim) (j : dim)) (H c φ 0 j)))
+     (j : dim)
+     (k : dim))
+    (sub
+      (H c φ 0 j)
+      (φ (hcom 0 1 (at (uaNot c) 1) (((= k 0) (y) (t y j))) (t 0 j)))))
+  (lambda (c (φ : cof) t (j : dim) (k : dim))
+    (let ((v : (H c φ 0 j) (hg c φ t j k))) (in-sub v))))

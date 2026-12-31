@@ -1,0 +1,10 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The honest twin of reject/core/HiddenCharacterInName.core.antt: the second name differs from the
+;; first by a character that shows.
+
+(define (A) (Type 1) (Type 0))
+
+(define (A*) (Type 2) (Type 1))

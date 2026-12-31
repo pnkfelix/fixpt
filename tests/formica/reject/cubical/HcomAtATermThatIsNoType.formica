@@ -1,0 +1,10 @@
+;; expect: reject NotKan claim
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; `hcom` composes in a type, and a is an element of one. In an hcom's type that refusal has the kind NotKan
+;; (docs/kernel/interface.md, the error kinds). Twin: accept/cubical/HcomAtATermThatIsNoTypeTwin.core.antt.
+
+(define (claim)
+  (-> ((A : (Type 0)) (a : A)) A)
+  (lambda (A a) (hcom 0 1 a () a)))

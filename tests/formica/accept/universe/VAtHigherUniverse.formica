@@ -1,0 +1,72 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; V types one universe up: A = B = Wrap, a record in Type 1 holding a Type 0, and e the identity
+;; equivalence at level 1 with its fiber contraction written out. The kernel's Equiv/IsContr/Fiber
+;; are level-polymorphic prelude definitions that unfold to level-free structural records
+;; (docs/kernel/universe.md "The equivalence structure"), and the V rule "states its premise
+;; e : Equiv{ℓ} A B against the admitted Equiv, which unfolds" — a V type does not know its own
+;; level, so for vin/vproj to be usable at level 1 the comparison of the annotation's type with the
+;; expected equivalence type must succeed by that unfolding. Then ua at level 1 (uaW : Path (Type 1)
+;; Wrap Wrap), transport of a wrapped type along it (which computes by "Coercion at V" and projects
+;; a Type 0 back out), and hcom at the level-1 V type.
+
+(record (Wrap) () (Type 1) (T (Type 0)))
+
+(define (idfun) (-> ((_ : Wrap)) Wrap) (lambda (w) w))
+
+(define (idIsContr)
+  (-> ((b : Wrap)) ((inst is-contr 1) ((inst fiber 1) Wrap Wrap idfun b)))
+  (lambda (b)
+    (product
+      (0 (product (0 b) (1 (cube (_) b))))
+      (1
+        (lambda (fib)
+          (cube
+            (i)
+            (product
+              (0
+                (hcom
+                  1
+                  0
+                  Wrap
+                  (((= i 0) (k) (at (extract fib 1) k)) ((= i 1) (_) b))
+                  b))
+              (1
+                (cube
+                  (j)
+                  (hcom
+                    1
+                    j
+                    Wrap
+                    (((= i 0) (k) (at (extract fib 1) k)) ((= i 1) (_) b))
+                    b))))))))))
+
+(define (idEquivW)
+  ((inst equiv 1) Wrap Wrap)
+  (product (0 idfun) (1 idIsContr)))
+
+(define (uaW) (path (Type 1) Wrap Wrap) (cube (x) (V x Wrap Wrap idEquivW)))
+
+(data (Unit) () () (Type 0) (tt))
+
+(define (w0) Wrap (product (T Unit)))
+
+(define (vinW)
+  (-> ((j : dim)) (V j Wrap Wrap idEquivW))
+  (lambda ((j : dim)) (vin j Wrap Wrap idEquivW w0 w0)))
+
+(define (vprojW)
+  (-> ((j : dim)) Wrap)
+  (lambda ((j : dim)) (vproj j Wrap Wrap idEquivW (vinW j))))
+
+(define (moved) Wrap (coe 0 1 (x) (at uaW x) w0))
+
+(define (MovedT) (Type 0) (extract moved T))
+
+;; hcom at the level-1 V type
+(define (hc)
+  (-> ((j : dim) (k : dim)) (V j Wrap Wrap idEquivW))
+  (lambda ((j : dim) (k : dim))
+    (hcom 0 1 (V j Wrap Wrap idEquivW) (((= k 0) (_) (vinW j))) (vinW j))))

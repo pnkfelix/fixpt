@@ -1,0 +1,28 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A declared record with a level parameter: projection types are instantiated at the type's level
+;; arguments (docs/kernel/interface.md add_record: the type former is applied to level arguments and
+;; parameters, and projections are typed through the declared telescope at them), inside a level-polymorphic definition too.
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(record (Lift α) ((A : (Type α))) (Type (+ α 1)) (lower A) (tag (Type α)))
+
+(define (f)
+  (-> ((_ : ((inst Lift 1) (Type 0)))) (Type 1))
+  (lambda (x) (extract x tag)))
+
+(define (g β)
+  (-> ((_ : ((inst Lift (+ β 1)) (Type β)))) (Type (+ β 1)))
+  (lambda (x) (extract x tag)))
+
+(define (h β)
+  (-> ((_ : ((inst Lift (+ β 1)) (Type β)))) (Type β))
+  (lambda (x) (extract x lower)))
+
+(define (mk)
+  ((inst Lift 1) (Type 0))
+  (product (lower ℕ) (tag (-> ((A : (Type 0)) (_ : A)) A))))
+
+(define (mk0) ((inst Lift 0) ℕ) (product (lower zero) (tag ℕ)))

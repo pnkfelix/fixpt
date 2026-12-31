@@ -1,0 +1,19 @@
+;; expect: reject TypeMismatch SET
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Russell's paradox, after cctt's tests/Russell.cctt, without data types.
+;; cctt derives false from  inductive SET := set (X : U) (f : X → SET)  using U : U.
+;; Here SET is Church-encoded, with the result type R a parameter so
+;; that the only large quantifier left is the one that matters: a node ranges over an index
+;; type X : Type 0, and for SET R to be a small type (so that X could be SET R itself, as the
+;; paradox needs) the Π over X : Type 0 would have to live in Type 0 — which predicativity
+;; refuses: it lives in Type 1. That is exactly the step where the hierarchy stops the
+;; paradox. The inductive form of cctt's file fails
+;; at SET's signature level instead. Twin: accept/core/RussellTwin.core.antt.
+
+(define (Empty) (Type 1) (-> ((A : (Type 0))) A))
+
+(define (SET)
+  (-> ((_ : (Type 0))) (Type 0))
+  (lambda (R) (-> ((_ : (-> ((X : (Type 0)) (_ : (-> ((_ : X)) R))) R))) R)))

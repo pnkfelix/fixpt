@@ -1,0 +1,20 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; `g 0 *` and `g 0 *` agree argument by argument ("Flat
+;; structures are walked inside one step"), so the constant line at it is a path from it to itself.
+;; Twin of reject/cubical/NeutralSpinesDifferInADimensionArgument.core.antt.
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (ends)
+  (-> ((g : (-> ((i : dim) (holds (or (= i 0) (= i 1)))) Bool)))
+    (path Bool (g 0 holds) (g 0 holds)))
+  (lambda (g) (cube (_) (g 0 holds))))
+
+(define (ok)
+  (path Bool true true)
+  (ends
+    (lambda ((i : dim) (holds (or (= i 0) (= i 1))))
+      (system ((= i 0) true) ((= i 1) false)))))

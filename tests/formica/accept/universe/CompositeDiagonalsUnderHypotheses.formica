@@ -1,0 +1,187 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The diagonal laws at formal composite types, coe r r ≡ id and hcom r r ≡ cap (docs/kernel/
+;; cubical.md "The Kan operations"; docs/kernel/universe.md "Notes for the evaluator": "Both coe
+;; and hcom at a composite are the identity at r = r' … so without it evaluation order would be
+;; observable"), when the two dimensions are distinct variables y, k identified only by a
+;; HYPOTHESIS [y = k] in the context (diagHyp), or only on the face of a Sub type that the
+;; generically built, let-bound value is restricted to afterward (diagSub, hdiagSub: the value exists first,
+;; the equation arrives by restriction). Then: an hcom at a composite C j with a tube on the
+;; composite's OWN face j = 0 — there the type is B and the tube an ordinary line in B, so under
+;; [j = 0] the hcom is its tube's end (hface, hfaceAt; cubical.md: φ ⊢ hcom … ≡ t[s/z]); the cap of
+;; an hcom in the composite at m = 0 is the cap of the hcom's end (capHm0, by hcom's face equation
+;; and cap's congruence); coe y y of a box literal is that literal (coeBoxRR); and a box / cap
+;; written at dimensions 0 1 checks against a composite type formed at r 1 under the hypothesis
+;; [r = 0] (boxHyp, capHyp) — the type's dimensions are compared in the cofibration theory, not
+;; syntactically (universe.md: box and cap are checkable where the type "still is a formal
+;; composite at those dimensions").
+
+(define (C)
+  (-> ((A : (Type 0)) (B : (Type 0)) (P : (path (Type 0) A B)) (_ : dim))
+    (Type 0))
+  (lambda (A B P (j : dim)) (hcom 0 1 (Type 0) (((= j 0) (z) (at P z))) A)))
+
+(define (Cs)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (P : (path (Type 0) A B))
+     (_ : dim)
+     (_ : dim))
+    (Type 0))
+  (lambda (A B P (j : dim) (x : dim))
+    (hcom 0 x (Type 0) (((= j 0) (z) (at P z))) A)))
+
+(define (bc)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (P : (path (Type 0) A B))
+     (j : dim)
+     (_ : B))
+    (C A B P j))
+  (lambda (A B P (j : dim) b)
+    (box 0 1 A (((= j 0) (z) (at P z) b)) (coe 1 0 (z) (at P z) b))))
+
+;; coe y k under the hypothesis y = k is the identity (the line is a composite line)
+(define (diagHyp)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (P : (path (Type 0) A B))
+     (j : dim)
+     (y : dim)
+     (k : dim)
+     (t : (Cs A B P j y))
+     (holds (= y k)))
+    (path (Cs A B P j k) (coe y k (x) (Cs A B P j x) t) t))
+  (lambda (A B P (j : dim) (y : dim) (k : dim) t (holds (= y k)))
+    (cube (_) t)))
+
+;; built generically in (y, k), then restricted: the same through a Sub type
+(define (diagSub)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (P : (path (Type 0) A B))
+     (j : dim)
+     (y : dim)
+     (k : dim)
+     (t : (Cs A B P j y)))
+    (sub (Cs A B P j k) ((= y k) t)))
+  (lambda (A B P (j : dim) (y : dim) (k : dim) t)
+    (let ((v : (Cs A B P j k) (coe y k (x) (Cs A B P j x) t))) (in-sub v))))
+
+;; hcom y k at a composite, likewise
+(define (hdiagSub)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (P : (path (Type 0) A B))
+     (j : dim)
+     (y : dim)
+     (k : dim)
+     (m : dim)
+     (u : (-> ((_ : dim)) (C A B P j))))
+    (sub
+      (C A B P j)
+      ((or (= y k) (= m 0)) (system ((= y k) (u y)) ((= m 0) (u k))))))
+  (lambda (A B P (j : dim) (y : dim) (k : dim) (m : dim) u)
+    (let
+      ((v : (C A B P j) (hcom y k (C A B P j) (((= m 0) (w) (u w))) (u y))))
+      (in-sub v))))
+
+;; a tube on the composite's own face j = 0 (there the type is B and the tube an ordinary line in B)
+(define (hface)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (P : (path (Type 0) A B))
+     (j : dim)
+     (u : (-> ((_ : dim) (holds (= j 0))) B))
+     (t : (sub (C A B P j) ((= j 0) (u 0 holds)))))
+    (C A B P j))
+  (lambda (A B P (j : dim) u t)
+    (hcom 0 1 (C A B P j) (((= j 0) (y) (u y holds))) (out-sub t))))
+
+(define (hfaceAt)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (P : (path (Type 0) A B))
+     (j : dim)
+     (u : (-> ((_ : dim) (holds (= j 0))) B))
+     (t : (sub (C A B P j) ((= j 0) (u 0 holds))))
+     (holds (= j 0)))
+    (path B (hface A B P j u t) (u 1 holds)))
+  (lambda (A B P (j : dim) u t (holds (= j 0))) (cube (_) (u 1 holds))))
+
+;; cap of an hcom in the composite is the hcom of the caps with the extra tubes the rule adds; here
+;; only its agreement with cap at the hcom's end m = 0 is stated
+(define (capH)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (P : (path (Type 0) A B))
+     (j : dim)
+     (m : dim)
+     (u : (-> ((_ : dim)) (C A B P j))))
+    A)
+  (lambda (A B P (j : dim) (m : dim) u)
+    (cap
+      0
+      1
+      A
+      (((= j 0) (z) (at P z)))
+      (hcom 0 1 (C A B P j) (((= m 0) (w) (u w))) (u 0)))))
+
+(define (capHm0)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (P : (path (Type 0) A B))
+     (j : dim)
+     (u : (-> ((_ : dim)) (C A B P j))))
+    (path A (capH A B P j 0 u) (cap 0 1 A (((= j 0) (z) (at P z))) (u 1))))
+  (lambda (A B P (j : dim) u) (cube (_) (capH A B P j 0 u))))
+
+;; coe of a box then cap vs the direct formula is not required definitionally; but coe r r of a box literal is the literal
+(define (coeBoxRR)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (P : (path (Type 0) A B))
+     (j : dim)
+     (y : dim)
+     (b : B))
+    (path (C A B P j) (coe y y (x) (C A B P j) (bc A B P j b)) (bc A B P j b)))
+  (lambda (A B P (j : dim) (y : dim) b) (cube (_) (bc A B P j b))))
+
+;; composite at dimensions given by variables equal under a hypothesis: box r s vs type at r' s'
+(define (boxHyp)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (P : (path (Type 0) A B))
+     (j : dim)
+     (r : dim)
+     (b : B)
+     (holds (= r 0)))
+    (hcom r 1 (Type 0) (((= j 0) (z) (at P z))) (at P r)))
+  (lambda (A B P (j : dim) (r : dim) b (holds (= r 0)))
+    (box 0 1 A (((= j 0) (z) (at P z) b)) (coe 1 0 (z) (at P z) b))))
+
+(define (capHyp)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (P : (path (Type 0) A B))
+     (j : dim)
+     (r : dim)
+     (t : (hcom r 1 (Type 0) (((= j 0) (z) (at P z))) (at P r)))
+     (holds (= r 0)))
+    A)
+  (lambda (A B P (j : dim) (r : dim) t (holds (= r 0)))
+    (cap 0 1 A (((= j 0) (z) (at P z))) t)))

@@ -1,0 +1,29 @@
+;; expect: reject TypeMismatch thm
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A call is one node with the same call under the same branch. The call has an argument more than the function has λs. It is `a` on the face alone.
+;; twin: accept/evaluation/OneCallUnderItsFaceAgain.core.antt; its `pastItsLambdas`; broken: the last use is off the face.
+(data (T) () () (Type 0) (a) (b))
+
+(define (then)
+  (-> ((_ : (path T a b)) (_ : dim) (_ : T)) T)
+  (lambda (q (r : dim))
+    (let ((c : (-> ((_ : T)) T) (lambda (u) (at q r)))) c)))
+
+(define (thm)
+  (->
+    ((p : (path T a b))
+     (i : dim)
+     (x : T)
+     (Q : (-> ((_ : T)) (Type 0)))
+     (_ : (Q a)))
+    T)
+  (lambda (p (i : dim) x Q q)
+    (let ((f : (-> ((_ : (path T a b)) (_ : dim) (_ : T)) T) then))
+      (let
+        ((on
+           :
+           (-> ((holds (= i 0))) (Q (f p i x)))
+           (lambda ((holds (= i 0))) q)))
+        (let ((off : (Q (f p i x)) q)) a)))))

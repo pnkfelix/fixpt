@@ -1,0 +1,65 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A definition used at level arguments is its body with those levels put for its parameters
+;; (docs/kernel/theory.md, row Δ1). Asked of the head of an applied path, of a cubical subtype and its
+;; elements, of a split, and of a stuck form whose boundary is met only later, under its face.
+
+(define (rU u) (path (Type (+ u 1)) (Type u) (Type u)) (cube (_) (Type u)))
+
+(define (viaHead u)
+  (-> ((i : dim)) (Type (+ u 1)))
+  (lambda ((i : dim)) (at (inst rU u) i)))
+
+(define (atAHead)
+  (-> ((i : dim)) (path (Type 6) ((inst viaHead 5) i) (Type 5)))
+  (lambda ((i : dim)) (cube (_) (Type 5))))
+
+(define (sub_ u)
+  (-> ((φ : cof)) (sub (Type (+ u 1)) (φ (Type u))))
+  (lambda ((φ : cof)) (in-sub (Type u))))
+
+(define (atOutS)
+  (-> ((φ : cof)) (path (Type 6) (out-sub ((inst sub_ 5) φ)) (Type 5)))
+  (lambda ((φ : cof)) (cube (_) (Type 5))))
+
+(define (out u)
+  (-> ((φ : cof) (_ : (sub (Type (+ u 1)) (φ (Type u))))) (Type (+ u 1)))
+  (lambda ((φ : cof) s) (out-sub s)))
+
+(define (atItsFace)
+  (-> ((s : (sub (Type 6) (#t (Type 5)))))
+    (path (Type 6) ((inst out 5) #t s) (Type 5)))
+  (lambda (s) (cube (_) (Type 5))))
+
+;; the value is made first (bound by a let), where φ is a variable, and compared under φ afterward
+(define (landsInItsExtent)
+  (-> ((φ : cof) (s : (sub (Type 6) (φ (Type 5)))))
+    (sub (Type 6) (φ (Type 5))))
+  (lambda ((φ : cof) s) (let ((y : (Type 6) ((inst out 5) φ s))) (in-sub y))))
+
+(define (out2 u)
+  (-> ((φ : cof)) (Type (+ u 1)))
+  (lambda ((φ : cof)) (out-sub ((inst sub_ u) φ))))
+
+(define (atOut2)
+  (-> ((φ : cof)) (path (Type 6) ((inst out2 5) φ) (Type 5)))
+  (lambda ((φ : cof)) (cube (_) (Type 5))))
+
+(define (viaSplit u) (Type (+ u 1)) (system (#t (Type u))))
+
+(define (atASplit)
+  (path (Type 6) (inst viaSplit 5) (Type 5))
+  (cube (_) (Type 5)))
+
+(define (appl u)
+  (-> ((_ : (path (Type (+ u 1)) (Type u) (Type u))) (i : dim))
+    (Type (+ u 1)))
+  (lambda (p (i : dim)) (at p i)))
+
+;; the value is made first (bound by a let), where i is a variable, and compared under i's faces afterward
+(define (meetsItsFaceLater)
+  (-> ((p : (path (Type 6) (Type 5) (Type 5))) (i : dim))
+    (sub (Type 6) ((or (= i 0) (= i 1)) (Type 5))))
+  (lambda (p (i : dim)) (let ((y : (Type 6) ((inst appl 5) p i))) (in-sub y))))

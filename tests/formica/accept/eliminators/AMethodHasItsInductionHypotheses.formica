@@ -1,0 +1,25 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A constructor with two recursive fields: its method takes an induction hypothesis for each.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Empty) () () (Type 0))
+
+(data (Unit) () () (Type 0) (tt))
+
+(data (Id) ((A : (Type 0)) (a : A)) ((_ : A)) (Type 0) (refl (target a)))
+
+(define (IsZero)
+  (-> ((_ : ℕ)) (Type 0))
+  (lambda (k)
+    ((eliminator ℕ 1) (lambda (_) (Type 0)) Unit (lambda (_ _) Empty) k)))
+
+(data (M3) () () (Type 0) (leaf3) (node3 (_ : M3) (_ : M3)))
+
+(define (size)
+  (-> ((_ : M3)) ℕ)
+  (lambda (t)
+    ((eliminator M3 0) (lambda (_) ℕ) zero (lambda (l hl r hr) (suc hl)) t)))

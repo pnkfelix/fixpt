@@ -1,0 +1,24 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Type (1 ⊔ (α+1)) ≡ Type (α+1): levels are compared in saturated max-plus
+;; normal form (docs/kernel/core.md "Universes"; level.rs), so the two are the same universe.
+
+(define (same α) (Type (+ (+ α 1) 1)) (Type (max 1 (+ α 1))))
+
+;; used as a type: a variable of the one is accepted at the other
+(define (coerce α)
+  (-> ((_ : (Type (max 1 (+ α 1))))) (Type (+ α 1)))
+  (lambda (A) A))
+
+;; ⊔ is commutative, associative and idempotent; succ distributes
+(define (acu α β γ)
+  (-> ((_ : (Type (+ (max α (max β γ)) 1))))
+    (Type (max (+ γ 1) (+ β 1) (+ α 1) (+ α 1))))
+  (lambda (A) A))
+
+;; Type ℓ : Type (ℓ + 1), and Π lands at the ⊔ of domain and codomain
+(define (piLevel α β)
+  (Type (+ (max α β) 1))
+  (-> ((A : (Type α)) (B : (Type β))) (Type (max α β))))

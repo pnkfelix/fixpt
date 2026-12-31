@@ -1,0 +1,20 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K1
+;; theory: J9.q, P4.e
+;; twin: accept/theory/J9CongruenceAtACubeApplied.core.antt; broken: on the right the two dimensions stand in the other order
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J9: equals for equals. The dimensions are compared place by place, not as
+;; a set.
+
+(define (claim)
+  (->
+    ((A : (Type 0))
+     (s : (ext (i j) A))
+     (i : dim)
+     (j : dim)
+     (k : dim)
+     (holds (= j k)))
+    (path A (at s i j) (at (the (ext (i j) A) s) k i)))
+  (lambda (A s (i : dim) (j : dim) (k : dim) (holds (= j k)))
+    (cube (_) (at s i j))))

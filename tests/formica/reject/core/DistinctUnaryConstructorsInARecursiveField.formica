@@ -1,0 +1,12 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; As DistinctConstructorsInARecursiveField with constructors that take a field: left t and right
+;; t agree in arity and in their field and differ in the constructor.
+
+(data (Walk) () () (Type 0) (stop) (left (_ : Walk)) (right (_ : Walk)))
+
+(define (bad)
+  (path Walk (left (left stop)) (left (right stop)))
+  (cube (_) (left (left stop))))

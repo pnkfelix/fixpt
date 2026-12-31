@@ -1,0 +1,18 @@
+;; expect: reject TypeMismatch h
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; What G gave for U {0} must not be given for U {1}. U {0} and U {1} are different types (rigid heads at different levels).
+(data (U α) () () (Type 1) (u))
+
+(define (G) (-> ((_ : (Type 1))) (Type 1)) (lambda (X) (-> ((_ : X)) X)))
+
+(define (h)
+  (-> ((Q : (-> ((_ : (Type 1))) (Type 0))) (_ : (-> ((X : (Type 1))) (Q X))))
+    (Q (-> ((_ : (inst U 0))) (inst U 0))))
+  (lambda (Q qq)
+    (let ((a : (Q (-> ((_ : (inst U 0))) (inst U 0))) (qq (G (inst U 0)))))
+      (let ((b : (Q (-> ((_ : (inst U 0))) (inst U 0))) (qq (G (inst U 0)))))
+        (let
+          ((c : (Q (-> ((_ : (inst U 0))) (inst U 0))) (qq (G (inst U 0)))))
+          (qq (G (inst U 1))))))))

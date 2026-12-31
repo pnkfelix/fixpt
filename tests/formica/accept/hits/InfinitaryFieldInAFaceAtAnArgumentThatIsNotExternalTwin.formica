@@ -1,0 +1,18 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; In cell's first face g's argument is a term over ℕ alone, an external term: it holds neither W nor a recursive field.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (W) () () (Type 0)
+  (leaf)
+  (cell
+    (g : (-> ((_ : ℕ)) W))
+    (w : W)
+    (i : dim)
+    ((= i 0) (g ((the (-> ((_ : ℕ)) ℕ) (lambda (_) zero)) zero)))
+    ((= i 1) leaf)))
+
+(define (use) W leaf)

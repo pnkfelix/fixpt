@@ -1,0 +1,44 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K3
+;; theory: HU2, 16.3
+;; twin: accept/theory/HU2BothEndsAreTheLinesVariable.core.antt; broken: the face for the two ends is left out of P
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-universe.md, 16.3 "A trap": Angiuli's App. B p. 164 prints the face for the
+;; two ends with "(x # s, s′)". Read as "x does not occur" and taken as an unconditional equation,
+;; at s = s' = x the face is left out of P, and the rule then states the claim below.
+
+(define (claim α)
+  (->
+    ((r : dim)
+     (r* : dim)
+     (b : (-> ((x : dim) (z : dim) (holds (= z x))) (Type α)))
+     (m : (hcom r r (Type α) () (b r r holds))))
+    (path
+      (hcom r* r* (Type α) () (b r* r* holds))
+      (coe r r* (x) (hcom x x (Type α) () (b x x holds)) m)
+      (box
+        r*
+        r*
+        (b r* r* holds)
+        ()
+        (hcom
+          r*
+          r*
+          (b r* r* holds)
+          (((= r r*)
+            (v3)
+            (hcom r v3 (b r r holds) () (cap r r (b r r holds) () m))))
+          (hcom
+            r
+            r*
+            (b r* r* holds)
+            ()
+            (coe
+              r
+              r*
+              (x2)
+              (b x2 x2 holds)
+              (hcom r r (b r r holds) () (cap r r (b r r holds) () m))))))))
+  (lambda ((r : dim) (r* : dim) b m)
+    (cube (_) (coe r r* (x) (hcom x x (Type α) () (b x x holds)) m))))

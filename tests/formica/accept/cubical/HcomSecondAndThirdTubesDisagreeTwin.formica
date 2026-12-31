@@ -1,0 +1,26 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The second and third tubes are two terms, and one where j = 0 and k = 0. The first never holds with them. Each is the
+;; cap at 0 (docs/kernel/theory.md, H1).
+;; Twin of reject/cubical/HcomSecondAndThirdTubesDisagree.core.antt.
+
+(define (good)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (w : (ext (x y) A ((= x 0) a)))
+     (i : dim)
+     (j : dim)
+     (k : dim))
+    A)
+  (lambda (A a w (i : dim) (j : dim) (k : dim))
+    (hcom
+      0
+      1
+      A
+      (((and (= i 0) (= j 1) (= k 1)) (_) a)
+       ((= j 0) (z) (at w z k))
+       ((= k 0) (z) (at w z j)))
+      a)))

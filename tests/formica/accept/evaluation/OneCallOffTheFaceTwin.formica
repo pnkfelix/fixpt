@@ -1,0 +1,31 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The twin of reject/evaluation/OneCallOffTheFace: the last use is under the face too.
+(data (T) () () (Type 0) (a) (b))
+
+(define (id) (-> ((_ : T)) T) (lambda (x) x))
+
+(define (thm)
+  (-> ((p : (path T a b)) (i : dim) (Q : (-> ((_ : T)) (Type 0))) (_ : (Q a)))
+    T)
+  (lambda (p (i : dim) Q q)
+    (let ((x : T (at p i)))
+      (let ((f : (-> ((_ : T)) T) id))
+        (let
+          ((computes-x
+             :
+             (-> ((holds (= i 0))) (Q (f x)))
+             (lambda ((holds (= i 0))) q)))
+          (let
+            ((on
+               :
+               (-> ((holds (= i 0))) (Q (f x)))
+               (lambda ((holds (= i 0))) q)))
+            (let
+              ((again
+                 :
+                 (-> ((holds (= i 0))) (Q (f x)))
+                 (lambda ((holds (= i 0))) q)))
+              a)))))))

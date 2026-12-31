@@ -1,0 +1,14 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; One extension type of two dimensions has their diagonal for a face (docs/kernel/theory.md, row P4), and an
+;; extension type inside another has faces over its own dimension.
+
+(define (good)
+  (-> ((A : (Type 0)) (u : A)) (Type 0))
+  (lambda (A u) (ext (i j) A ((= j i) u))))
+
+(define (nested)
+  (-> ((A : (Type 0)) (u : A)) (Type 0))
+  (lambda (A u) (ext (i) (ext (j) A ((= j 0) u)))))

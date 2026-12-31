@@ -1,0 +1,60 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; hcom at a PLAIN one-constructor wrapper `data Wrap where w : S¹ → Wrap` (no dimension parameter, no indices; docs/kernel/kan-data.md "Composition") is structural, computes THROUGH `w`, and composes the field by hcom AT S¹. `throughW` pins that at a variable dimension, against the composite at S¹ named through a type variable. Unwrapping hands back `hcom 0 1 S¹ […] (loop i)` (`unwrapIs`) with its endpoints intact (`twice`).
+
+(data (S¹) () () (Type 0)
+  (base)
+  (loop (i : dim) ((= i 0) base) ((= i 1) base)))
+
+(data (Wrap) () () (Type 0) (w (_ : S¹)))
+
+(define (unwrap)
+  (-> ((_ : Wrap)) S¹)
+  (lambda (x) ((eliminator Wrap 0) (lambda (_) S¹) (lambda (s) s) x)))
+
+;; a composite formed at a type VARIABLE, to name "hcom at S¹" (refused written directly)
+(define (hc)
+  (-> ((T : (Type 0)) (x : T) (p : (path T x x))) (path T x x))
+  (lambda (T x p)
+    (cube (i) (hcom 0 1 T (((= i 0) (j) x) ((= i 1) (j) (at p j))) (at p i)))))
+
+;; "loop · loop" composed through Wrap: admitted, because Wrap is plain
+(define (twiceW)
+  (path Wrap (w base) (w base))
+  (cube
+    (i)
+    (hcom
+      0
+      1
+      Wrap
+      (((= i 0) (j) (w base)) ((= i 1) (j) (w (loop j))))
+      (w (loop i)))))
+
+;; the structural rule went through `w` and composed its field at S¹, at a variable i
+(define (throughW)
+  (-> ((i : dim))
+    (path Wrap (at twiceW i) (w (at (hc S¹ base (cube (j) (loop j))) i))))
+  (lambda ((i : dim)) (cube (_) (at twiceW i))))
+
+(define (unwrapIs)
+  (-> ((i : dim))
+    (path S¹ (unwrap (at twiceW i)) (at (hc S¹ base (cube (j) (loop j))) i)))
+  (lambda ((i : dim)) (cube (_) (unwrap (at twiceW i)))))
+
+(define (twice) (path S¹ base base) (cube (i) (unwrap (at twiceW i))))
+
+;; the eliminator of S¹ (into the universe) applied to the stuck composite at a variable i: a neutral
+;; TYPE, formed and abstracted over without computing anything at S¹
+(define (Code)
+  (-> ((_ : S¹)) (Type 0))
+  (lambda (s) ((eliminator S¹ 1) (lambda (_) (Type 0)) S¹ (cube (_) S¹) s)))
+
+(define (CodeAlong)
+  (-> ((i : dim)) (Type 0))
+  (lambda ((i : dim)) (Code (at twice i))))
+
+(define (ends)
+  (path (Type 0) (CodeAlong 0) (CodeAlong 1))
+  (cube (i) (CodeAlong i)))

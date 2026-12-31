@@ -1,0 +1,14 @@
+;; expect: reject TypeMismatch bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; part {5} φ * is Type 5 (docs/kernel/theory.md, row Δ1): the level argument goes under the λ over a proof. So an
+;; element of Type w, bad's own parameter, is not one of it.
+
+(define (part u)
+  (-> ((φ : cof) (holds φ)) (Type (+ u 1)))
+  (lambda ((φ : cof) (holds φ)) (Type u)))
+
+(define (bad w)
+  (-> ((φ : cof) (holds φ) (_ : (Type w))) ((inst part 5) φ holds))
+  (lambda ((φ : cof) (holds φ) X) X))

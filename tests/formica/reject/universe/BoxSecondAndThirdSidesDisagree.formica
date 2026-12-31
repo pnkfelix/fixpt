@@ -1,0 +1,49 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The sides of a box agree PAIRWISE, each pair where both faces hold (docs/kernel/universe.md "Formal composite
+;; types"). The tubes are a V line over the constant function K, as in reject/universe/BoxSidesDisagreeOnlyPairwise, so
+;; `true` and `false` both coerce back to the cap, `true`. The first side never holds with the others. The second and
+;; third differ where j = 0 and k = 0.
+;; Accepted with sides that are one where j = 0 and k = 0: accept/universe/BoxSecondAndThirdSidesDisagreeTwin.core.antt.
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (K) (-> ((_ : Bool)) Bool) (lambda (_) true))
+
+(define (IsEquivK)
+  (Type 0)
+  (-> ((b : Bool)) ((inst is-contr 0) ((inst fiber 0) Bool Bool K b))))
+
+(define (kEquiv)
+  (-> ((_ : IsEquivK)) ((inst equiv 0) Bool Bool))
+  (lambda (c) (product (0 K) (1 c))))
+
+(define (uaK)
+  (-> ((_ : IsEquivK)) (path (Type 0) Bool Bool))
+  (lambda (c) (cube (x) (V x Bool Bool (kEquiv c)))))
+
+(define (FK)
+  (-> ((_ : IsEquivK) (i : dim) (j : dim) (k : dim)) (Type 0))
+  (lambda (c (i : dim) (j : dim) (k : dim))
+    (hcom
+      1
+      0
+      (Type 0)
+      (((and (= i 0) (= j 1) (= k 1)) (z) (at (uaK c) z))
+       ((= j 0) (z) (at (uaK c) z))
+       ((= k 0) (z) (at (uaK c) z)))
+      Bool)))
+
+(define (bad)
+  (-> ((c : IsEquivK) (i : dim) (j : dim) (k : dim)) (FK c i j k))
+  (lambda (c (i : dim) (j : dim) (k : dim))
+    (box
+      1
+      0
+      Bool
+      (((and (= i 0) (= j 1) (= k 1)) (z) (at (uaK c) z) true)
+       ((= j 0) (z) (at (uaK c) z) true)
+       ((= k 0) (z) (at (uaK c) z) false))
+      true)))

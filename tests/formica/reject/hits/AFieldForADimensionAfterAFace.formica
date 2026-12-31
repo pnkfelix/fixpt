@@ -1,0 +1,16 @@
+;; expect: reject IllSorted D
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A constructor's field cannot stand for a dimension in a later field's type, though the same text stood rightly in an earlier face.
+
+(data (N) () () (Type 0) (z) (s (_ : N)))
+
+(axiom (P) (-> ((_ : N)) (Type 0)))
+
+(axiom (p) (path N z z))
+
+(data (D) () () (Type 0)
+  (c (_ : N))
+  (q (i : dim) ((= i 0) (c (at p i))))
+  (d (n : N) (_ : (P (at p n)))))

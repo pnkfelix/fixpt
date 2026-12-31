@@ -1,0 +1,9 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; One definition at one level is one type.
+
+(define (N α) (Type (+ α 2)) (path (Type (+ α 1)) (Type α) (Type α)))
+
+(define (ok) (-> ((_ : (inst N 0))) (inst N 0)) (lambda (p) p))

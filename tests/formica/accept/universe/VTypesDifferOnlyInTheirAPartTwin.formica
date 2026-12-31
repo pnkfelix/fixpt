@@ -1,0 +1,40 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; One A part, one B part, and two names for one equivalence.
+
+(data (One) () () (Type 0) (one))
+
+(define (fromOne)
+  ((inst equiv 0) (-> ((_ : One)) (productof)) (productof))
+  (product
+    (0 (lambda (_) (product)))
+    (1
+      (lambda (y)
+        (product
+          (0 (product (0 (lambda (_) (product))) (1 (cube (_) (product)))))
+          (1
+            (lambda (f)
+              (cube
+                (_)
+                (product (0 (lambda (_) (product))) (1 (cube (_) (product))))))))))))
+
+(define (again)
+  ((inst equiv 0) (-> ((_ : One)) (productof)) (productof))
+  (product
+    (0 (lambda (_) (product)))
+    (1
+      (lambda (y)
+        (product
+          (0 (product (0 (lambda (_) (product))) (1 (cube (_) (product)))))
+          (1
+            (lambda (f)
+              (cube
+                (_)
+                (product (0 (lambda (_) (product))) (1 (cube (_) (product))))))))))))
+
+(define (ok)
+  (-> ((i : dim) (_ : (V i (-> ((_ : One)) (productof)) (productof) fromOne)))
+    (V i (-> ((_ : One)) (productof)) (productof) again))
+  (lambda ((i : dim) t) t))

@@ -1,0 +1,22 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The same argument on both sides.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Vec) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (vnil (target zero))
+  (vcons (m : ℕ) (_ : A) (_ : (Vec m)) (target (suc m))))
+
+(define (ok)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (xs : (Vec (A 0) zero))
+     (ys : (Vec (A 0) zero)))
+    (path
+      (Vec (A 1) zero)
+      (tcoe 0 1 (z) (Vec (A z)) (zero) ys)
+      (tcoe 0 1 (z) (Vec (A z)) (zero) ys)))
+  (lambda (A xs ys) (cube (_) (tcoe 0 1 (z) (Vec (A z)) (zero) ys))))

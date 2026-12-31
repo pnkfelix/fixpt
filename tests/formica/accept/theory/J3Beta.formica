@@ -1,0 +1,11 @@
+;; expect: accept
+;; stage: K1
+;; theory: J3.i, J3.e, J3.β
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row J3: abstraction over a dimension, application to one, and β.
+
+(define (row)
+  (-> ((A : (Type 0)) (f : (-> ((_ : dim) (_ : dim)) A)) (r : dim))
+    (path A ((the (-> ((_ : dim)) A) (lambda ((i : dim)) (f i i))) r) (f r r)))
+  (lambda (A f (r : dim)) (cube (_) (f r r))))

@@ -1,0 +1,97 @@
+;; expect: accept
+;; stage: K2a
+;; nf: t2
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Evaluation — the postponed replay of argument frames over a glued value (docs/kernel/
+;; has the theory; this is the bulk append):
+;; a postponed spine replay meets a GLUED head that already carries one frame
+;; (k3 a), with two more argument frames to apply: one node, one postponement from offset 1.
+;; Then the same nested once more (the target of the postponement is itself such a replay).
+(data (N) () () (Type 0) (z) (s (_ : N)))
+
+(define (k3) (-> ((_ : N) (_ : N) (_ : N)) N) (lambda (a b c) b))
+
+(define (ap) (-> ((A : (Type 0)) (_ : A)) A) (lambda (A x) x))
+
+(define (t2)
+  (-> ((_ : N) (_ : N)) N)
+  (lambda (a b) (ap (-> ((_ : N) (_ : N)) N) (k3 a) b (s a))))
+
+(define (t2Eq)
+  (-> ((a : N) (b : N)) (path N (t2 a b) b))
+  (lambda (a b) (cube (_) b)))
+
+(define (t2c) (path N (t2 z (s z)) (s z)) (cube (_) (s z)))
+
+(define (t3)
+  (-> ((_ : N) (_ : N) (_ : N)) N)
+  (lambda (a b c)
+    (ap
+      (-> ((_ : N) (_ : N)) N)
+      (ap (-> ((_ : N) (_ : N) (_ : N)) N) k3 a)
+      b
+      c)))
+
+(define (t3Eq)
+  (-> ((a : N) (b : N) (c : N)) (path N (t3 a b c) (k3 a b c)))
+  (lambda (a b c) (cube (_) b)))
+
+;; glued against glued with different spines that agree only after unfolding
+(define (t4)
+  (-> ((a : N) (b : N)) (path N (t3 a b a) (t2 (s a) b)))
+  (lambda (a b) (cube (_) b)))
+
+;; a projection between two argument runs
+(define (t5)
+  (->
+    ((N : (Type 0))
+     (h
+       :
+       (-> ((_ : N) (_ : N))
+         (productof (fst (-> ((_ : N) (_ : N)) N)) (snd N))))
+     (a : N)
+     (b : N)
+     (c : N)
+     (d : N))
+    N)
+  (lambda (N h a b c d)
+    ((extract
+       (ap
+         (-> ((_ : N) (_ : N))
+           (productof (fst (-> ((_ : N) (_ : N)) N)) (snd N)))
+         h
+         a
+         b)
+       fst)
+     c
+     d)))
+
+(define (t5Eq)
+  (->
+    ((N : (Type 0))
+     (h
+       :
+       (-> ((_ : N) (_ : N))
+         (productof (fst (-> ((_ : N) (_ : N)) N)) (snd N))))
+     (a : N)
+     (b : N)
+     (c : N)
+     (d : N))
+    (path N (t5 N h a b c d) ((extract (h a b) fst) c d)))
+  (lambda (N h a b c d) (cube (_) ((extract (h a b) fst) c d))))
+
+;; a λ head inside the replay taking both remaining frames through inst_tele, then ι through it
+(data (Pair) () () (Type 0) (mk (_ : N) (_ : N)))
+
+(define (first)
+  (-> ((_ : Pair)) N)
+  (lambda (p) ((eliminator Pair 0) (lambda (_) N) (lambda (x y) x) p)))
+
+(define (t7)
+  (-> ((_ : N) (_ : N)) Pair)
+  (lambda (a b) (ap (-> ((_ : N) (_ : N)) Pair) (lambda (x y) (mk x y)) a b)))
+
+(define (t7Eq)
+  (-> ((a : N) (b : N)) (path N (first (t7 a b)) a))
+  (lambda (a b) (cube (_) a)))

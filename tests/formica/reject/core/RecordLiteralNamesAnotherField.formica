@@ -1,0 +1,12 @@
+;; expect: reject FieldMismatch bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; record {f₁ = t₁; …} ⇐ {g₁ : A₁; …} requires the same field names in the same order
+;; (docs/kernel/core.md, the record introduction rule). The literal's one field is called y and
+;; the type's x. Projection computes by name, so (record {y = a}).x would be stuck or worse.
+;; Twin: accept/core/RecordLiteralNamesAnotherFieldTwin.core.antt.
+
+(define (bad)
+  (-> ((A : (Type 0)) (_ : A)) (productof (x A)))
+  (lambda (A a) (product (y a))))

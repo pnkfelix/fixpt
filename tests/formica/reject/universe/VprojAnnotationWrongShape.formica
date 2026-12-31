@@ -1,0 +1,33 @@
+;; expect: reject TypeMismatch bad
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The equivalence a vproj carries is CHECKED at the kernel's Equiv A B (for the carried A, B) —
+;; the whole structure, a function together with a proof that its fibers are contractible
+;; (docs/kernel/universe.md "The equivalence structure", "V types") — before its value is compared
+;; with the type's e. A record whose first field is the right function e.0 but whose second field
+;; is tt : Unit has type (A → B) × Unit, not Equiv A B, and is refused for its type. (As
+;; reject/universe/VprojAnnotationNotAnEquiv.core.antt's bare function is; this one has the right first
+;; projection, so a comparison that looked only at .0 — all that vproj's β rule uses — would let it
+;; through.) The ascription is no longer needed (the equivalence is checked, not inferred) and is
+;; kept to show it does not help: the ascribed type itself is not Equiv A B.
+
+(data (Unit) () () (Type 0) (tt))
+
+(define (bad)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (i : dim)
+     (_ : (V i A B e)))
+    B)
+  (lambda (A B e (i : dim) t)
+    (vproj
+      i
+      A
+      B
+      (the
+        (productof (0 (-> ((_ : A)) B)) (1 Unit))
+        (product (0 (extract e 0)) (1 tt)))
+      t)))

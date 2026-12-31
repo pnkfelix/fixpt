@@ -1,0 +1,794 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The nearby text that is well typed.
+
+(data (N) () () (Type 0) (z) (s (_ : N)))
+
+(define (add)
+  (-> ((_ : N) (_ : N)) N)
+  (lambda (m n) ((eliminator N 0) (lambda (_) N) n (lambda (_ h) (s h)) m)))
+
+(axiom (P) (-> ((_ : N)) (Type 0)))
+
+(axiom (f)
+  (->
+    ((x0 : N)
+     (x1 : N)
+     (x2 : N)
+     (x3 : N)
+     (x4 : N)
+     (x5 : N)
+     (x6 : N)
+     (x7 : N)
+     (x8 : N)
+     (x9 : N)
+     (x10 : N)
+     (x11 : N)
+     (x12 : N)
+     (x13 : N)
+     (x14 : N)
+     (x15 : N)
+     (x16 : N)
+     (x17 : N)
+     (x18 : N)
+     (x19 : N)
+     (x20 : N)
+     (x21 : N)
+     (x22 : N)
+     (x23 : N)
+     (x24 : N)
+     (x25 : N)
+     (x26 : N)
+     (x27 : N)
+     (x28 : N)
+     (x29 : N)
+     (x30 : N)
+     (x31 : N)
+     (x32 : N)
+     (x33 : N)
+     (x34 : N)
+     (x35 : N)
+     (x36 : N)
+     (x37 : N)
+     (x38 : N)
+     (x39 : N)
+     (x40 : N)
+     (x41 : N)
+     (x42 : N)
+     (x43 : N)
+     (x44 : N)
+     (x45 : N)
+     (x46 : N)
+     (x47 : N)
+     (x48 : N)
+     (x49 : N)
+     (x50 : N)
+     (x51 : N)
+     (x52 : N)
+     (x53 : N)
+     (x54 : N)
+     (x55 : N)
+     (x56 : N)
+     (x57 : N)
+     (x58 : N)
+     (x59 : N)
+     (x60 : N)
+     (x61 : N)
+     (x62 : N)
+     (x63 : N)
+     (x64 : N)
+     (x65 : N)
+     (x66 : N)
+     (x67 : N)
+     (x68 : N)
+     (x69 : N)
+     (x70 : N)
+     (x71 : N)
+     (x72 : N)
+     (x73 : N)
+     (x74 : N)
+     (x75 : N)
+     (x76 : N)
+     (x77 : N)
+     (x78 : N)
+     (x79 : N)
+     (x80 : N)
+     (x81 : N)
+     (x82 : N)
+     (x83 : N)
+     (x84 : N)
+     (x85 : N)
+     (x86 : N)
+     (x87 : N)
+     (x88 : N)
+     (x89 : N)
+     (x90 : N)
+     (x91 : N)
+     (x92 : N)
+     (x93 : N)
+     (x94 : N)
+     (x95 : N)
+     (x96 : N)
+     (x97 : N)
+     (x98 : N)
+     (x99 : N)
+     (x100 : N)
+     (x101 : N)
+     (x102 : N)
+     (x103 : N)
+     (x104 : N)
+     (x105 : N)
+     (x106 : N)
+     (x107 : N)
+     (x108 : N)
+     (x109 : N)
+     (x110 : N)
+     (x111 : N)
+     (x112 : N)
+     (x113 : N)
+     (x114 : N)
+     (x115 : N)
+     (x116 : N)
+     (x117 : N)
+     (x118 : N)
+     (x119 : N)
+     (x120 : N)
+     (x121 : N)
+     (x122 : N)
+     (x123 : N)
+     (x124 : N)
+     (x125 : N)
+     (x126 : N)
+     (x127 : N)
+     (x128 : N)
+     (x129 : N)
+     (x130 : N)
+     (x131 : N)
+     (x132 : N)
+     (x133 : N)
+     (x134 : N)
+     (x135 : N)
+     (x136 : N)
+     (x137 : N)
+     (x138 : N)
+     (x139 : N)
+     (x140 : N)
+     (x141 : N)
+     (x142 : N)
+     (x143 : N)
+     (x144 : N)
+     (x145 : N)
+     (x146 : N)
+     (x147 : N)
+     (x148 : N)
+     (x149 : N)
+     (x150 : N)
+     (x151 : N)
+     (x152 : N)
+     (x153 : N)
+     (x154 : N)
+     (x155 : N)
+     (x156 : N)
+     (x157 : N)
+     (x158 : N)
+     (x159 : N)
+     (x160 : N)
+     (x161 : N)
+     (x162 : N)
+     (x163 : N)
+     (x164 : N)
+     (x165 : N)
+     (x166 : N)
+     (x167 : N)
+     (x168 : N)
+     (x169 : N)
+     (x170 : N)
+     (x171 : N)
+     (x172 : N)
+     (x173 : N)
+     (x174 : N)
+     (x175 : N)
+     (x176 : N)
+     (x177 : N)
+     (x178 : N)
+     (x179 : N)
+     (x180 : N)
+     (x181 : N)
+     (x182 : N)
+     (x183 : N)
+     (x184 : N)
+     (x185 : N)
+     (x186 : N)
+     (x187 : N)
+     (x188 : N)
+     (x189 : N)
+     (x190 : N)
+     (x191 : N)
+     (x192 : N))
+    (P
+      (add
+        x192
+        (add
+          x191
+          (add
+            x190
+            (add
+              x189
+              (add
+                x188
+                (add
+                  x187
+                  (add
+                    x186
+                    (add
+                      x185
+                      (add
+                        x184
+                        (add
+                          x183
+                          (add
+                            x182
+                            (add
+                              x181
+                              (add
+                                x180
+                                (add
+                                  x179
+                                  (add
+                                    x178
+                                    (add
+                                      x177
+                                      (add
+                                        x176
+                                        (add
+                                          x175
+                                          (add
+                                            x174
+                                            (add
+                                              x173
+                                              (add
+                                                x172
+                                                (add
+                                                  x171
+                                                  (add
+                                                    x170
+                                                    (add
+                                                      x169
+                                                      (add
+                                                        x168
+                                                        (add
+                                                          x167
+                                                          (add
+                                                            x166
+                                                            (add
+                                                              x165
+                                                              (add
+                                                                x164
+                                                                (add
+                                                                  x163
+                                                                  (add
+                                                                    x162
+                                                                    (add
+                                                                      x161
+                                                                      (add
+                                                                        x160
+                                                                        (add
+                                                                          x159
+                                                                          (add
+                                                                            x158
+                                                                            (add
+                                                                              x157
+                                                                              (add
+                                                                                x156
+                                                                                (add
+                                                                                  x155
+                                                                                  (add
+                                                                                    x154
+                                                                                    (add
+                                                                                      x153
+                                                                                      (add
+                                                                                        x152
+                                                                                        (add
+                                                                                          x151
+                                                                                          (add
+                                                                                            x150
+                                                                                            (add
+                                                                                              x149
+                                                                                              (add
+                                                                                                x148
+                                                                                                (add
+                                                                                                  x147
+                                                                                                  (add
+                                                                                                    x146
+                                                                                                    (add
+                                                                                                      x145
+                                                                                                      (add
+                                                                                                        x144
+                                                                                                        (add
+                                                                                                          x143
+                                                                                                          (add
+                                                                                                            x142
+                                                                                                            (add
+                                                                                                              x141
+                                                                                                              (add
+                                                                                                                x140
+                                                                                                                (add
+                                                                                                                  x139
+                                                                                                                  (add
+                                                                                                                    x138
+                                                                                                                    (add
+                                                                                                                      x137
+                                                                                                                      (add
+                                                                                                                        x136
+                                                                                                                        (add
+                                                                                                                          x135
+                                                                                                                          (add
+                                                                                                                            x134
+                                                                                                                            (add
+                                                                                                                              x133
+                                                                                                                              (add
+                                                                                                                                x132
+                                                                                                                                (add
+                                                                                                                                  x131
+                                                                                                                                  (add
+                                                                                                                                    x130
+                                                                                                                                    (add
+                                                                                                                                      x129
+                                                                                                                                      (add
+                                                                                                                                        x128
+                                                                                                                                        (add
+                                                                                                                                          x127
+                                                                                                                                          (add
+                                                                                                                                            x126
+                                                                                                                                            (add
+                                                                                                                                              x125
+                                                                                                                                              (add
+                                                                                                                                                x124
+                                                                                                                                                (add
+                                                                                                                                                  x123
+                                                                                                                                                  (add
+                                                                                                                                                    x122
+                                                                                                                                                    (add
+                                                                                                                                                      x121
+                                                                                                                                                      (add
+                                                                                                                                                        x120
+                                                                                                                                                        (add
+                                                                                                                                                          x119
+                                                                                                                                                          (add
+                                                                                                                                                            x118
+                                                                                                                                                            (add
+                                                                                                                                                              x117
+                                                                                                                                                              (add
+                                                                                                                                                                x116
+                                                                                                                                                                (add
+                                                                                                                                                                  x115
+                                                                                                                                                                  (add
+                                                                                                                                                                    x114
+                                                                                                                                                                    (add
+                                                                                                                                                                      x113
+                                                                                                                                                                      (add
+                                                                                                                                                                        x112
+                                                                                                                                                                        (add
+                                                                                                                                                                          x111
+                                                                                                                                                                          (add
+                                                                                                                                                                            x110
+                                                                                                                                                                            (add
+                                                                                                                                                                              x109
+                                                                                                                                                                              (add
+                                                                                                                                                                                x108
+                                                                                                                                                                                (add
+                                                                                                                                                                                  x107
+                                                                                                                                                                                  (add
+                                                                                                                                                                                    x106
+                                                                                                                                                                                    (add
+                                                                                                                                                                                      x105
+                                                                                                                                                                                      (add
+                                                                                                                                                                                        x104
+                                                                                                                                                                                        (add
+                                                                                                                                                                                          x103
+                                                                                                                                                                                          (add
+                                                                                                                                                                                            x102
+                                                                                                                                                                                            (add
+                                                                                                                                                                                              x101
+                                                                                                                                                                                              (add
+                                                                                                                                                                                                x100
+                                                                                                                                                                                                (add
+                                                                                                                                                                                                  x99
+                                                                                                                                                                                                  (add
+                                                                                                                                                                                                    x98
+                                                                                                                                                                                                    (add
+                                                                                                                                                                                                      x97
+                                                                                                                                                                                                      (add
+                                                                                                                                                                                                        x96
+                                                                                                                                                                                                        (add
+                                                                                                                                                                                                          x95
+                                                                                                                                                                                                          (add
+                                                                                                                                                                                                            x94
+                                                                                                                                                                                                            (add
+                                                                                                                                                                                                              x93
+                                                                                                                                                                                                              (add
+                                                                                                                                                                                                                x92
+                                                                                                                                                                                                                (add
+                                                                                                                                                                                                                  x91
+                                                                                                                                                                                                                  (add
+                                                                                                                                                                                                                    x90
+                                                                                                                                                                                                                    (add
+                                                                                                                                                                                                                      x89
+                                                                                                                                                                                                                      (add
+                                                                                                                                                                                                                        x88
+                                                                                                                                                                                                                        (add
+                                                                                                                                                                                                                          x87
+                                                                                                                                                                                                                          (add
+                                                                                                                                                                                                                            x86
+                                                                                                                                                                                                                            (add
+                                                                                                                                                                                                                              x85
+                                                                                                                                                                                                                              (add
+                                                                                                                                                                                                                                x84
+                                                                                                                                                                                                                                (add
+                                                                                                                                                                                                                                  x83
+                                                                                                                                                                                                                                  (add
+                                                                                                                                                                                                                                    x82
+                                                                                                                                                                                                                                    (add
+                                                                                                                                                                                                                                      x81
+                                                                                                                                                                                                                                      (add
+                                                                                                                                                                                                                                        x80
+                                                                                                                                                                                                                                        (add
+                                                                                                                                                                                                                                          x79
+                                                                                                                                                                                                                                          (add
+                                                                                                                                                                                                                                            x78
+                                                                                                                                                                                                                                            (add
+                                                                                                                                                                                                                                              x77
+                                                                                                                                                                                                                                              (add
+                                                                                                                                                                                                                                                x76
+                                                                                                                                                                                                                                                (add
+                                                                                                                                                                                                                                                  x75
+                                                                                                                                                                                                                                                  (add
+                                                                                                                                                                                                                                                    x74
+                                                                                                                                                                                                                                                    (add
+                                                                                                                                                                                                                                                      x73
+                                                                                                                                                                                                                                                      (add
+                                                                                                                                                                                                                                                        x72
+                                                                                                                                                                                                                                                        (add
+                                                                                                                                                                                                                                                          x71
+                                                                                                                                                                                                                                                          (add
+                                                                                                                                                                                                                                                            x70
+                                                                                                                                                                                                                                                            (add
+                                                                                                                                                                                                                                                              x69
+                                                                                                                                                                                                                                                              (add
+                                                                                                                                                                                                                                                                x68
+                                                                                                                                                                                                                                                                (add
+                                                                                                                                                                                                                                                                  x67
+                                                                                                                                                                                                                                                                  (add
+                                                                                                                                                                                                                                                                    x66
+                                                                                                                                                                                                                                                                    (add
+                                                                                                                                                                                                                                                                      x65
+                                                                                                                                                                                                                                                                      (add
+                                                                                                                                                                                                                                                                        x64
+                                                                                                                                                                                                                                                                        (add
+                                                                                                                                                                                                                                                                          x63
+                                                                                                                                                                                                                                                                          (add
+                                                                                                                                                                                                                                                                            x62
+                                                                                                                                                                                                                                                                            (add
+                                                                                                                                                                                                                                                                              x61
+                                                                                                                                                                                                                                                                              (add
+                                                                                                                                                                                                                                                                                x60
+                                                                                                                                                                                                                                                                                (add
+                                                                                                                                                                                                                                                                                  x59
+                                                                                                                                                                                                                                                                                  (add
+                                                                                                                                                                                                                                                                                    x58
+                                                                                                                                                                                                                                                                                    (add
+                                                                                                                                                                                                                                                                                      x57
+                                                                                                                                                                                                                                                                                      (add
+                                                                                                                                                                                                                                                                                        x56
+                                                                                                                                                                                                                                                                                        (add
+                                                                                                                                                                                                                                                                                          x55
+                                                                                                                                                                                                                                                                                          (add
+                                                                                                                                                                                                                                                                                            x54
+                                                                                                                                                                                                                                                                                            (add
+                                                                                                                                                                                                                                                                                              x53
+                                                                                                                                                                                                                                                                                              (add
+                                                                                                                                                                                                                                                                                                x52
+                                                                                                                                                                                                                                                                                                (add
+                                                                                                                                                                                                                                                                                                  x51
+                                                                                                                                                                                                                                                                                                  (add
+                                                                                                                                                                                                                                                                                                    x50
+                                                                                                                                                                                                                                                                                                    (add
+                                                                                                                                                                                                                                                                                                      x49
+                                                                                                                                                                                                                                                                                                      (add
+                                                                                                                                                                                                                                                                                                        x48
+                                                                                                                                                                                                                                                                                                        (add
+                                                                                                                                                                                                                                                                                                          x47
+                                                                                                                                                                                                                                                                                                          (add
+                                                                                                                                                                                                                                                                                                            x46
+                                                                                                                                                                                                                                                                                                            (add
+                                                                                                                                                                                                                                                                                                              x45
+                                                                                                                                                                                                                                                                                                              (add
+                                                                                                                                                                                                                                                                                                                x44
+                                                                                                                                                                                                                                                                                                                (add
+                                                                                                                                                                                                                                                                                                                  x43
+                                                                                                                                                                                                                                                                                                                  (add
+                                                                                                                                                                                                                                                                                                                    x42
+                                                                                                                                                                                                                                                                                                                    (add
+                                                                                                                                                                                                                                                                                                                      x41
+                                                                                                                                                                                                                                                                                                                      (add
+                                                                                                                                                                                                                                                                                                                        x40
+                                                                                                                                                                                                                                                                                                                        (add
+                                                                                                                                                                                                                                                                                                                          x39
+                                                                                                                                                                                                                                                                                                                          (add
+                                                                                                                                                                                                                                                                                                                            x38
+                                                                                                                                                                                                                                                                                                                            (add
+                                                                                                                                                                                                                                                                                                                              x37
+                                                                                                                                                                                                                                                                                                                              (add
+                                                                                                                                                                                                                                                                                                                                x36
+                                                                                                                                                                                                                                                                                                                                (add
+                                                                                                                                                                                                                                                                                                                                  x35
+                                                                                                                                                                                                                                                                                                                                  (add
+                                                                                                                                                                                                                                                                                                                                    x34
+                                                                                                                                                                                                                                                                                                                                    (add
+                                                                                                                                                                                                                                                                                                                                      x33
+                                                                                                                                                                                                                                                                                                                                      (add
+                                                                                                                                                                                                                                                                                                                                        x32
+                                                                                                                                                                                                                                                                                                                                        (add
+                                                                                                                                                                                                                                                                                                                                          x31
+                                                                                                                                                                                                                                                                                                                                          (add
+                                                                                                                                                                                                                                                                                                                                            x30
+                                                                                                                                                                                                                                                                                                                                            (add
+                                                                                                                                                                                                                                                                                                                                              x29
+                                                                                                                                                                                                                                                                                                                                              (add
+                                                                                                                                                                                                                                                                                                                                                x28
+                                                                                                                                                                                                                                                                                                                                                (add
+                                                                                                                                                                                                                                                                                                                                                  x27
+                                                                                                                                                                                                                                                                                                                                                  (add
+                                                                                                                                                                                                                                                                                                                                                    x26
+                                                                                                                                                                                                                                                                                                                                                    (add
+                                                                                                                                                                                                                                                                                                                                                      x25
+                                                                                                                                                                                                                                                                                                                                                      (add
+                                                                                                                                                                                                                                                                                                                                                        x24
+                                                                                                                                                                                                                                                                                                                                                        (add
+                                                                                                                                                                                                                                                                                                                                                          x23
+                                                                                                                                                                                                                                                                                                                                                          (add
+                                                                                                                                                                                                                                                                                                                                                            x22
+                                                                                                                                                                                                                                                                                                                                                            (add
+                                                                                                                                                                                                                                                                                                                                                              x21
+                                                                                                                                                                                                                                                                                                                                                              (add
+                                                                                                                                                                                                                                                                                                                                                                x20
+                                                                                                                                                                                                                                                                                                                                                                (add
+                                                                                                                                                                                                                                                                                                                                                                  x19
+                                                                                                                                                                                                                                                                                                                                                                  (add
+                                                                                                                                                                                                                                                                                                                                                                    x18
+                                                                                                                                                                                                                                                                                                                                                                    (add
+                                                                                                                                                                                                                                                                                                                                                                      x17
+                                                                                                                                                                                                                                                                                                                                                                      (add
+                                                                                                                                                                                                                                                                                                                                                                        x16
+                                                                                                                                                                                                                                                                                                                                                                        (add
+                                                                                                                                                                                                                                                                                                                                                                          x15
+                                                                                                                                                                                                                                                                                                                                                                          (add
+                                                                                                                                                                                                                                                                                                                                                                            x14
+                                                                                                                                                                                                                                                                                                                                                                            (add
+                                                                                                                                                                                                                                                                                                                                                                              x13
+                                                                                                                                                                                                                                                                                                                                                                              (add
+                                                                                                                                                                                                                                                                                                                                                                                x12
+                                                                                                                                                                                                                                                                                                                                                                                (add
+                                                                                                                                                                                                                                                                                                                                                                                  x11
+                                                                                                                                                                                                                                                                                                                                                                                  (add
+                                                                                                                                                                                                                                                                                                                                                                                    x10
+                                                                                                                                                                                                                                                                                                                                                                                    (add
+                                                                                                                                                                                                                                                                                                                                                                                      x9
+                                                                                                                                                                                                                                                                                                                                                                                      (add
+                                                                                                                                                                                                                                                                                                                                                                                        x8
+                                                                                                                                                                                                                                                                                                                                                                                        (add
+                                                                                                                                                                                                                                                                                                                                                                                          x7
+                                                                                                                                                                                                                                                                                                                                                                                          (add
+                                                                                                                                                                                                                                                                                                                                                                                            x6
+                                                                                                                                                                                                                                                                                                                                                                                            (add
+                                                                                                                                                                                                                                                                                                                                                                                              x5
+                                                                                                                                                                                                                                                                                                                                                                                              (add
+                                                                                                                                                                                                                                                                                                                                                                                                x4
+                                                                                                                                                                                                                                                                                                                                                                                                (add
+                                                                                                                                                                                                                                                                                                                                                                                                  x3
+                                                                                                                                                                                                                                                                                                                                                                                                  (add
+                                                                                                                                                                                                                                                                                                                                                                                                    x2
+                                                                                                                                                                                                                                                                                                                                                                                                    (add
+                                                                                                                                                                                                                                                                                                                                                                                                      x1
+                                                                                                                                                                                                                                                                                                                                                                                                      (add
+                                                                                                                                                                                                                                                                                                                                                                                                        x0
+                                                                                                                                                                                                                                                                                                                                                                                                        z))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+
+(define (t)
+  (P (s z))
+  (f
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    (s z)
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z
+    z))

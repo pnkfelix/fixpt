@@ -1,0 +1,11 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; One line, spelled twice.
+;; Twin of reject/cubical/StuckCoercionsAlongTwoDifferentLines.core.antt.
+
+(define (ok)
+  (-> ((A : (Type 0)) (B : (Type 0)) (S : (path (Type 0) A B)) (a : A))
+    (path B (coe 0 1 (z) (at S z) a) (coe 0 1 (y) (at S y) a)))
+  (lambda (A B S a) (cube (_) (coe 0 1 (z) (at S z) a))))

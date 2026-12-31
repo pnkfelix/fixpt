@@ -1,0 +1,49 @@
+;; expect: reject TypeMismatch bad
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; `f (e @ i)` equals `f m` only where `i = 0`. That pair waits under `k = 0`, below the mark that `p.a` against `q.a` leaves. To read the mark must not
+;; drop the face of that pair, or the tube's face `i = 0 ∧ k = 0` takes its place.
+;; `id w` against `w` spends the decisions that a step makes in place, so the later pairs wait on the stack.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (W1)
+  (Type 0)
+  (productof (a (productof)) (b (productof)) (c (productof)) (d (productof))))
+
+(define (W2) (Type 0) (productof (a W1) (b W1) (c W1) (d W1)))
+
+(define (W) (Type 0) (productof (a W2) (b W2) (c W2) (d W2)))
+
+(define (id) (-> ((_ : W)) W) (lambda (w) w))
+
+(define (T) (Type 0) (productof (a ℕ) (b ℕ)))
+
+(define (same) (-> ((_ : ℕ)) ℕ) (lambda (n) n))
+
+(define (bad)
+  (->
+    ((w : W)
+     (y : (-> ((_ : W) (_ : ℕ)) T))
+     (m : ℕ)
+     (n : ℕ)
+     (e : (path ℕ m n))
+     (i : dim)
+     (k : dim)
+     (P : (-> ((_ : ℕ) (_ : ℕ)) (Type 0)))
+     (c : ℕ))
+    (let ((p : T (y (id w) (same c))))
+      (let ((q : T (y w c)))
+        (let ((h1 : ℕ (hcom 0 1 ℕ (((and (= i 0) (= k 0)) (j) c)) c)))
+          (let
+            ((h2 : ℕ (hcom 0 1 ℕ (((and (= i 0) (= k 0)) (j) (same c))) c)))
+            (->
+              ((f : (-> ((_ : ℕ)) (P (extract q a) h2)))
+               (_
+                 :
+                 (-> ((_ : (sub (P (extract p a) h1) ((= k 0) (f (at e i))))))
+                   ℕ))
+               (_ : (sub (P (extract q a) h2) ((= k 0) (f m)))))
+              ℕ))))))
+  (lambda (w y m n e (i : dim) (k : dim) P c f z) z))

@@ -1,0 +1,30 @@
+;; expect: accept
+;; stage: K2b
+;; theory: N6
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row N6: tcoe lands in an extent. Where r = s it is its argument, at
+;; the indices it carries.
+
+(data (Fam) ((A : (Type 0)) (B : (-> ((_ : A)) (Type 0))))
+  ((x : A) (y : (B x)))
+  (Type 0)
+  (mk (a : A) (b : (B a)) (target a b))
+  (lp
+    (a : A)
+    (b : (B a))
+    (i : dim)
+    (target a b)
+    ((= i 0) (mk a b))
+    ((= i 1) (mk a b))))
+
+(define (row)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (B : (-> ((z : dim) (_ : (A z))) (Type 0)))
+     (r : dim)
+     (e : (A r))
+     (g : (B r e))
+     (t : (Fam (A r) (B r) e g)))
+    (path (Fam (A r) (B r) e g) (tcoe r r (z) (Fam (A z) (B z)) (e g) t) t))
+  (lambda (A B (r : dim) e g t) (cube (_) t)))

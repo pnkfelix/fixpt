@@ -1,0 +1,67 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The eliminator on `cb`, restricted to `z = 0` and then `x = 1`, is the inner reading.
+(data (K) ((A : (Type 0)) (f : (-> ((_ : A)) A))) () (Type 0)
+  (pt (_ : A))
+  (w (e : A) (u : K) (x : dim) ((= x 0) (pt e)) ((= x 1) u))
+  (cb
+    (a : A)
+    (v : K)
+    (x : dim)
+    (y : dim)
+    (z : dim)
+    ((= z 0) (w (f a) (w a v y) x))
+    ((= z 1) (w (f a) (w a v y) x))))
+
+(define (val)
+  (->
+    ((A : (Type 0))
+     (f : (-> ((_ : A)) A))
+     (B : (Type 0))
+     (mpt : (-> ((_ : A)) B))
+     (mw : (-> ((e : A) (u : (K A f)) (h : B)) (path B (mpt e) h)))
+     (mcb
+       :
+       (-> ((a : A) (v : (K A f)) (h : B))
+         (ext
+           (x y z)
+           B
+           ((= z 0) (at (mw (f a) (w A f a v y) (at (mw a v h) y)) x))
+           ((= z 1) (at (mw (f a) (w A f a v y) (at (mw a v h) y)) x)))))
+     (a : A)
+     (v : (K A f))
+     (x : dim)
+     (y : dim)
+     (z : dim)
+     (t : B)
+     (_
+       :
+       (path
+         B
+         ((eliminator K 0) A f (lambda (_) B) mpt mw mcb (cb A f a v x y z))
+         t))
+     (holds (= z 0))
+     (holds (= x 1)))
+    (path
+      B
+      (at (mw a v ((eliminator K 0) A f (lambda (_) B) mpt mw mcb v)) y)
+      t))
+  (lambda
+    (A
+      f
+      B
+      mpt
+      mw
+      mcb
+      a
+      v
+      (x : dim)
+      (y : dim)
+      (z : dim)
+      t
+      α
+      (holds (= z 0))
+      (holds (= x 1)))
+    α))

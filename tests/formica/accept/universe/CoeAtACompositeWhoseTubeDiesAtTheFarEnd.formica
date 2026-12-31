@@ -1,0 +1,34 @@
+;; expect: accept
+;; stage: K3
+;; nf: moved
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Along x the tube on `x = j ∧ j = 0` can hold, and at x = 1 it cannot: 1 = j and j = 0 exclude each other, though neither is
+;; absurd as it is written. So the composite type at 1 has the tube on k = 0 alone, and the box that coe makes has that one side
+;; (docs/kernel/universe.md, "Formal composite types"). The normal form is that rule written out at these letters.
+
+(define (moved)
+  (->
+    ((A : (Type 0))
+     (j : dim)
+     (k : dim)
+     (_ : (hcom 0 1 (Type 0) (((= j 0) (z) A) ((= k 0) (z) A)) A)))
+    (hcom 0 1 (Type 0) (((= k 0) (z) A)) A))
+  (lambda (A (j : dim) (k : dim) m)
+    (coe
+      0
+      1
+      (x)
+      (hcom 0 1 (Type 0) (((and (= x j) (= j 0)) (z) A) ((= k 0) (z) A)) A)
+      m)))
+
+(define (side)
+  (->
+    ((A : (Type 0))
+     (j : dim)
+     (k : dim)
+     (m : (hcom 0 1 (Type 0) (((= j 0) (z) A) ((= k 0) (z) A)) A)))
+    (sub (hcom 0 1 (Type 0) (((= k 0) (z) A)) A) ((= k 0) (coe 0 1 (x) A m))))
+  (lambda (A (j : dim) (k : dim) m)
+    (let ((v : (hcom 0 1 (Type 0) (((= k 0) (z) A)) A) (moved A j k m)))
+      (in-sub v))))

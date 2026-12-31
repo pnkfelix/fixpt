@@ -1,0 +1,10 @@
+;; expect: reject IllSorted bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; There is "for each cofibration the proof sort `[φ]`" (docs/kernel/cubical.md). x is an element of A and no cofibration.
+;; Twin: accept/cubical/ProofSortOfSomethingThatIsNoCofibrationTwin.
+
+(define (bad)
+  (-> ((A : (Type 0)) (x : A) (_ : (-> ((holds x)) A))) A)
+  (lambda (A x f) x))

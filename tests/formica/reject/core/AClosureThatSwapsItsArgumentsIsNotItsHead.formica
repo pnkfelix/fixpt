@@ -1,0 +1,11 @@
+;; expect: reject BoundaryMismatch wrong
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Conversion takes `λ x y. f x y` for `f`. It must not do so where the variables stand in another order.
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (wrong)
+  (-> ((f : (-> ((_ : ℕ) (_ : ℕ)) ℕ)))
+    (path (-> ((_ : ℕ) (_ : ℕ)) ℕ) (lambda (x y) (f y x)) f))
+  (lambda (f) (cube (_) f)))

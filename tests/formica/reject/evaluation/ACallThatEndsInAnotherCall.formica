@@ -1,0 +1,87 @@
+;; expect: reject TypeMismatch t
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A call that ends in another call is not confused with the call at the other's arguments.
+
+(data (B) () () (Type 0) (tt) (ff))
+
+(data (N) () () (Type 0) (zero) (suc (_ : N)))
+
+(define (xor)
+  (-> ((_ : B) (_ : B)) B)
+  (lambda (a b)
+    ((eliminator B 0)
+     (lambda (_) B)
+     ((eliminator B 0) (lambda (_) B) ff tt b)
+     ((eliminator B 0) (lambda (_) B) tt ff b)
+     a)))
+
+(define (odd)
+  (-> ((_ : N)) B)
+  (lambda (n)
+    ((eliminator N 0)
+     (lambda (_) B)
+     ff
+     (lambda (_ r) ((eliminator B 0) (lambda (_) B) ff tt r))
+     n)))
+
+(define (g)
+  (-> ((_ : N)) N)
+  (lambda (n)
+    ((eliminator N 0)
+     (lambda (_) N)
+     zero
+     (lambda (m _)
+       ((eliminator B 0)
+        (lambda (_) N)
+        m
+        m
+        (odd
+          (suc
+            (suc
+              (suc
+                (suc
+                  (suc
+                    (suc
+                      (suc
+                        (suc
+                          (suc
+                            (suc
+                              (suc
+                                (suc
+                                  (suc
+                                    (suc
+                                      (suc
+                                        (suc
+                                          (suc
+                                            (suc
+                                              (suc
+                                                (suc
+                                                  (suc
+                                                    (suc
+                                                      (suc
+                                                        (suc
+                                                          (suc
+                                                            (suc
+                                                              (suc
+                                                                (suc
+                                                                  (suc
+                                                                    (suc zero)))))))))))))))))))))))))))))))))
+     n)))
+
+(define (f)
+  (-> ((_ : N)) N)
+  (lambda (n)
+    ((eliminator N 0) (lambda (_) N) zero (lambda (m _) (g (suc (suc m)))) n)))
+
+(define (w)
+  (-> ((_ : N) (_ : N)) B)
+  (lambda (a b) (xor (odd (f a)) (odd (f b)))))
+
+(define (t)
+  (->
+    ((P : (-> ((_ : B)) (Type 0)))
+     (_ : (P (w (suc (suc zero)) (suc (suc (suc zero)))))))
+    (P ff))
+  (lambda (P p) p))

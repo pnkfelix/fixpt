@@ -1,0 +1,85 @@
+;; expect: accept
+;; stage: K3
+;; theory: G8
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row G8 at a declaration with an index: in the tube, the tcoe from the stage y has the
+;; constructor's index at that stage, f y of the field AT y. Here the first parameter goes along a line of V types and
+;; f y is vproj at y, which has a meaning on elements of V y only. The field at y is one; the field at the start,
+;; true, is not.
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(data (Q) ((A : (Type 0)) (C : (Type 0)) (f : (-> ((_ : A)) C))) ((_ : C))
+  (Type 0)
+  (pt (a : A) (target (f a)))
+  (seg (a : A) (i : dim) (target (f a)) ((= i 0) (pt a))))
+
+(define (row)
+  (-> ((e : ((inst equiv 0) Bool Bool)) (i : dim))
+    (path
+      (Q Bool Bool (lambda (u) u) (coe 0 1 (w) Bool ((extract e 0) true)))
+      (tcoe
+        0
+        1
+        (z)
+        (Q (V z Bool Bool e) Bool (lambda (u) (vproj z Bool Bool e u)))
+        (((extract e 0) true))
+        (seg Bool Bool (lambda (u) ((extract e 0) u)) true i))
+      (hcom
+        1
+        0
+        (Q Bool Bool (lambda (u) u) (coe 0 1 (w) Bool ((extract e 0) true)))
+        (((= i 0)
+          (y)
+          (fcoe
+            y
+            0
+            (z)
+            (Q
+              Bool
+              Bool
+              (lambda (u) u)
+              (coe
+                z
+                1
+                (w)
+                Bool
+                (vproj z Bool Bool e (coe 0 z (v) (V v Bool Bool e) true))))
+            (tcoe
+              y
+              1
+              (z)
+              (Q (V z Bool Bool e) Bool (lambda (u) (vproj z Bool Bool e u)))
+              ((vproj y Bool Bool e (coe 0 y (v) (V v Bool Bool e) true)))
+              (pt (coe 0 y (v) (V v Bool Bool e) true))))))
+        (fcoe
+          1
+          0
+          (z)
+          (Q
+            Bool
+            Bool
+            (lambda (u) u)
+            (coe
+              z
+              1
+              (w)
+              Bool
+              (vproj z Bool Bool e (coe 0 z (v) (V v Bool Bool e) true))))
+          (seg
+            Bool
+            Bool
+            (lambda (u) u)
+            (coe 0 1 (v) (V v Bool Bool e) true)
+            i)))))
+  (lambda (e (i : dim))
+    (cube
+      (_)
+      (tcoe
+        0
+        1
+        (z)
+        (Q (V z Bool Bool e) Bool (lambda (u) (vproj z Bool Bool e u)))
+        (((extract e 0) true))
+        (seg Bool Bool (lambda (u) ((extract e 0) u)) true i)))))

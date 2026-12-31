@@ -1,0 +1,32 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Two stuck vproj, or two stuck cap, of one principal are compared by what they carry of its type too,
+;; each part where it lives: A and e under i = 0, a tube under its face. Off the face the parts need not agree.
+;; `vprojs`: the types are P 0 and P i and the equivalences E 0 and E i, equal under i = 0 and different off it.
+;; `caps`: the tubes run along P 0 and P j, equal under j = 0 and different off it.
+
+(define (vprojs)
+  (->
+    ((B : (Type 0))
+     (P : (-> ((z : dim)) (Type 0)))
+     (E : (-> ((z : dim)) ((inst equiv 0) (P z) B)))
+     (i : dim)
+     (t : (V i (P 0) B (E 0)))
+     (Q : (-> ((_ : B)) (Type 0)))
+     (_ : (Q (vproj i (P 0) B (E 0) t))))
+    (Q (vproj i (P i) B (E i) t)))
+  (lambda (B P E (i : dim) t Q q) q))
+
+(define (caps)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (P : (-> ((w : dim)) (path (Type 0) A B)))
+     (j : dim)
+     (t : (hcom 0 1 (Type 0) (((= j 0) (z) (at (P 0) z))) A))
+     (Q : (-> ((_ : A)) (Type 0)))
+     (_ : (Q (cap 0 1 A (((= j 0) (z) (at (P 0) z))) t))))
+    (Q (cap 0 1 A (((= j 0) (z) (at (P j) z))) t)))
+  (lambda (A B P (j : dim) t Q q) q))

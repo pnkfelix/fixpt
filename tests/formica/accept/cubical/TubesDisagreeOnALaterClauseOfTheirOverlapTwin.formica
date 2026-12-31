@@ -1,0 +1,19 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The same composition with the second tube on j = 0 following the first where they meet: under i
+;; = 1 ∧ j = 0 both are p @ k, under i = 0 ∧ j = 0 both are a.
+;; Twin of reject/cubical/TubesDisagreeOnALaterClauseOfTheirOverlap.core.antt.
+
+(define (ok)
+  (-> ((A : (Type 0)) (a : A) (b : A) (p : (path A a b)) (i : dim) (j : dim))
+    A)
+  (lambda (A a b p (i : dim) (j : dim))
+    (hcom
+      0
+      1
+      A
+      (((or (= i 0) (= i 1)) (k) (system ((= i 0) a) ((= i 1) (at p k))))
+       ((and (= i 1) (= j 0)) (k) (at p k)))
+      a)))

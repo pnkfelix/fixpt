@@ -1,0 +1,34 @@
+;; expect: accept
+;; stage: K2b
+;; theory: B5, R3, N4
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row B5: a tube's cofibration may be a disjunction or a conjunction of
+;; equations. A tube on several disjuncts counts as one tube for each (theory.md, R3).
+
+(data (T) () () (Type 0)
+  (b)
+  (l (i : dim) ((= i 0) b) ((= i 1) b))
+  (s
+    (i : dim)
+    (j : dim)
+    ((= i 0)
+     (hcom
+       0
+       1
+       T
+       (((or (= j 0) (= j 1)) (z) b) ((and (= j 0) (= j 0)) (z) b))
+       (l j)))))
+
+(define (row)
+  (-> ((j : dim))
+    (path
+      T
+      (s 0 j)
+      (hcom
+        0
+        1
+        T
+        (((or (= j 0) (= j 1)) (z) b) ((and (= j 0) (= j 0)) (z) b))
+        (l j))))
+  (lambda ((j : dim)) (cube (_) (s 0 j))))

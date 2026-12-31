@@ -1,0 +1,16 @@
+;; expect: reject ExpectedDataType t
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The line of a `tcoe` is a sort at exactly its parameters (docs/kernel/kan-data.md, "Typing of the kernel-internal
+;; formers"). `Vec` has one, and is given none.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Vec) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (vnil (target zero))
+  (vcons (n : ℕ) (_ : A) (_ : (Vec n)) (target (suc n))))
+
+(define (t)
+  (-> ((A : (Type 0)) (n : ℕ) (_ : (Vec A n))) (Vec A n))
+  (lambda (A n v) (tcoe 0 1 (z) Vec (n) v)))

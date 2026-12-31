@@ -1,0 +1,54 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; 2¹⁸ is not 2¹⁸ + 1, and the difference is met only at the very end of a long comparison: nothing
+;; on the way may turn this into a yes.
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (double)
+  (-> ((_ : ℕ)) ℕ)
+  (lambda (n)
+    ((eliminator ℕ 0) (lambda (_) ℕ) zero (lambda (k ih) (suc (suc ih))) n)))
+
+(define (twice)
+  (-> ((_ : ℕ)) ℕ)
+  (lambda (n)
+    ((eliminator ℕ 0) (lambda (_) ℕ) zero (lambda (k ih) (suc (suc ih))) n)))
+
+(define (a)
+  ℕ
+  (double
+    (double
+      (double
+        (double
+          (double
+            (double
+              (double
+                (double
+                  (double
+                    (double
+                      (double
+                        (double
+                          (double
+                            (double
+                              (double (double (double (double (suc zero))))))))))))))))))))
+
+(define (b)
+  ℕ
+  (twice
+    (twice
+      (twice
+        (twice
+          (twice
+            (twice
+              (twice
+                (twice
+                  (twice
+                    (twice
+                      (twice
+                        (twice
+                          (twice
+                            (twice (twice (twice (twice (twice (suc zero))))))))))))))))))))
+
+(define (bad) (path ℕ a (suc b)) (cube (_) a))

@@ -1,0 +1,13 @@
+;; expect: reject TypeMismatch bad
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Any two elements of the first field's type are equal, so its yes says nothing of the second field.
+
+(data (Nat) () () (Type 0) (zero) (suc (_ : Nat)))
+
+(define (R) (Type 0) (productof (p (ext (i) Nat (#t zero))) (n Nat)))
+
+(define (bad)
+  (-> ((x : R) (y : R) (P : (-> ((_ : R)) (Type 0))) (_ : (P x))) (P y))
+  (lambda (x y P h) h))

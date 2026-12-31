@@ -1,0 +1,11 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Both tubes are the cap at 0: the second, p @ z, is a there (docs/kernel/theory.md, H1).
+;; Twin of reject/cubical/HcomSecondTubeOffTheCap.core.antt.
+
+(define (good)
+  (-> ((A : (Type 0)) (a : A) (b : A) (p : (path A a b))) (path A a b))
+  (lambda (A a b p)
+    (cube (i) (hcom 0 1 A (((= i 0) (_) a) ((= i 1) (z) (at p z))) a))))

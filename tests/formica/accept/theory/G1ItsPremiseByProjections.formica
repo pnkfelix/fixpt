@@ -1,0 +1,45 @@
+;; expect: accept
+;; stage: K2a
+;; theory: G1, E1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, "On G1", its premise: field-by-field agreement of tube and cap
+;; follows from hcom's own premise, by projections defined with elim and the cap's fields as
+;; defaults. Here the second, dependent, projection.
+
+(data (D) ((A : (Type 0)) (P : (-> ((_ : A)) (Type 0)))) () (Type 0)
+  (nil)
+  (mk (a : A) (p : (P a))))
+
+(define (p1)
+  (-> ((A : (Type 0)) (P : (-> ((_ : A)) (Type 0))) (a0 : A) (_ : (D A P))) A)
+  (lambda (A P a0 d)
+    ((eliminator D 0) A P (lambda (_) A) a0 (lambda (a p) a) d)))
+
+(define (p2)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : A)) (Type 0)))
+     (a0 : A)
+     (q0 : (P a0))
+     (d : (D A P)))
+    (P (p1 A P a0 d)))
+  (lambda (A P a0 q0 d)
+    ((eliminator D 0)
+     A
+     P
+     (lambda (x) (P (p1 A P a0 x)))
+     q0
+     (lambda (a p) p)
+     d)))
+
+(define (row)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : A)) (Type 0)))
+     (a0 : A)
+     (q0 : (P a0))
+     (a : A)
+     (p : (P a)))
+    (path (P a) (p2 A P a0 q0 (mk a p)) p))
+  (lambda (A P a0 q0 a p) (cube (_) p)))

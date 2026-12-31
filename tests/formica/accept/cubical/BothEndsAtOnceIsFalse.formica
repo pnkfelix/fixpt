@@ -1,0 +1,11 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; ⊥ and i = 0 ∧ i = 1 are equal cofibrations.
+
+(axiom (R) (-> ((φ : cof)) (Type 0)))
+
+(define (t)
+  (-> ((i : dim) (_ : (R #f))) (R (and (= i 0) (= i 1))))
+  (lambda ((i : dim) x) x))

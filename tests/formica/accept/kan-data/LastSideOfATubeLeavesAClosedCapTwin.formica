@@ -1,0 +1,18 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Both sides of the tube are the cap.
+;; Twin of reject/kan-data/LastSideOfATubeLeavesAClosedCap.core.antt.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (claim)
+  (->
+    ((x : ℕ)
+     (q : (path ℕ zero x))
+     (Q : (-> ((_ : ℕ)) (Type 0)))
+     (i : dim)
+     (_ : (Q (hcom 0 1 ℕ (((= i 0) (k) zero) ((= i 1) (k) zero)) zero))))
+    (Q zero))
+  (lambda (x q Q (i : dim) h) h))

@@ -1,0 +1,22 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The honest twin of reject/indexed-families/TypeIndexAgainstV.core.antt: under i = 0 and under i = 1
+;; the V type IS ℕ (V's endpoint equations r=0 ⊢ V r A B e ≡ A, r=1 ⊢ V r A B e ≡ B, docs/kernel/
+;; universe.md "V types"), so isNat : IsNat (V i ℕ ℕ e) checks under each face — index matching
+;; being conversion under the current cofibration theory — and only there. The equivalence is a
+;; hypothesis: the endpoint equations never inspect it.
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (IsNat) () ((_ : (Type 0))) (Type 1) (isNat (target ℕ)))
+
+(define (onFace)
+  (-> ((e : ((inst equiv 0) ℕ ℕ)) (i : dim) (holds (= i 0)))
+    (IsNat (V i ℕ ℕ e)))
+  (lambda (e (i : dim) (holds (= i 0))) isNat))
+
+(define (onOtherFace)
+  (-> ((e : ((inst equiv 0) ℕ ℕ)) (i : dim) (holds (= i 1)))
+    (IsNat (V i (system) ℕ (system))))
+  (lambda (e (i : dim) (holds (= i 1))) isNat))

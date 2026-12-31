@@ -1,0 +1,18 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Under each of the three disjuncts out_s w is a (docs/kernel/theory.md, L2 and J6).
+;; Twin of reject/cubical/SplitComponentsDisagreeUnderAThirdDisjunct.core.antt.
+
+(define (good)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (i : dim)
+     (j : dim)
+     (k : dim)
+     (_ : (sub A ((or (= i 0) (= j 0) (= k 0)) a))))
+    A)
+  (lambda (A a (i : dim) (j : dim) (k : dim) w)
+    (system ((or (= i 0) (= j 0) (= k 0)) (out-sub w)) (#t a))))

@@ -1,0 +1,11 @@
+;; expect: reject TypeMismatch bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Two extension types are equal only if their faces cover the same region (docs/kernel/extension-types.md §3:
+;; cofibrations are compared by bi-entailment). Where both have a face the element is a; the first also has i = 1.
+
+(define (bad)
+  (-> ((A : (Type 0)) (a : A) (_ : (ext (i) A ((or (= i 0) (= i 1)) a))))
+    (ext (i) A ((= i 0) a)))
+  (lambda (A a e) e))

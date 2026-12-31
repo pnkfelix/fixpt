@@ -1,0 +1,69 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; `h a` and `h b` are not congruent, and η makes them equal all the same: at the record without
+;; fields, at a record whose one field is such a record, and under a binder at a pair of them. So a
+;; failed congruence of two neutrals decides nothing at a record type. `unread` has arguments that
+;; would take 2²⁴ steps to compare: η reads neither, and neither may the kernel. (A rule that compares
+;; the arguments first pays for that here.)
+;; (The number stands in `unread`'s type and is no definition's body: two of the gate's tests,
+;; normal_forms_recheck.rs and parallel_oracle.rs, normalize every definition of every fixture.)
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(record (One) () (Type 0))
+
+(record (Wrap) () (Type 0) (one One))
+
+(define (t)
+  (->
+    ((F : (-> ((_ : One)) (Type 0)))
+     (h : (-> ((_ : ℕ)) One))
+     (a : ℕ)
+     (b : ℕ)
+     (_ : (F (h a))))
+    (F (h b)))
+  (lambda (F h a b u) u))
+
+(define (wrapped)
+  (->
+    ((F : (-> ((_ : Wrap)) (Type 0)))
+     (h : (-> ((_ : ℕ)) Wrap))
+     (a : ℕ)
+     (b : ℕ)
+     (_ : (F (h a))))
+    (F (h b)))
+  (lambda (F h a b u) u))
+
+(define (deeper)
+  (->
+    ((F : (-> ((_ : (-> ((_ : ℕ)) (productof (0 One) (1 Wrap))))) (Type 0)))
+     (h : (-> ((_ : ℕ) (_ : ℕ)) (productof (0 One) (1 Wrap))))
+     (a : ℕ)
+     (b : ℕ)
+     (_ : (F (h a))))
+    (F (h b)))
+  (lambda (F h a b u) u))
+
+(define (double)
+  (-> ((_ : ℕ)) ℕ)
+  (lambda (n)
+    ((eliminator ℕ 0) (lambda (_) ℕ) zero (lambda (k ih) (suc (suc ih))) n)))
+
+(define (pow2)
+  (-> ((_ : ℕ)) ℕ)
+  (lambda (n)
+    ((eliminator ℕ 0) (lambda (_) ℕ) (suc zero) (lambda (k ih) (double ih)) n)))
+
+(define (eight) ℕ (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))
+
+(define (twentyFour) ℕ (double (suc (suc (suc (suc eight))))))
+
+(define (unread)
+  (->
+    ((F : (-> ((_ : Wrap)) (Type 0)))
+     (h : (-> ((_ : ℕ)) Wrap))
+     (_ : (F (h (pow2 twentyFour)))))
+    (F (h (suc (pow2 twentyFour)))))
+  (lambda (F h u) u))

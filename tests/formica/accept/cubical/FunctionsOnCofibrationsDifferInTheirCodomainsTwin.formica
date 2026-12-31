@@ -1,0 +1,13 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The twin of reject/cubical/FunctionsOnCofibrationsDifferInTheirCodomains: here the two have one codomain.
+(define (x)
+  (->
+    ((A : (Type 0))
+     (X : (Type 0))
+     (f : (-> ((α : cof)) A))
+     (h : (-> ((_ : (-> ((α : cof)) A))) X)))
+    X)
+  (lambda (A X f h) (h f)))

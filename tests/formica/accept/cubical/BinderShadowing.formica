@@ -1,0 +1,79 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Front-end scoping around cubical binders: a tube/line/path binder shadowing an outer dimension;
+;; the tube's FACE is outside the binder and names the outer variable (the textual core format,
+;; crates/antt-text: names resolve innermost-first).
+
+;; face i = 0 is the OUTER i; the tube binder i shadows it inside the body only
+(define (sh1)
+  (-> ((A : (Type 0)) (x : A) (y : A) (p : (path A x y)) (i : dim)) A)
+  (lambda (A x y p (i : dim))
+    (hcom 0 1 A (((= i 0) (i) (at p i)) ((= i 1) (j) x)) x)))
+
+;; reference written without shadowing
+(define (sh1ref)
+  (-> ((A : (Type 0)) (x : A) (y : A) (p : (path A x y)) (i : dim)) A)
+  (lambda (A x y p (i : dim))
+    (hcom 0 1 A (((= i 0) (k) (at p k)) ((= i 1) (j) x)) x)))
+
+(define (sh1ok)
+  (-> ((A : (Type 0)) (x : A) (y : A) (p : (path A x y)) (i : dim))
+    (path A (sh1 A x y p i) (sh1ref A x y p i)))
+  (lambda (A x y p (i : dim)) (cube (_) (sh1 A x y p i))))
+
+;; coe line binder shadowing; r and s name the outer i
+(define (sh2)
+  (-> ((B : (-> ((_ : dim)) (Type 0))) (i : dim) (b : (B i))) (B 1))
+  (lambda (B (i : dim) b) (coe i 1 (i) (B i) b)))
+
+(define (sh2ref)
+  (-> ((B : (-> ((_ : dim)) (Type 0))) (i : dim) (b : (B i))) (B 1))
+  (lambda (B (i : dim) b) (coe i 1 (z) (B z) b)))
+
+(define (sh2ok)
+  (-> ((B : (-> ((_ : dim)) (Type 0))) (i : dim) (b : (B i)))
+    (path (B 1) (sh2 B i b) (sh2ref B i b)))
+  (lambda (B (i : dim) b) (cube (_) (sh2 B i b))))
+
+;; path binder shadowing a term variable name and a dimension name
+(define (sh3)
+  (-> ((A : (Type 0)) (x : A) (i : dim)) (path A x x))
+  (lambda (A x (i : dim)) (cube (x*) (at (the (path A x x) (cube (i) x)) i))))
+
+;; multi-binders ⟨i j⟩ and λ (i j : 𝕀) agree with the nested forms
+(define (sq)
+  (-> ((A : (Type 0)) (x : A))
+    (path-over (i) (path A x x) (cube (j) x) (cube (j) x)))
+  (lambda (A x) (cube (i j) x)))
+
+(define (sq2)
+  (-> ((A : (Type 0)) (x : A))
+    (path-over (i) (path A x x) (cube (j) x) (cube (j) x)))
+  (lambda (A x) (cube (i) (cube (j) x))))
+
+(define (sqok)
+  (-> ((A : (Type 0)) (x : A))
+    (path
+      (path-over (i) (path A x x) (cube (j) x) (cube (j) x))
+      (sq A x)
+      (sq2 A x)))
+  (lambda (A x) (cube (_) (sq A x))))
+
+;; a let between dimension binders, whose type mentions the earlier dimension, used after a later one
+(define (lt)
+  (-> ((A : (Type 0)) (x : A) (y : A) (p : (path A x y)) (i : dim) (j : dim))
+    A)
+  (lambda (A x y p (i : dim))
+    (let ((q : (path A (at p i) (at p i)) (cube (_) (at p i))))
+      (lambda ((j : dim)) (at q j)))))
+
+(define (ltAt)
+  (-> ((A : (Type 0)) (x : A) (y : A) (p : (path A x y))) A)
+  (lambda (A x y p) (lt A x y p 0 1)))
+
+(define (ltOk)
+  (-> ((A : (Type 0)) (x : A) (y : A) (p : (path A x y)))
+    (path A (ltAt A x y p) x))
+  (lambda (A x y p) (cube (_) x)))

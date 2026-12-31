@@ -1,0 +1,67 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; hcom at the structural record: the first field by hcom, every later field by com along
+;; the earlier fields' fillers (cubical.md record rule; ABCFHL Σ).
+;; hcom r s {fst:A; snd:B fst} [φ ↦ z.t] b ≡
+;;   record{ fst = hcom r s A [φ ↦ z. (t z).fst] b.fst
+;;         ; snd = com r s (z. B (hcom r z A [φ ↦ z.(t z).fst] b.fst)) [φ ↦ z.(t z).snd] b.snd }
+
+(define (S)
+  (-> ((A : (Type 0)) (B : (-> ((_ : A)) (Type 0)))) (Type 0))
+  (lambda (A B) (productof (fst A) (snd (B fst)))))
+
+(define (lhs)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : A)) (Type 0)))
+     (i : dim)
+     (u : (-> ((_ : dim)) (S A B)))
+     (b : (sub (S A B) ((= i 0) (u 0)))))
+    (S A B))
+  (lambda (A B (i : dim) u b)
+    (hcom 0 1 (S A B) (((= i 0) (z) (u z))) (out-sub b))))
+
+(define (fill)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : A)) (Type 0)))
+     (i : dim)
+     (u : (-> ((_ : dim)) (S A B)))
+     (b : (sub (S A B) ((= i 0) (u 0))))
+     (_ : dim))
+    A)
+  (lambda (A B (i : dim) u b (z : dim))
+    (hcom 0 z A (((= i 0) (z) (extract (u z) fst))) (extract (out-sub b) fst))))
+
+(define (rhs)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : A)) (Type 0)))
+     (i : dim)
+     (u : (-> ((_ : dim)) (S A B)))
+     (b : (sub (S A B) ((= i 0) (u 0)))))
+    (S A B))
+  (lambda (A B (i : dim) u b)
+    (product
+      (fst (fill A B i u b 1))
+      (snd
+        (hcom
+          0
+          1
+          (B (fill A B i u b 1))
+          (((= i 0)
+            (z)
+            (coe z 1 (z) (B (fill A B i u b z)) (extract (u z) snd))))
+          (coe 0 1 (z) (B (fill A B i u b z)) (extract (out-sub b) snd)))))))
+
+(define (same)
+  (->
+    ((A : (Type 0))
+     (B : (-> ((_ : A)) (Type 0)))
+     (i : dim)
+     (u : (-> ((_ : dim)) (S A B)))
+     (b : (sub (S A B) ((= i 0) (u 0)))))
+    (path (S A B) (lhs A B i u b) (rhs A B i u b)))
+  (lambda (A B (i : dim) u b) (cube (_) (lhs A B i u b))))

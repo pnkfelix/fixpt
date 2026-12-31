@@ -1,0 +1,6 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Twin of reject/cubical/DeclaredRecordParameterIsALine.core.antt, with the type of lines `Ext (i. A) []`.
+(record (R) ((A : (Type 0)) (f : (ext (i) A))) (Type 0) (a A))

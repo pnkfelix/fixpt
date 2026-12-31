@@ -1,0 +1,13 @@
+;; expect: reject CofibrationNotEntailed claim
+;; stage: K1
+;; theory: J0.1, J0.p, J5.e
+;; twin: accept/theory/J0AHypothesisIsTrue.core.antt; broken: the hypothesis is ψ, and φ is what is asked
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J0: * proves φ exactly when φ is true. Nothing makes one cofibration
+;; variable true under another.
+
+(define (claim)
+  (-> ((φ : cof) (ψ : cof) (A : (Type 0)) (_ : (-> ((holds φ)) A)) (holds ψ))
+    A)
+  (lambda ((φ : cof) (ψ : cof) A u (holds ψ)) (u holds)))

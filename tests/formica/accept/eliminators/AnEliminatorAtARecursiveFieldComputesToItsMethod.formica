@@ -1,0 +1,28 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A constructor with a recursive field: the eliminator at it computes to the method, at the field
+;; and at the eliminator of the field. So `count` of two `s12` is two, by `refl`.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Empty) () () (Type 0))
+
+(data (Unit) () () (Type 0) (tt))
+
+(data (Id) ((A : (Type 0)) (a : A)) ((_ : A)) (Type 0) (refl (target a)))
+
+(define (IsZero)
+  (-> ((_ : ℕ)) (Type 0))
+  (lambda (k)
+    ((eliminator ℕ 1) (lambda (_) (Type 0)) Unit (lambda (_ _) Empty) k)))
+
+(data (M12) () () (Type 0) (z12) (s12 (_ : M12)))
+
+(define (count)
+  (-> ((_ : M12)) ℕ)
+  (lambda (x)
+    ((eliminator M12 0) (lambda (_) ℕ) zero (lambda (_ h) (suc h)) x)))
+
+(define (two) (Id ℕ (count (s12 (s12 z12))) (suc (suc zero))) refl)

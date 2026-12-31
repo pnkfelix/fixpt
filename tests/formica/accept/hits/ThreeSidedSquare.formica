@@ -1,0 +1,44 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Three sides of a square: `sq` has both faces in i and only j = 0 in j (Angiuli's example of what
+;; restriction types say more directly than iterated paths, thesis p. 67; Cavallo–Harper's schema
+;; admits it as a valid boundary). The method is the extension type over the square with those
+;; three faces (docs/kernel/extension-types.md §7); the open side j = 1 is a line in the type with
+;; no further condition.
+
+(data (K) () () (Type 0)
+  (pt)
+  (sq (i : dim) (j : dim) ((= i 0) pt) ((= i 1) pt) ((= j 0) pt)))
+
+;; the open side
+(define (lid) (path K pt pt) (cube (i) (sq i 1)))
+
+(define (ind)
+  (->
+    ((P : (-> ((_ : K)) (Type 0)))
+     (m : (P pt))
+     (ms : (ext (i j) (P (sq i j)) ((= i 0) m) ((= i 1) m) ((= j 0) m)))
+     (x : K))
+    (P x))
+  (lambda (P m ms x) ((eliminator K 0) P m ms x)))
+
+(define (ind-sq)
+  (->
+    ((P : (-> ((_ : K)) (Type 0)))
+     (m : (P pt))
+     (ms : (ext (i j) (P (sq i j)) ((= i 0) m) ((= i 1) m) ((= j 0) m)))
+     (i : dim)
+     (j : dim))
+    (path (P (sq i j)) (ind P m ms (sq i j)) (at ms i j)))
+  (lambda (P m ms (i : dim) (j : dim)) (cube (_) (at ms i j))))
+
+;; the method's open side is a dependent path over the lid between m and m
+(define (ind-lid)
+  (->
+    ((P : (-> ((_ : K)) (Type 0)))
+     (m : (P pt))
+     (ms : (ext (i j) (P (sq i j)) ((= i 0) m) ((= i 1) m) ((= j 0) m))))
+    (path-over (i) (P (at lid i)) m m))
+  (lambda (P m ms) (cube (i) (at ms i 1))))

@@ -1,0 +1,31 @@
+;; expect: accept
+;; stage: K2b
+;; theory: E1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row E1 with act: the hypothesis that the eliminator supplies for a
+;; recursive field under two binders, at an index.
+
+(data (Acc) ((A : (Type 0)) (R : (-> ((_ : A) (_ : A)) (Type 0)))) ((x : A))
+  (Type 0)
+  (acc (x : A) (h : (-> ((y : A) (q : (R y x))) (Acc y))) (target x)))
+
+(define (row)
+  (->
+    ((A : (Type 0))
+     (R : (-> ((_ : A) (_ : A)) (Type 0)))
+     (P : (-> ((x : A) (_ : (Acc A R x))) (Type 0)))
+     (m
+       :
+       (->
+         ((x : A)
+          (h : (-> ((y : A) (q : (R y x))) (Acc A R y)))
+          (hh : (-> ((y : A) (q : (R y x))) (P y (h y q)))))
+         (P x (acc x h))))
+     (x : A)
+     (h : (-> ((y : A) (q : (R y x))) (Acc A R y))))
+    (path
+      (P x (acc x h))
+      ((eliminator Acc 0) A R P m x (acc x h))
+      (m x h (lambda (y q) ((eliminator Acc 0) A R P m y (h y q))))))
+  (lambda (A R P m x h) (cube (_) ((eliminator Acc 0) A R P m x (acc x h)))))

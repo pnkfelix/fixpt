@@ -1,0 +1,33 @@
+;; expect: reject TypeMismatch bad
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; At a plain sort hcom on a neutral cap is stuck, and an eliminator applied to it is a neutral whose head is that composite
+;; (docs/kernel/kan-data.md "Composition"). Two such are equal when the composites are, tubes too: p, q differ.
+;; Twin: accept/kan-data/EliminatedStuckCompositionsWithDifferentTubesTwin.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (bad)
+  (->
+    ((n : ℕ)
+     (m : ℕ)
+     (p : (path ℕ n m))
+     (q : (path ℕ n m))
+     (Q : (-> ((_ : ℕ)) (Type 0)))
+     (l : dim)
+     (_
+       :
+       (Q
+         ((eliminator ℕ 0)
+          (lambda (u) ℕ)
+          zero
+          (lambda (k ih) k)
+          (hcom 0 1 ℕ (((= l 0) (z) (at p z))) n)))))
+    (Q
+      ((eliminator ℕ 0)
+       (lambda (u) ℕ)
+       zero
+       (lambda (k ih) k)
+       (hcom 0 1 ℕ (((= l 0) (z) (at q z))) n))))
+  (lambda (n m p q Q (l : dim) u) u))

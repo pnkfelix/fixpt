@@ -1,0 +1,12 @@
+;; expect: reject TypeMismatch bad
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Two references that differ in their fifth level argument alone.
+;; twin: accept/core/LevelArgumentsThatAgreeToTheLast.core.antt; its `five`; broken: the last level of the domain
+
+(data (T a b c d e) () () (Type 0) (t))
+
+(define (bad)
+  (-> ((_ : (inst T 0 0 0 0 0))) (inst T 0 0 0 0 1))
+  (lambda (x) x))

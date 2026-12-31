@@ -1,0 +1,16 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Equal ends.
+;; Twin of reject/indexed-families/FcoeToTwoDifferentEnds.core.antt.
+
+(data (Id) ((A : (Type 0)) (a : A)) ((b : A)) (Type 0) (refl (target a)))
+
+(define (ok)
+  (-> ((A : (Type 0)) (a : A) (i : dim))
+    (path
+      (Id A a a)
+      (fcoe 0 i (z) (Id A a a) refl)
+      (fcoe 0 i (z) (Id A a a) refl)))
+  (lambda (A a (i : dim)) (cube (_) (fcoe 0 i (z) (Id A a a) refl))))

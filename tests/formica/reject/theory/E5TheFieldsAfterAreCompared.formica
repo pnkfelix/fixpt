@@ -1,0 +1,16 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K2a
+;; theory: E5
+;; twin: accept/theory/E5UnderAFunctionAndARecord.core.antt; broken: a second field, which is read
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+
+(data (Void) () () (Type 0))
+
+(define (claim)
+  (->
+    ((A : (Type 0))
+     (r : (productof (no Void) (a A)))
+     (s : (productof (no Void) (a A))))
+    (path (productof (no Void) (a A)) r s))
+  (lambda (A r s) (cube (_) r)))

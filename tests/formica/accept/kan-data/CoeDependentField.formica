@@ -1,0 +1,77 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; coe at a Σ-like data type with a DEPENDENT second field, along a line moving both parameters.
+;; docs/kernel/kan-data.md "Coercion": field k is coerced along its declared type instantiated at the
+;; line AND at the fillers of the earlier fields, so the result is
+;; pair (coe 0 1 (z. A z) a) (coe 0 1 (z. B z (coe 0 z (z. A z) a)) b). The structural record former
+;; coerces its telescope by the same rule (docs/kernel/cubical.md, records), and `agree` pins that the
+;; two results have convertible second components (which already requires convertible first ones).
+(data (Sg) ((A : (Type 0)) (B : (-> ((_ : A)) (Type 0)))) () (Type 0)
+  (pair (a : A) (_ : (B a))))
+
+(define (coeSg)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (B : (-> ((i : dim) (_ : (A i))) (Type 0)))
+     (a : (A 0))
+     (b : (B 0 a)))
+    (Sg (A 1) (B 1)))
+  (lambda (A B a b) (coe 0 1 (z) (Sg (A z) (B z)) (pair a b))))
+
+(define (coeRec)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (B : (-> ((i : dim) (_ : (A i))) (Type 0)))
+     (a : (A 0))
+     (b : (B 0 a)))
+    (productof (fst (A 1)) (snd (B 1 fst))))
+  (lambda (A B a b)
+    (coe
+      0
+      1
+      (z)
+      (productof (fst (A z)) (snd (B z fst)))
+      (product (fst a) (snd b)))))
+
+;; the two must agree field-wise, definitionally
+(define (snd1)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (B : (-> ((i : dim) (_ : (A i))) (Type 0)))
+     (a : (A 0))
+     (b : (B 0 a)))
+    (B 1 (coe 0 1 (z) (A z) a)))
+  (lambda (A B a b)
+    ((eliminator Sg 0)
+     (A 1)
+     (B 1)
+     (lambda (s)
+       (B
+         1
+         ((eliminator Sg 0) (A 1) (B 1) (lambda (_) (A 1)) (lambda (x y) x) s)))
+     (lambda (x y) y)
+     (coeSg A B a b))))
+
+(define (snd2)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (B : (-> ((i : dim) (_ : (A i))) (Type 0)))
+     (a : (A 0))
+     (b : (B 0 a)))
+    (B 1 (coe 0 1 (z) (A z) a)))
+  (lambda (A B a b) (extract (coeRec A B a b) snd)))
+
+(define (Eq)
+  (-> ((T : (Type 0)) (_ : T) (_ : T)) (Type 1))
+  (lambda (T x y) (-> ((Q : (-> ((_ : T)) (Type 0))) (_ : (Q x))) (Q y))))
+
+(define (agree)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (B : (-> ((i : dim) (_ : (A i))) (Type 0)))
+     (a : (A 0))
+     (b : (B 0 a)))
+    (Eq (B 1 (coe 0 1 (z) (A z) a)) (snd1 A B a b) (snd2 A B a b)))
+  (lambda (A B a b Q q) q))

@@ -1,0 +1,35 @@
+;; expect: reject TypeMismatch bad
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Eta at V i A B e (docs/kernel/universe.md, "V types"): a variable x is vin i … m (vproj … x) only
+;; if m is x under i = 0. Equal projections to B are not enough. e.0 is constant here, so vin's own
+;; boundary admits any m.
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (K)
+  (Type 0)
+  (-> ((y : Bool))
+    ((inst is-contr 0) ((inst fiber 0) Bool Bool (lambda (_) true) y))))
+
+(define (constEquiv)
+  (-> ((_ : K)) ((inst equiv 0) Bool Bool))
+  (lambda (c) (product (0 (lambda (_) true)) (1 c))))
+
+(define (bad)
+  (->
+    ((c : K)
+     (i : dim)
+     (x : (V i Bool Bool (constEquiv c)))
+     (Q : (-> ((_ : (V i Bool Bool (constEquiv c)))) (Type 0)))
+     (_ : (Q x)))
+    (Q
+      (vin
+        i
+        Bool
+        Bool
+        (constEquiv c)
+        false
+        (vproj i Bool Bool (constEquiv c) x))))
+  (lambda (c (i : dim) x Q q) q))

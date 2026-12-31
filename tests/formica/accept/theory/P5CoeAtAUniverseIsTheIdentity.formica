@@ -1,0 +1,11 @@
+;; expect: accept
+;; stage: K1
+;; theory: P5, HT.1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row P5: coe at Type ℓ is the identity, at generic ends.
+
+(define (row α)
+  (-> ((r : dim) (s : dim) (A : (Type α)))
+    (path (Type α) (coe r s (_) (Type α) A) A))
+  (lambda ((r : dim) (s : dim) A) (cube (_) A)))

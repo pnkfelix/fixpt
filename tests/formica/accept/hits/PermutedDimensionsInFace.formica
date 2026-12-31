@@ -1,0 +1,161 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Dimension TERMS in an earlier constructor inside a face need not be this constructor's
+;; dimensions in order: `cb`'s `i`-faces are the earlier square TRANSPOSED (`sq A a k j`), so the
+;; method's `i`-faces are the transposed reading `ms a @ k j` (its boundary is that of ms's type,
+;; whose binders are sq's own dimensions, at the actual arguments k, j) and its `k`-faces come from
+;; `lp A a j` — `ind` writes exactly that and checks only if the kernel derived it
+;; (docs/kernel/extension-types.md §7). `dg` applies the earlier square at a diagonal `j j` and at
+;; an endpoint `0 j`, beside a free dimension `k`; its method is one extension type over all three. ι on `cb A a 1 j k` is the transposed square's method, by refl; the
+;; face `dg A a 1 j k ≡ sq2 A a 0 j ≡ lp2 A a j` by computation.
+
+(data (H) ((A : (Type 0))) () (Type 0)
+  (pt (_ : A))
+  (lp (a : A) (k : dim) ((= k 0) (pt a)) ((= k 1) (pt a)))
+  (sq
+    (a : A)
+    (j : dim)
+    (k : dim)
+    ((= j 0) (lp a k))
+    ((= j 1) (lp a k))
+    ((= k 0) (pt a))
+    ((= k 1) (pt a)))
+  (cb
+    (a : A)
+    (i : dim)
+    (j : dim)
+    (k : dim)
+    ((= i 0) (sq a k j))
+    ((= i 1) (sq a k j))
+    ((= j 0) (pt a))
+    ((= j 1) (pt a))
+    ((= k 0) (lp a j))
+    ((= k 1) (lp a j))))
+
+(define (ind)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (H A))) (Type 0)))
+     (mp : (-> ((a : A)) (P (pt a))))
+     (ml : (-> ((a : A)) (path-over (k) (P (lp A a k)) (mp a) (mp a))))
+     (ms
+       :
+       (-> ((a : A))
+         (ext
+           (j k)
+           (P (sq A a j k))
+           ((= j 0) (at (ml a) k))
+           ((= j 1) (at (ml a) k))
+           ((= k 0) (mp a))
+           ((= k 1) (mp a)))))
+     (mc
+       :
+       (-> ((a : A))
+         (ext
+           (i j k)
+           (P (cb A a i j k))
+           ((= i 0) (at (ms a) k j))
+           ((= i 1) (at (ms a) k j))
+           ((= j 0) (mp a))
+           ((= j 1) (mp a))
+           ((= k 0) (at (ml a) j))
+           ((= k 1) (at (ml a) j)))))
+     (x : (H A)))
+    (P x))
+  (lambda (A P mp ml ms mc x) ((eliminator H 0) A P mp ml ms mc x)))
+
+(define (ind-cb)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (H A))) (Type 0)))
+     (mp : (-> ((a : A)) (P (pt a))))
+     (ml : (-> ((a : A)) (path-over (k) (P (lp A a k)) (mp a) (mp a))))
+     (ms
+       :
+       (-> ((a : A))
+         (ext
+           (j k)
+           (P (sq A a j k))
+           ((= j 0) (at (ml a) k))
+           ((= j 1) (at (ml a) k))
+           ((= k 0) (mp a))
+           ((= k 1) (mp a)))))
+     (mc
+       :
+       (-> ((a : A))
+         (ext
+           (i j k)
+           (P (cb A a i j k))
+           ((= i 0) (at (ms a) k j))
+           ((= i 1) (at (ms a) k j))
+           ((= j 0) (mp a))
+           ((= j 1) (mp a))
+           ((= k 0) (at (ml a) j))
+           ((= k 1) (at (ml a) j)))))
+     (a : A)
+     (j : dim)
+     (k : dim))
+    (path
+      (P (sq A a k j))
+      (ind A P mp ml ms mc (cb A a 1 j k))
+      (at (ms a) k j)))
+  (lambda (A P mp ml ms mc a (j : dim) (k : dim)) (cube (_) (at (ms a) k j))))
+
+;; faces at endpoints and diagonals as dimension terms; k free
+(data (D) ((A : (Type 0))) () (Type 0)
+  (pt2 (_ : A))
+  (lp2 (a : A) (k : dim) ((= k 0) (pt2 a)) ((= k 1) (pt2 a)))
+  (sq2
+    (a : A)
+    (j : dim)
+    (k : dim)
+    ((= j 0) (lp2 a k))
+    ((= j 1) (lp2 a k))
+    ((= k 0) (pt2 a))
+    ((= k 1) (pt2 a)))
+  (dg
+    (a : A)
+    (i : dim)
+    (j : dim)
+    (k : dim)
+    ((= i 0) (sq2 a j j))
+    ((= i 1) (sq2 a 0 j))
+    ((= j 0) (pt2 a))
+    ((= j 1) (pt2 a))))
+
+(define (indD)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (D A))) (Type 0)))
+     (mp : (-> ((a : A)) (P (pt2 a))))
+     (ml : (-> ((a : A)) (path-over (k) (P (lp2 A a k)) (mp a) (mp a))))
+     (ms
+       :
+       (-> ((a : A))
+         (ext
+           (j k)
+           (P (sq2 A a j k))
+           ((= j 0) (at (ml a) k))
+           ((= j 1) (at (ml a) k))
+           ((= k 0) (mp a))
+           ((= k 1) (mp a)))))
+     (md
+       :
+       (-> ((a : A))
+         (ext
+           (i j k)
+           (P (dg A a i j k))
+           ((= i 0) (at (ms a) j j))
+           ((= i 1) (at (ms a) 0 j))
+           ((= j 0) (mp a))
+           ((= j 1) (mp a)))))
+     (x : (D A)))
+    (P x))
+  (lambda (A P mp ml ms md x) ((eliminator D 0) A P mp ml ms md x)))
+
+(define (dg-i1)
+  (-> ((A : (Type 0)) (a : A) (j : dim) (k : dim))
+    (path (D A) (dg A a 1 j k) (lp2 A a j)))
+  (lambda (A a (j : dim) (k : dim)) (cube (_) (lp2 A a j))))

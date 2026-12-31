@@ -1,0 +1,78 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Three mutual sorts with index telescopes of length 0, 1 and 2 and recursive arguments crossing in
+;; every direction (several sorts per signature is the one extension beyond CH's schema, docs/kernel/
+;; signatures.md; the per-sort form of fixtures/accept/indexed-families/TreeForest.core.antt). One
+;; eliminator constant per sort, sharing the three motives and all six methods, each taking "the
+;; parameters, then all the signature's motives, then all its methods in constructor declaration
+;; order, then the indices and the scrutinee" (docs/kernel/eliminators.md) — its OWN sort's
+;; indices. sizeC and sizeA fold through all three sorts; c1-β pins a cross-sort hypothesis at two
+;; indices by refl, and total-β a closed fold.
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (add)
+  (-> ((_ : ℕ) (_ : ℕ)) ℕ)
+  (lambda (m n) ((eliminator ℕ 0) (lambda (_) ℕ) n (lambda (_ k) (suc k)) m)))
+
+(data-group () ((T : (Type 0))) (Type 0) ((A) (B (_ : ℕ)) (C (_ : ℕ) (_ : ℕ)))
+  (a0 (_ : T) (target A))
+  (a1 (n : ℕ) (m : ℕ) (_ : (C n m)) (target A))
+  (b0 (target B zero))
+  (b1 (n : ℕ) (_ : A) (_ : (B n)) (target B (suc n)))
+  (c0 (n : ℕ) (_ : (B n)) (target C n n))
+  (c1 (n : ℕ) (m : ℕ) (_ : (C n m)) (_ : A) (target C n (suc m))))
+
+(data (Id) ((X : (Type 0)) (x : X)) ((_ : X)) (Type 0) (refl (target x)))
+
+(define (sizeC)
+  (-> ((T : (Type 0)) (n : ℕ) (m : ℕ) (_ : (C T n m))) ℕ)
+  (lambda (T n m c)
+    ((eliminator C 0)
+     T
+     (lambda (_) ℕ)
+     (lambda (_ _) ℕ)
+     (lambda (_ _ _) ℕ)
+     (lambda (_) (suc zero))
+     (lambda (n m c sc) (suc sc))
+     zero
+     (lambda (n a sa b sb) (add sa sb))
+     (lambda (n b sb) (suc sb))
+     (lambda (n m c sc a sa) (add sc sa))
+     n
+     m
+     c)))
+
+(define (sizeA)
+  (-> ((T : (Type 0)) (_ : (A T))) ℕ)
+  (lambda (T a)
+    ((eliminator A 0)
+     T
+     (lambda (_) ℕ)
+     (lambda (_ _) ℕ)
+     (lambda (_ _ _) ℕ)
+     (lambda (_) (suc zero))
+     (lambda (n m c sc) (suc sc))
+     zero
+     (lambda (n a sa b sb) (add sa sb))
+     (lambda (n b sb) (suc sb))
+     (lambda (n m c sc a sa) (add sc sa))
+     a)))
+
+(define (c1-β)
+  (-> ((T : (Type 0)) (n : ℕ) (m : ℕ) (c : (C T n m)) (a : (A T)))
+    (Id ℕ (sizeC T n (suc m) (c1 n m c a)) (add (sizeC T n m c) (sizeA T a))))
+  (lambda (T n m c a) refl))
+
+(define (v)
+  (C ℕ (suc zero) (suc (suc zero)))
+  (c1
+    (suc zero)
+    (suc zero)
+    (c0 (suc zero) (b1 zero (a0 zero) b0))
+    (a1 zero zero (c0 zero b0))))
+
+(define (total) ℕ (sizeC ℕ (suc zero) (suc (suc zero)) v))
+
+(define (total-β) (Id ℕ total (suc (suc (suc (suc zero))))) refl)

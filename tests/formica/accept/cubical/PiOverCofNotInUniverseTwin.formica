@@ -1,0 +1,24 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Twin of reject/cubical/PiOverCofNotInUniverse.core.antt: (φ : 𝔽) → A and [φ] → A are pretypes, and so is a line
+;; (i : 𝕀) → A, whereas the extension type with no faces, Ext (i. A) [], is a type at A's level
+;; (docs/kernel/cubical.md), and may be a record field; coe at such a record goes through the rule of coe for the
+;; extension type componentwise.
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (T) (Type 0) (ext (i) ℕ))
+
+(define (R)
+  (-> ((A : (-> ((_ : dim)) (Type 0)))) (Type 0))
+  (lambda (A) (productof (line (ext (i) (A i))) (pt (A 0)))))
+
+(define (c)
+  (->
+    ((A : (ext (i) (Type 0)))
+     (B : (ext (i) (Type 0)))
+     (p : (path (ext (i) (Type 0)) A B))
+     (t : (R (lambda ((i : dim)) (at A i)))))
+    (R (lambda ((i : dim)) (at B i))))
+  (lambda (A B p t) (coe 0 1 (k) (R (lambda ((i : dim)) (at (at p k) i))) t)))

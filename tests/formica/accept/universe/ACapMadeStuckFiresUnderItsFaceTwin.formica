@@ -1,0 +1,28 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The honest twin of reject/universe/ACapMadeStuckFiresUnderItsFace.core.antt: the second `cap`
+;; carries the first one's tube, spelled through a definition.
+
+(define (idP)
+  (-> ((A : (Type 0)) (B : (Type 0)) (_ : (path (Type 0) A B)))
+    (path (Type 0) A B))
+  (lambda (A B p) p))
+
+(define (x)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (Q1 : (path (Type 0) A B))
+     (Q2 : (path (Type 0) A B))
+     (j : dim)
+     (t : (hcom 0 1 (Type 0) (((= j 0) (z) (at Q1 z))) A))
+     (holds (= j 0)))
+    (path
+      A
+      (cap 0 1 A (((= j 0) (z) (at Q1 z))) t)
+      (cap 0 1 A (((= j 0) (z) (at (idP A B Q1) z))) t)))
+  (lambda (A B Q1 Q2 (j : dim) t)
+    (let ((v : A (cap 0 1 A (((= j 0) (z) (at Q1 z))) t)))
+      (lambda ((holds (= j 0))) (cube (_) v)))))

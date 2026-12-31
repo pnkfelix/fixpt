@@ -1,0 +1,52 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The twin: both types end in `P oldA`.
+
+(data (Nat) () () (Type 0) (zero) (suc (_ : Nat)))
+
+(data (Bool) () () (Type 0) (true) (false))
+
+(define (ok)
+  (->
+    ((w : Nat)
+     (w2 : Nat)
+     (pt : (path Bool true false))
+     (i : dim)
+     (P : (-> ((_ : Nat)) (Type 0))))
+    (let
+      ((oldA
+         :
+         Nat
+         ((eliminator Nat 0) (lambda (_) Nat) zero (lambda (m h) m) w)))
+      (let
+        ((oldB
+           :
+           Nat
+           ((eliminator Nat 0) (lambda (_) Nat) zero (lambda (m h) m) w2)))
+        (let
+          ((F
+             :
+             (-> ((_ : Nat) (_ : Nat)) Nat)
+             ((eliminator Nat 0)
+              (lambda (_) (-> ((_ : Nat)) Nat))
+              (lambda (y) y)
+              (lambda (k ih y)
+                ((eliminator Nat 0)
+                 (lambda (_) Nat)
+                 (ih (suc zero))
+                 (lambda (m h)
+                   ((eliminator Bool 0) (lambda (_) Nat) oldA oldB (at pt i)))
+                 y)))))
+          (->
+            ((_
+               :
+               (->
+                 ((_ : (-> ((holds (= i 0))) (P (F (suc (suc zero)) zero))))
+                  (_ : (-> ((holds (= i 1))) (P (F (suc (suc zero)) zero)))))
+                 (P oldA)))
+             (_ : (-> ((holds (= i 0))) (P (F (suc (suc zero)) zero))))
+             (_ : (-> ((holds (= i 1))) (P (F (suc (suc zero)) zero)))))
+            (P oldA))))))
+  (lambda (w w2 pt (i : dim) P h) h))

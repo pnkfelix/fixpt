@@ -1,0 +1,131 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A higher constructor over a DEPENDENT two-field telescope (`(a : A) (b : B a)`) with both fields
+;; in its faces, coerced along a line on which A and B both move: the fields are coerced along the
+;; telescope at the earlier field's FILLER (`b` along `z. M z (coe r z L a)` — docs/kernel/kan-data.md
+;; "Coercion": "each field along its type at the filler of the earlier fields"; Cavallo–Harper,
+;; CHTT Part IV Fig. 8's mcoe), and the face at stage z of the correction reads those fillers. Under
+;; i = 0 the coercion is coe of `pair a b`, which is the explicitly coerced pair (`dmove0x` states
+;; it with the dependent line written out); i = 1 and the diagonal likewise; `path2` swaps which
+;; face uses the fields. All by restricting after building.
+
+(data (DPair) ((A : (Type 0)) (B : (-> ((_ : A)) (Type 0)))) () (Type 0)
+  (pair (a : A) (b : (B a)))
+  (pt)
+  (path_ (a : A) (b : (B a)) (i : dim) ((= i 0) (pair a b)) ((= i 1) pt))
+  (path2 (a : A) (b : (B a)) (i : dim) ((= i 0) pt) ((= i 1) (pair a b))))
+
+(define (dmove)
+  (->
+    ((L : (-> ((_ : dim)) (Type 0)))
+     (M : (-> ((z : dim) (_ : (L z))) (Type 0)))
+     (r : dim)
+     (s : dim)
+     (a : (L r))
+     (b : (M r a))
+     (i : dim))
+    (DPair (L s) (M s)))
+  (lambda (L M (r : dim) (s : dim) a b (i : dim))
+    (coe r s (z) (DPair (L z) (M z)) (path_ (L r) (M r) a b i))))
+
+;; under i=0: coe of (pair a b)
+(define (dmove0)
+  (->
+    ((L : (-> ((_ : dim)) (Type 0)))
+     (M : (-> ((z : dim) (_ : (L z))) (Type 0)))
+     (r : dim)
+     (s : dim)
+     (a : (L r))
+     (b : (M r a))
+     (i : dim)
+     (u : (DPair (L s) (M s)))
+     (_ : (path (DPair (L s) (M s)) (dmove L M r s a b i) u))
+     (holds (= i 0)))
+    (path (DPair (L s) (M s)) (coe r s (z) (DPair (L z) (M z)) (pair a b)) u))
+  (lambda (L M (r : dim) (s : dim) a b (i : dim) u α (holds (= i 0))) α))
+
+;; and that is the explicit dependent coercion of the fields
+(define (dmove0x)
+  (->
+    ((L : (-> ((_ : dim)) (Type 0)))
+     (M : (-> ((z : dim) (_ : (L z))) (Type 0)))
+     (r : dim)
+     (s : dim)
+     (a : (L r))
+     (b : (M r a))
+     (i : dim)
+     (u : (DPair (L s) (M s)))
+     (_ : (path (DPair (L s) (M s)) (dmove L M r s a b i) u))
+     (holds (= i 0)))
+    (path
+      (DPair (L s) (M s))
+      (pair
+        (coe r s (z) (L z) a)
+        (coe r s (z) (M z (coe r z (z*) (L z*) a)) b))
+      u))
+  (lambda (L M (r : dim) (s : dim) a b (i : dim) u α (holds (= i 0))) α))
+
+(define (dmove1)
+  (->
+    ((L : (-> ((_ : dim)) (Type 0)))
+     (M : (-> ((z : dim) (_ : (L z))) (Type 0)))
+     (r : dim)
+     (s : dim)
+     (a : (L r))
+     (b : (M r a))
+     (i : dim)
+     (u : (DPair (L s) (M s)))
+     (_ : (path (DPair (L s) (M s)) (dmove L M r s a b i) u))
+     (holds (= i 1)))
+    (path (DPair (L s) (M s)) pt u))
+  (lambda (L M (r : dim) (s : dim) a b (i : dim) u α (holds (= i 1))) α))
+
+(define (dmoveD)
+  (->
+    ((L : (-> ((_ : dim)) (Type 0)))
+     (M : (-> ((z : dim) (_ : (L z))) (Type 0)))
+     (r : dim)
+     (s : dim)
+     (a : (L r))
+     (b : (M r a))
+     (i : dim)
+     (u : (DPair (L s) (M s)))
+     (_ : (path (DPair (L s) (M s)) (dmove L M r s a b i) u))
+     (holds (= r s)))
+    (path (DPair (L r) (M r)) (path_ (L r) (M r) a b i) u))
+  (lambda (L M (r : dim) (s : dim) a b (i : dim) u α (holds (= r s))) α))
+
+(define (d2)
+  (->
+    ((L : (-> ((_ : dim)) (Type 0)))
+     (M : (-> ((z : dim) (_ : (L z))) (Type 0)))
+     (r : dim)
+     (s : dim)
+     (a : (L r))
+     (b : (M r a))
+     (i : dim))
+    (DPair (L s) (M s)))
+  (lambda (L M (r : dim) (s : dim) a b (i : dim))
+    (coe r s (z) (DPair (L z) (M z)) (path2 (L r) (M r) a b i))))
+
+(define (d2-1)
+  (->
+    ((L : (-> ((_ : dim)) (Type 0)))
+     (M : (-> ((z : dim) (_ : (L z))) (Type 0)))
+     (r : dim)
+     (s : dim)
+     (a : (L r))
+     (b : (M r a))
+     (i : dim)
+     (u : (DPair (L s) (M s)))
+     (_ : (path (DPair (L s) (M s)) (d2 L M r s a b i) u))
+     (holds (= i 1)))
+    (path
+      (DPair (L s) (M s))
+      (pair
+        (coe r s (z) (L z) a)
+        (coe r s (z) (M z (coe r z (z*) (L z*) a)) b))
+      u))
+  (lambda (L M (r : dim) (s : dim) a b (i : dim) u α (holds (= i 1))) α))

@@ -1,0 +1,19 @@
+;; expect: reject InvalidSignature E
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A boundary moves a term between INDICES with fcoe; a plain coe in a face — whose line could
+;; vary the parameters — is outside Cavallo–Harper's closed boundary grammar (Fig. 2).
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (E) () ((_ : ℕ)) (Type 0)
+  (pt (n : ℕ) (target n))
+  (glue
+    (n : ℕ)
+    (q : (path ℕ n n))
+    (x : (E n))
+    (i : dim)
+    (target n)
+    ((= i 0) x)
+    ((= i 1) (coe 0 1 (z) (E (at q z)) x))))

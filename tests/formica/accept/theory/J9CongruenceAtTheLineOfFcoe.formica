@@ -1,0 +1,21 @@
+;; expect: accept
+;; stage: K2b
+;; theory: J9.q, N5
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J9: equals for equals. On the right the line of indices is respelled. It
+;; runs backward, from 1 to 0.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Vec) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (vnil (target zero))
+  (vcons (m : ℕ) (_ : A) (_ : (Vec m)) (target (suc m))))
+
+(define (row)
+  (-> ((A : (Type 0)) (m : ℕ) (n : (path ℕ m m)) (v : (Vec A m)))
+    (path
+      (Vec A m)
+      (fcoe 1 0 (k) (Vec A (at n k)) v)
+      (fcoe 1 0 (k) (Vec A (at (the (path ℕ m m) n) k)) v)))
+  (lambda (A m n v) (cube (_) (fcoe 1 0 (k) (Vec A (at n k)) v))))

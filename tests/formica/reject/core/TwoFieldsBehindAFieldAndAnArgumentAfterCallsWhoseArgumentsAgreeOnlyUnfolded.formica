@@ -1,0 +1,480 @@
+;; expect: reject BoundaryMismatch thm
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; After the calls of one definition, `r`, stand a projection, an argument (`d5 x` against `e5 x`: equal once unfolded),
+;; and then the first field on one side and the second on the other. Unfolded, the sides are `z` and `s z`
+;; (docs/kernel/theory.md, Δ1, P1, P3). The body is the first side, so its end at 1 is `z`, not `s z`. `bad` would
+;; prove z = s z.
+;; Accepted with the first field on both sides:
+;; accept/core/TwoFieldsBehindAFieldAndAnArgumentAfterCallsWhoseArgumentsAgreeOnlyUnfoldedTwin.core.antt.
+
+(data (N) () () (Type 0) (z) (s (_ : N)) (b (_ : N) (_ : N)))
+
+(define (idn) (-> ((_ : N)) N) (lambda (x) x))
+
+(define (d0) (-> ((_ : N)) N) (lambda (x) (s x)))
+
+(define (d1) (-> ((_ : N)) N) (lambda (x) (b (d0 x) (s (d0 (s x))))))
+
+(define (d2) (-> ((_ : N)) N) (lambda (x) (b (d1 x) (s (d1 (s x))))))
+
+(define (d3) (-> ((_ : N)) N) (lambda (x) (b (d2 x) (s (d2 (s x))))))
+
+(define (d4) (-> ((_ : N)) N) (lambda (x) (b (d3 x) (s (d3 (s x))))))
+
+(define (d5) (-> ((_ : N)) N) (lambda (x) (b (d4 x) (s (d4 (s x))))))
+
+(define (e0) (-> ((_ : N)) N) (lambda (x) (s (idn x))))
+
+(define (e1) (-> ((_ : N)) N) (lambda (x) (b (e0 x) (s (e0 (s x))))))
+
+(define (e2) (-> ((_ : N)) N) (lambda (x) (b (e1 x) (s (e1 (s x))))))
+
+(define (e3) (-> ((_ : N)) N) (lambda (x) (b (e2 x) (s (e2 (s x))))))
+
+(define (e4) (-> ((_ : N)) N) (lambda (x) (b (e3 x) (s (e3 (s x))))))
+
+(define (e5) (-> ((_ : N)) N) (lambda (x) (b (e4 x) (s (e4 (s x))))))
+
+;; Why so much: eighty pairs of arguments, equal once `d5` and `e5` are unfolded and each costly to compare, and `g`
+;; around the calls. A checker that compares calls by their arguments and puts work off still has some of it to do
+;; when it comes to what stands after the calls.
+(define (r)
+  (->
+    ((_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N)
+     (_ : N))
+    (productof (f (-> ((_ : N)) (productof (fst N) (snd N))))))
+  (lambda
+    (_
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _
+      _)
+    (product (f (lambda (_) (product (fst z) (snd (s z))))))))
+
+(define (g) (-> ((_ : N)) N) (lambda (y) y))
+
+(define (thm)
+  (-> ((x : N))
+    (path
+      N
+      (g
+        (extract
+          ((extract
+             (r
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x))
+             f)
+           (d5 x))
+          fst))
+      (g
+        (extract
+          ((extract
+             (r
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x)
+               (e5 x))
+             f)
+           (e5 x))
+          snd))))
+  (lambda (x)
+    (cube
+      (_)
+      (g
+        (extract
+          ((extract
+             (r
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x)
+               (d5 x))
+             f)
+           (d5 x))
+          fst)))))
+
+(define (bad) (path N z (s z)) (thm z))

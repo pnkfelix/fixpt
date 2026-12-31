@@ -1,0 +1,63 @@
+;; expect: accept
+;; stage: K2a
+;; nf: l3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Lists with a uniform parameter and a level parameter (docs/kernel/signatures.md, "Familiar
+;; cases": A ⊢ List : nil : L, cons : (x : A) →Ext (xs : L) → L). The parameter is written in
+;; the constructor types as Agda writes it and is taken from the type when a constructor is
+;; checked (R3: `cons x xs`, never `cons A x xs`). The eliminator's level arguments are the
+;; declaration's {α} followed by the motive's universe.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (List α) ((A : (Type α))) () (Type α) (nil) (cons (_ : A) (_ : List)))
+
+(define (length α)
+  (-> ((A : (Type α)) (_ : ((inst List α) A))) ℕ)
+  (lambda (A xs)
+    ((eliminator List α 0) A (lambda (_) ℕ) zero (lambda (x xs n) (suc n)) xs)))
+
+(define (append α)
+  (-> ((A : (Type α)) (_ : ((inst List α) A)) (_ : ((inst List α) A)))
+    ((inst List α) A))
+  (lambda (A xs ys)
+    ((eliminator List α α)
+     A
+     (lambda (_) ((inst List α) A))
+     ys
+     (lambda (x xs zs) (cons x zs))
+     xs)))
+
+(define (map α β)
+  (->
+    ((A : (Type α))
+     (B : (Type β))
+     (_ : (-> ((_ : A)) B))
+     (_ : ((inst List α) A)))
+    ((inst List β) B))
+  (lambda (A B f xs)
+    ((eliminator List α β)
+     A
+     (lambda (_) ((inst List β) B))
+     nil
+     (lambda (x xs ys) (cons (f x) ys))
+     xs)))
+
+;; a list of small types, mapped and appended
+(define (l1) ((inst List 1) (Type 0)) (cons ℕ (cons (-> ((_ : ℕ)) ℕ) nil)))
+
+(define (l3)
+  ((inst List 1) (Type 0))
+  ((inst append 1)
+   (Type 0)
+   ((inst map 1 1) (Type 0) (Type 0) (lambda (T) (-> ((_ : T)) ℕ)) l1)
+   (cons ℕ nil)))
+
+(define (three) ℕ ((inst length 1) (Type 0) l3))
+
+(define (EqN)
+  (-> ((_ : ℕ) (_ : ℕ)) (Type 1))
+  (lambda (m n) (-> ((P : (-> ((_ : ℕ)) (Type 0))) (_ : (P m))) (P n))))
+
+(define (threeOk) (EqN three (suc (suc (suc zero)))) (lambda (P p) p))

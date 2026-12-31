@@ -1,0 +1,1035 @@
+;; expect: reject TypeMismatch t
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Levels of 2³³ and of 2³², which instances reach, are different. (It has no twin: the normal forms of such definitions hold levels that no text can write.)
+
+(data (Box a) () () (Type 0) (mk))
+
+(define (L0 a) (Type 0) (inst Box a))
+
+(define (L1 a) (Type 0) (inst L0 (+ a 16777216)))
+
+(define (L2 a) (Type 0) (inst L1 (+ a 16777216)))
+
+(define (L3 a) (Type 0) (inst L2 (+ a 16777216)))
+
+(define (L4 a) (Type 0) (inst L3 (+ a 16777216)))
+
+(define (L5 a) (Type 0) (inst L4 (+ a 16777216)))
+
+(define (L6 a) (Type 0) (inst L5 (+ a 16777216)))
+
+(define (L7 a) (Type 0) (inst L6 (+ a 16777216)))
+
+(define (L8 a) (Type 0) (inst L7 (+ a 16777216)))
+
+(define (L9 a) (Type 0) (inst L8 (+ a 16777216)))
+
+(define (L10 a) (Type 0) (inst L9 (+ a 16777216)))
+
+(define (L11 a) (Type 0) (inst L10 (+ a 16777216)))
+
+(define (L12 a) (Type 0) (inst L11 (+ a 16777216)))
+
+(define (L13 a) (Type 0) (inst L12 (+ a 16777216)))
+
+(define (L14 a) (Type 0) (inst L13 (+ a 16777216)))
+
+(define (L15 a) (Type 0) (inst L14 (+ a 16777216)))
+
+(define (L16 a) (Type 0) (inst L15 (+ a 16777216)))
+
+(define (L17 a) (Type 0) (inst L16 (+ a 16777216)))
+
+(define (L18 a) (Type 0) (inst L17 (+ a 16777216)))
+
+(define (L19 a) (Type 0) (inst L18 (+ a 16777216)))
+
+(define (L20 a) (Type 0) (inst L19 (+ a 16777216)))
+
+(define (L21 a) (Type 0) (inst L20 (+ a 16777216)))
+
+(define (L22 a) (Type 0) (inst L21 (+ a 16777216)))
+
+(define (L23 a) (Type 0) (inst L22 (+ a 16777216)))
+
+(define (L24 a) (Type 0) (inst L23 (+ a 16777216)))
+
+(define (L25 a) (Type 0) (inst L24 (+ a 16777216)))
+
+(define (L26 a) (Type 0) (inst L25 (+ a 16777216)))
+
+(define (L27 a) (Type 0) (inst L26 (+ a 16777216)))
+
+(define (L28 a) (Type 0) (inst L27 (+ a 16777216)))
+
+(define (L29 a) (Type 0) (inst L28 (+ a 16777216)))
+
+(define (L30 a) (Type 0) (inst L29 (+ a 16777216)))
+
+(define (L31 a) (Type 0) (inst L30 (+ a 16777216)))
+
+(define (L32 a) (Type 0) (inst L31 (+ a 16777216)))
+
+(define (L33 a) (Type 0) (inst L32 (+ a 16777216)))
+
+(define (L34 a) (Type 0) (inst L33 (+ a 16777216)))
+
+(define (L35 a) (Type 0) (inst L34 (+ a 16777216)))
+
+(define (L36 a) (Type 0) (inst L35 (+ a 16777216)))
+
+(define (L37 a) (Type 0) (inst L36 (+ a 16777216)))
+
+(define (L38 a) (Type 0) (inst L37 (+ a 16777216)))
+
+(define (L39 a) (Type 0) (inst L38 (+ a 16777216)))
+
+(define (L40 a) (Type 0) (inst L39 (+ a 16777216)))
+
+(define (L41 a) (Type 0) (inst L40 (+ a 16777216)))
+
+(define (L42 a) (Type 0) (inst L41 (+ a 16777216)))
+
+(define (L43 a) (Type 0) (inst L42 (+ a 16777216)))
+
+(define (L44 a) (Type 0) (inst L43 (+ a 16777216)))
+
+(define (L45 a) (Type 0) (inst L44 (+ a 16777216)))
+
+(define (L46 a) (Type 0) (inst L45 (+ a 16777216)))
+
+(define (L47 a) (Type 0) (inst L46 (+ a 16777216)))
+
+(define (L48 a) (Type 0) (inst L47 (+ a 16777216)))
+
+(define (L49 a) (Type 0) (inst L48 (+ a 16777216)))
+
+(define (L50 a) (Type 0) (inst L49 (+ a 16777216)))
+
+(define (L51 a) (Type 0) (inst L50 (+ a 16777216)))
+
+(define (L52 a) (Type 0) (inst L51 (+ a 16777216)))
+
+(define (L53 a) (Type 0) (inst L52 (+ a 16777216)))
+
+(define (L54 a) (Type 0) (inst L53 (+ a 16777216)))
+
+(define (L55 a) (Type 0) (inst L54 (+ a 16777216)))
+
+(define (L56 a) (Type 0) (inst L55 (+ a 16777216)))
+
+(define (L57 a) (Type 0) (inst L56 (+ a 16777216)))
+
+(define (L58 a) (Type 0) (inst L57 (+ a 16777216)))
+
+(define (L59 a) (Type 0) (inst L58 (+ a 16777216)))
+
+(define (L60 a) (Type 0) (inst L59 (+ a 16777216)))
+
+(define (L61 a) (Type 0) (inst L60 (+ a 16777216)))
+
+(define (L62 a) (Type 0) (inst L61 (+ a 16777216)))
+
+(define (L63 a) (Type 0) (inst L62 (+ a 16777216)))
+
+(define (L64 a) (Type 0) (inst L63 (+ a 16777216)))
+
+(define (L65 a) (Type 0) (inst L64 (+ a 16777216)))
+
+(define (L66 a) (Type 0) (inst L65 (+ a 16777216)))
+
+(define (L67 a) (Type 0) (inst L66 (+ a 16777216)))
+
+(define (L68 a) (Type 0) (inst L67 (+ a 16777216)))
+
+(define (L69 a) (Type 0) (inst L68 (+ a 16777216)))
+
+(define (L70 a) (Type 0) (inst L69 (+ a 16777216)))
+
+(define (L71 a) (Type 0) (inst L70 (+ a 16777216)))
+
+(define (L72 a) (Type 0) (inst L71 (+ a 16777216)))
+
+(define (L73 a) (Type 0) (inst L72 (+ a 16777216)))
+
+(define (L74 a) (Type 0) (inst L73 (+ a 16777216)))
+
+(define (L75 a) (Type 0) (inst L74 (+ a 16777216)))
+
+(define (L76 a) (Type 0) (inst L75 (+ a 16777216)))
+
+(define (L77 a) (Type 0) (inst L76 (+ a 16777216)))
+
+(define (L78 a) (Type 0) (inst L77 (+ a 16777216)))
+
+(define (L79 a) (Type 0) (inst L78 (+ a 16777216)))
+
+(define (L80 a) (Type 0) (inst L79 (+ a 16777216)))
+
+(define (L81 a) (Type 0) (inst L80 (+ a 16777216)))
+
+(define (L82 a) (Type 0) (inst L81 (+ a 16777216)))
+
+(define (L83 a) (Type 0) (inst L82 (+ a 16777216)))
+
+(define (L84 a) (Type 0) (inst L83 (+ a 16777216)))
+
+(define (L85 a) (Type 0) (inst L84 (+ a 16777216)))
+
+(define (L86 a) (Type 0) (inst L85 (+ a 16777216)))
+
+(define (L87 a) (Type 0) (inst L86 (+ a 16777216)))
+
+(define (L88 a) (Type 0) (inst L87 (+ a 16777216)))
+
+(define (L89 a) (Type 0) (inst L88 (+ a 16777216)))
+
+(define (L90 a) (Type 0) (inst L89 (+ a 16777216)))
+
+(define (L91 a) (Type 0) (inst L90 (+ a 16777216)))
+
+(define (L92 a) (Type 0) (inst L91 (+ a 16777216)))
+
+(define (L93 a) (Type 0) (inst L92 (+ a 16777216)))
+
+(define (L94 a) (Type 0) (inst L93 (+ a 16777216)))
+
+(define (L95 a) (Type 0) (inst L94 (+ a 16777216)))
+
+(define (L96 a) (Type 0) (inst L95 (+ a 16777216)))
+
+(define (L97 a) (Type 0) (inst L96 (+ a 16777216)))
+
+(define (L98 a) (Type 0) (inst L97 (+ a 16777216)))
+
+(define (L99 a) (Type 0) (inst L98 (+ a 16777216)))
+
+(define (L100 a) (Type 0) (inst L99 (+ a 16777216)))
+
+(define (L101 a) (Type 0) (inst L100 (+ a 16777216)))
+
+(define (L102 a) (Type 0) (inst L101 (+ a 16777216)))
+
+(define (L103 a) (Type 0) (inst L102 (+ a 16777216)))
+
+(define (L104 a) (Type 0) (inst L103 (+ a 16777216)))
+
+(define (L105 a) (Type 0) (inst L104 (+ a 16777216)))
+
+(define (L106 a) (Type 0) (inst L105 (+ a 16777216)))
+
+(define (L107 a) (Type 0) (inst L106 (+ a 16777216)))
+
+(define (L108 a) (Type 0) (inst L107 (+ a 16777216)))
+
+(define (L109 a) (Type 0) (inst L108 (+ a 16777216)))
+
+(define (L110 a) (Type 0) (inst L109 (+ a 16777216)))
+
+(define (L111 a) (Type 0) (inst L110 (+ a 16777216)))
+
+(define (L112 a) (Type 0) (inst L111 (+ a 16777216)))
+
+(define (L113 a) (Type 0) (inst L112 (+ a 16777216)))
+
+(define (L114 a) (Type 0) (inst L113 (+ a 16777216)))
+
+(define (L115 a) (Type 0) (inst L114 (+ a 16777216)))
+
+(define (L116 a) (Type 0) (inst L115 (+ a 16777216)))
+
+(define (L117 a) (Type 0) (inst L116 (+ a 16777216)))
+
+(define (L118 a) (Type 0) (inst L117 (+ a 16777216)))
+
+(define (L119 a) (Type 0) (inst L118 (+ a 16777216)))
+
+(define (L120 a) (Type 0) (inst L119 (+ a 16777216)))
+
+(define (L121 a) (Type 0) (inst L120 (+ a 16777216)))
+
+(define (L122 a) (Type 0) (inst L121 (+ a 16777216)))
+
+(define (L123 a) (Type 0) (inst L122 (+ a 16777216)))
+
+(define (L124 a) (Type 0) (inst L123 (+ a 16777216)))
+
+(define (L125 a) (Type 0) (inst L124 (+ a 16777216)))
+
+(define (L126 a) (Type 0) (inst L125 (+ a 16777216)))
+
+(define (L127 a) (Type 0) (inst L126 (+ a 16777216)))
+
+(define (L128 a) (Type 0) (inst L127 (+ a 16777216)))
+
+(define (L129 a) (Type 0) (inst L128 (+ a 16777216)))
+
+(define (L130 a) (Type 0) (inst L129 (+ a 16777216)))
+
+(define (L131 a) (Type 0) (inst L130 (+ a 16777216)))
+
+(define (L132 a) (Type 0) (inst L131 (+ a 16777216)))
+
+(define (L133 a) (Type 0) (inst L132 (+ a 16777216)))
+
+(define (L134 a) (Type 0) (inst L133 (+ a 16777216)))
+
+(define (L135 a) (Type 0) (inst L134 (+ a 16777216)))
+
+(define (L136 a) (Type 0) (inst L135 (+ a 16777216)))
+
+(define (L137 a) (Type 0) (inst L136 (+ a 16777216)))
+
+(define (L138 a) (Type 0) (inst L137 (+ a 16777216)))
+
+(define (L139 a) (Type 0) (inst L138 (+ a 16777216)))
+
+(define (L140 a) (Type 0) (inst L139 (+ a 16777216)))
+
+(define (L141 a) (Type 0) (inst L140 (+ a 16777216)))
+
+(define (L142 a) (Type 0) (inst L141 (+ a 16777216)))
+
+(define (L143 a) (Type 0) (inst L142 (+ a 16777216)))
+
+(define (L144 a) (Type 0) (inst L143 (+ a 16777216)))
+
+(define (L145 a) (Type 0) (inst L144 (+ a 16777216)))
+
+(define (L146 a) (Type 0) (inst L145 (+ a 16777216)))
+
+(define (L147 a) (Type 0) (inst L146 (+ a 16777216)))
+
+(define (L148 a) (Type 0) (inst L147 (+ a 16777216)))
+
+(define (L149 a) (Type 0) (inst L148 (+ a 16777216)))
+
+(define (L150 a) (Type 0) (inst L149 (+ a 16777216)))
+
+(define (L151 a) (Type 0) (inst L150 (+ a 16777216)))
+
+(define (L152 a) (Type 0) (inst L151 (+ a 16777216)))
+
+(define (L153 a) (Type 0) (inst L152 (+ a 16777216)))
+
+(define (L154 a) (Type 0) (inst L153 (+ a 16777216)))
+
+(define (L155 a) (Type 0) (inst L154 (+ a 16777216)))
+
+(define (L156 a) (Type 0) (inst L155 (+ a 16777216)))
+
+(define (L157 a) (Type 0) (inst L156 (+ a 16777216)))
+
+(define (L158 a) (Type 0) (inst L157 (+ a 16777216)))
+
+(define (L159 a) (Type 0) (inst L158 (+ a 16777216)))
+
+(define (L160 a) (Type 0) (inst L159 (+ a 16777216)))
+
+(define (L161 a) (Type 0) (inst L160 (+ a 16777216)))
+
+(define (L162 a) (Type 0) (inst L161 (+ a 16777216)))
+
+(define (L163 a) (Type 0) (inst L162 (+ a 16777216)))
+
+(define (L164 a) (Type 0) (inst L163 (+ a 16777216)))
+
+(define (L165 a) (Type 0) (inst L164 (+ a 16777216)))
+
+(define (L166 a) (Type 0) (inst L165 (+ a 16777216)))
+
+(define (L167 a) (Type 0) (inst L166 (+ a 16777216)))
+
+(define (L168 a) (Type 0) (inst L167 (+ a 16777216)))
+
+(define (L169 a) (Type 0) (inst L168 (+ a 16777216)))
+
+(define (L170 a) (Type 0) (inst L169 (+ a 16777216)))
+
+(define (L171 a) (Type 0) (inst L170 (+ a 16777216)))
+
+(define (L172 a) (Type 0) (inst L171 (+ a 16777216)))
+
+(define (L173 a) (Type 0) (inst L172 (+ a 16777216)))
+
+(define (L174 a) (Type 0) (inst L173 (+ a 16777216)))
+
+(define (L175 a) (Type 0) (inst L174 (+ a 16777216)))
+
+(define (L176 a) (Type 0) (inst L175 (+ a 16777216)))
+
+(define (L177 a) (Type 0) (inst L176 (+ a 16777216)))
+
+(define (L178 a) (Type 0) (inst L177 (+ a 16777216)))
+
+(define (L179 a) (Type 0) (inst L178 (+ a 16777216)))
+
+(define (L180 a) (Type 0) (inst L179 (+ a 16777216)))
+
+(define (L181 a) (Type 0) (inst L180 (+ a 16777216)))
+
+(define (L182 a) (Type 0) (inst L181 (+ a 16777216)))
+
+(define (L183 a) (Type 0) (inst L182 (+ a 16777216)))
+
+(define (L184 a) (Type 0) (inst L183 (+ a 16777216)))
+
+(define (L185 a) (Type 0) (inst L184 (+ a 16777216)))
+
+(define (L186 a) (Type 0) (inst L185 (+ a 16777216)))
+
+(define (L187 a) (Type 0) (inst L186 (+ a 16777216)))
+
+(define (L188 a) (Type 0) (inst L187 (+ a 16777216)))
+
+(define (L189 a) (Type 0) (inst L188 (+ a 16777216)))
+
+(define (L190 a) (Type 0) (inst L189 (+ a 16777216)))
+
+(define (L191 a) (Type 0) (inst L190 (+ a 16777216)))
+
+(define (L192 a) (Type 0) (inst L191 (+ a 16777216)))
+
+(define (L193 a) (Type 0) (inst L192 (+ a 16777216)))
+
+(define (L194 a) (Type 0) (inst L193 (+ a 16777216)))
+
+(define (L195 a) (Type 0) (inst L194 (+ a 16777216)))
+
+(define (L196 a) (Type 0) (inst L195 (+ a 16777216)))
+
+(define (L197 a) (Type 0) (inst L196 (+ a 16777216)))
+
+(define (L198 a) (Type 0) (inst L197 (+ a 16777216)))
+
+(define (L199 a) (Type 0) (inst L198 (+ a 16777216)))
+
+(define (L200 a) (Type 0) (inst L199 (+ a 16777216)))
+
+(define (L201 a) (Type 0) (inst L200 (+ a 16777216)))
+
+(define (L202 a) (Type 0) (inst L201 (+ a 16777216)))
+
+(define (L203 a) (Type 0) (inst L202 (+ a 16777216)))
+
+(define (L204 a) (Type 0) (inst L203 (+ a 16777216)))
+
+(define (L205 a) (Type 0) (inst L204 (+ a 16777216)))
+
+(define (L206 a) (Type 0) (inst L205 (+ a 16777216)))
+
+(define (L207 a) (Type 0) (inst L206 (+ a 16777216)))
+
+(define (L208 a) (Type 0) (inst L207 (+ a 16777216)))
+
+(define (L209 a) (Type 0) (inst L208 (+ a 16777216)))
+
+(define (L210 a) (Type 0) (inst L209 (+ a 16777216)))
+
+(define (L211 a) (Type 0) (inst L210 (+ a 16777216)))
+
+(define (L212 a) (Type 0) (inst L211 (+ a 16777216)))
+
+(define (L213 a) (Type 0) (inst L212 (+ a 16777216)))
+
+(define (L214 a) (Type 0) (inst L213 (+ a 16777216)))
+
+(define (L215 a) (Type 0) (inst L214 (+ a 16777216)))
+
+(define (L216 a) (Type 0) (inst L215 (+ a 16777216)))
+
+(define (L217 a) (Type 0) (inst L216 (+ a 16777216)))
+
+(define (L218 a) (Type 0) (inst L217 (+ a 16777216)))
+
+(define (L219 a) (Type 0) (inst L218 (+ a 16777216)))
+
+(define (L220 a) (Type 0) (inst L219 (+ a 16777216)))
+
+(define (L221 a) (Type 0) (inst L220 (+ a 16777216)))
+
+(define (L222 a) (Type 0) (inst L221 (+ a 16777216)))
+
+(define (L223 a) (Type 0) (inst L222 (+ a 16777216)))
+
+(define (L224 a) (Type 0) (inst L223 (+ a 16777216)))
+
+(define (L225 a) (Type 0) (inst L224 (+ a 16777216)))
+
+(define (L226 a) (Type 0) (inst L225 (+ a 16777216)))
+
+(define (L227 a) (Type 0) (inst L226 (+ a 16777216)))
+
+(define (L228 a) (Type 0) (inst L227 (+ a 16777216)))
+
+(define (L229 a) (Type 0) (inst L228 (+ a 16777216)))
+
+(define (L230 a) (Type 0) (inst L229 (+ a 16777216)))
+
+(define (L231 a) (Type 0) (inst L230 (+ a 16777216)))
+
+(define (L232 a) (Type 0) (inst L231 (+ a 16777216)))
+
+(define (L233 a) (Type 0) (inst L232 (+ a 16777216)))
+
+(define (L234 a) (Type 0) (inst L233 (+ a 16777216)))
+
+(define (L235 a) (Type 0) (inst L234 (+ a 16777216)))
+
+(define (L236 a) (Type 0) (inst L235 (+ a 16777216)))
+
+(define (L237 a) (Type 0) (inst L236 (+ a 16777216)))
+
+(define (L238 a) (Type 0) (inst L237 (+ a 16777216)))
+
+(define (L239 a) (Type 0) (inst L238 (+ a 16777216)))
+
+(define (L240 a) (Type 0) (inst L239 (+ a 16777216)))
+
+(define (L241 a) (Type 0) (inst L240 (+ a 16777216)))
+
+(define (L242 a) (Type 0) (inst L241 (+ a 16777216)))
+
+(define (L243 a) (Type 0) (inst L242 (+ a 16777216)))
+
+(define (L244 a) (Type 0) (inst L243 (+ a 16777216)))
+
+(define (L245 a) (Type 0) (inst L244 (+ a 16777216)))
+
+(define (L246 a) (Type 0) (inst L245 (+ a 16777216)))
+
+(define (L247 a) (Type 0) (inst L246 (+ a 16777216)))
+
+(define (L248 a) (Type 0) (inst L247 (+ a 16777216)))
+
+(define (L249 a) (Type 0) (inst L248 (+ a 16777216)))
+
+(define (L250 a) (Type 0) (inst L249 (+ a 16777216)))
+
+(define (L251 a) (Type 0) (inst L250 (+ a 16777216)))
+
+(define (L252 a) (Type 0) (inst L251 (+ a 16777216)))
+
+(define (L253 a) (Type 0) (inst L252 (+ a 16777216)))
+
+(define (L254 a) (Type 0) (inst L253 (+ a 16777216)))
+
+(define (L255 a) (Type 0) (inst L254 (+ a 16777216)))
+
+(define (L256 a) (Type 0) (inst L255 (+ a 16777216)))
+
+(define (L257 a) (Type 0) (inst L256 (+ a 16777216)))
+
+(define (L258 a) (Type 0) (inst L257 (+ a 16777216)))
+
+(define (L259 a) (Type 0) (inst L258 (+ a 16777216)))
+
+(define (L260 a) (Type 0) (inst L259 (+ a 16777216)))
+
+(define (L261 a) (Type 0) (inst L260 (+ a 16777216)))
+
+(define (L262 a) (Type 0) (inst L261 (+ a 16777216)))
+
+(define (L263 a) (Type 0) (inst L262 (+ a 16777216)))
+
+(define (L264 a) (Type 0) (inst L263 (+ a 16777216)))
+
+(define (L265 a) (Type 0) (inst L264 (+ a 16777216)))
+
+(define (L266 a) (Type 0) (inst L265 (+ a 16777216)))
+
+(define (L267 a) (Type 0) (inst L266 (+ a 16777216)))
+
+(define (L268 a) (Type 0) (inst L267 (+ a 16777216)))
+
+(define (L269 a) (Type 0) (inst L268 (+ a 16777216)))
+
+(define (L270 a) (Type 0) (inst L269 (+ a 16777216)))
+
+(define (L271 a) (Type 0) (inst L270 (+ a 16777216)))
+
+(define (L272 a) (Type 0) (inst L271 (+ a 16777216)))
+
+(define (L273 a) (Type 0) (inst L272 (+ a 16777216)))
+
+(define (L274 a) (Type 0) (inst L273 (+ a 16777216)))
+
+(define (L275 a) (Type 0) (inst L274 (+ a 16777216)))
+
+(define (L276 a) (Type 0) (inst L275 (+ a 16777216)))
+
+(define (L277 a) (Type 0) (inst L276 (+ a 16777216)))
+
+(define (L278 a) (Type 0) (inst L277 (+ a 16777216)))
+
+(define (L279 a) (Type 0) (inst L278 (+ a 16777216)))
+
+(define (L280 a) (Type 0) (inst L279 (+ a 16777216)))
+
+(define (L281 a) (Type 0) (inst L280 (+ a 16777216)))
+
+(define (L282 a) (Type 0) (inst L281 (+ a 16777216)))
+
+(define (L283 a) (Type 0) (inst L282 (+ a 16777216)))
+
+(define (L284 a) (Type 0) (inst L283 (+ a 16777216)))
+
+(define (L285 a) (Type 0) (inst L284 (+ a 16777216)))
+
+(define (L286 a) (Type 0) (inst L285 (+ a 16777216)))
+
+(define (L287 a) (Type 0) (inst L286 (+ a 16777216)))
+
+(define (L288 a) (Type 0) (inst L287 (+ a 16777216)))
+
+(define (L289 a) (Type 0) (inst L288 (+ a 16777216)))
+
+(define (L290 a) (Type 0) (inst L289 (+ a 16777216)))
+
+(define (L291 a) (Type 0) (inst L290 (+ a 16777216)))
+
+(define (L292 a) (Type 0) (inst L291 (+ a 16777216)))
+
+(define (L293 a) (Type 0) (inst L292 (+ a 16777216)))
+
+(define (L294 a) (Type 0) (inst L293 (+ a 16777216)))
+
+(define (L295 a) (Type 0) (inst L294 (+ a 16777216)))
+
+(define (L296 a) (Type 0) (inst L295 (+ a 16777216)))
+
+(define (L297 a) (Type 0) (inst L296 (+ a 16777216)))
+
+(define (L298 a) (Type 0) (inst L297 (+ a 16777216)))
+
+(define (L299 a) (Type 0) (inst L298 (+ a 16777216)))
+
+(define (L300 a) (Type 0) (inst L299 (+ a 16777216)))
+
+(define (L301 a) (Type 0) (inst L300 (+ a 16777216)))
+
+(define (L302 a) (Type 0) (inst L301 (+ a 16777216)))
+
+(define (L303 a) (Type 0) (inst L302 (+ a 16777216)))
+
+(define (L304 a) (Type 0) (inst L303 (+ a 16777216)))
+
+(define (L305 a) (Type 0) (inst L304 (+ a 16777216)))
+
+(define (L306 a) (Type 0) (inst L305 (+ a 16777216)))
+
+(define (L307 a) (Type 0) (inst L306 (+ a 16777216)))
+
+(define (L308 a) (Type 0) (inst L307 (+ a 16777216)))
+
+(define (L309 a) (Type 0) (inst L308 (+ a 16777216)))
+
+(define (L310 a) (Type 0) (inst L309 (+ a 16777216)))
+
+(define (L311 a) (Type 0) (inst L310 (+ a 16777216)))
+
+(define (L312 a) (Type 0) (inst L311 (+ a 16777216)))
+
+(define (L313 a) (Type 0) (inst L312 (+ a 16777216)))
+
+(define (L314 a) (Type 0) (inst L313 (+ a 16777216)))
+
+(define (L315 a) (Type 0) (inst L314 (+ a 16777216)))
+
+(define (L316 a) (Type 0) (inst L315 (+ a 16777216)))
+
+(define (L317 a) (Type 0) (inst L316 (+ a 16777216)))
+
+(define (L318 a) (Type 0) (inst L317 (+ a 16777216)))
+
+(define (L319 a) (Type 0) (inst L318 (+ a 16777216)))
+
+(define (L320 a) (Type 0) (inst L319 (+ a 16777216)))
+
+(define (L321 a) (Type 0) (inst L320 (+ a 16777216)))
+
+(define (L322 a) (Type 0) (inst L321 (+ a 16777216)))
+
+(define (L323 a) (Type 0) (inst L322 (+ a 16777216)))
+
+(define (L324 a) (Type 0) (inst L323 (+ a 16777216)))
+
+(define (L325 a) (Type 0) (inst L324 (+ a 16777216)))
+
+(define (L326 a) (Type 0) (inst L325 (+ a 16777216)))
+
+(define (L327 a) (Type 0) (inst L326 (+ a 16777216)))
+
+(define (L328 a) (Type 0) (inst L327 (+ a 16777216)))
+
+(define (L329 a) (Type 0) (inst L328 (+ a 16777216)))
+
+(define (L330 a) (Type 0) (inst L329 (+ a 16777216)))
+
+(define (L331 a) (Type 0) (inst L330 (+ a 16777216)))
+
+(define (L332 a) (Type 0) (inst L331 (+ a 16777216)))
+
+(define (L333 a) (Type 0) (inst L332 (+ a 16777216)))
+
+(define (L334 a) (Type 0) (inst L333 (+ a 16777216)))
+
+(define (L335 a) (Type 0) (inst L334 (+ a 16777216)))
+
+(define (L336 a) (Type 0) (inst L335 (+ a 16777216)))
+
+(define (L337 a) (Type 0) (inst L336 (+ a 16777216)))
+
+(define (L338 a) (Type 0) (inst L337 (+ a 16777216)))
+
+(define (L339 a) (Type 0) (inst L338 (+ a 16777216)))
+
+(define (L340 a) (Type 0) (inst L339 (+ a 16777216)))
+
+(define (L341 a) (Type 0) (inst L340 (+ a 16777216)))
+
+(define (L342 a) (Type 0) (inst L341 (+ a 16777216)))
+
+(define (L343 a) (Type 0) (inst L342 (+ a 16777216)))
+
+(define (L344 a) (Type 0) (inst L343 (+ a 16777216)))
+
+(define (L345 a) (Type 0) (inst L344 (+ a 16777216)))
+
+(define (L346 a) (Type 0) (inst L345 (+ a 16777216)))
+
+(define (L347 a) (Type 0) (inst L346 (+ a 16777216)))
+
+(define (L348 a) (Type 0) (inst L347 (+ a 16777216)))
+
+(define (L349 a) (Type 0) (inst L348 (+ a 16777216)))
+
+(define (L350 a) (Type 0) (inst L349 (+ a 16777216)))
+
+(define (L351 a) (Type 0) (inst L350 (+ a 16777216)))
+
+(define (L352 a) (Type 0) (inst L351 (+ a 16777216)))
+
+(define (L353 a) (Type 0) (inst L352 (+ a 16777216)))
+
+(define (L354 a) (Type 0) (inst L353 (+ a 16777216)))
+
+(define (L355 a) (Type 0) (inst L354 (+ a 16777216)))
+
+(define (L356 a) (Type 0) (inst L355 (+ a 16777216)))
+
+(define (L357 a) (Type 0) (inst L356 (+ a 16777216)))
+
+(define (L358 a) (Type 0) (inst L357 (+ a 16777216)))
+
+(define (L359 a) (Type 0) (inst L358 (+ a 16777216)))
+
+(define (L360 a) (Type 0) (inst L359 (+ a 16777216)))
+
+(define (L361 a) (Type 0) (inst L360 (+ a 16777216)))
+
+(define (L362 a) (Type 0) (inst L361 (+ a 16777216)))
+
+(define (L363 a) (Type 0) (inst L362 (+ a 16777216)))
+
+(define (L364 a) (Type 0) (inst L363 (+ a 16777216)))
+
+(define (L365 a) (Type 0) (inst L364 (+ a 16777216)))
+
+(define (L366 a) (Type 0) (inst L365 (+ a 16777216)))
+
+(define (L367 a) (Type 0) (inst L366 (+ a 16777216)))
+
+(define (L368 a) (Type 0) (inst L367 (+ a 16777216)))
+
+(define (L369 a) (Type 0) (inst L368 (+ a 16777216)))
+
+(define (L370 a) (Type 0) (inst L369 (+ a 16777216)))
+
+(define (L371 a) (Type 0) (inst L370 (+ a 16777216)))
+
+(define (L372 a) (Type 0) (inst L371 (+ a 16777216)))
+
+(define (L373 a) (Type 0) (inst L372 (+ a 16777216)))
+
+(define (L374 a) (Type 0) (inst L373 (+ a 16777216)))
+
+(define (L375 a) (Type 0) (inst L374 (+ a 16777216)))
+
+(define (L376 a) (Type 0) (inst L375 (+ a 16777216)))
+
+(define (L377 a) (Type 0) (inst L376 (+ a 16777216)))
+
+(define (L378 a) (Type 0) (inst L377 (+ a 16777216)))
+
+(define (L379 a) (Type 0) (inst L378 (+ a 16777216)))
+
+(define (L380 a) (Type 0) (inst L379 (+ a 16777216)))
+
+(define (L381 a) (Type 0) (inst L380 (+ a 16777216)))
+
+(define (L382 a) (Type 0) (inst L381 (+ a 16777216)))
+
+(define (L383 a) (Type 0) (inst L382 (+ a 16777216)))
+
+(define (L384 a) (Type 0) (inst L383 (+ a 16777216)))
+
+(define (L385 a) (Type 0) (inst L384 (+ a 16777216)))
+
+(define (L386 a) (Type 0) (inst L385 (+ a 16777216)))
+
+(define (L387 a) (Type 0) (inst L386 (+ a 16777216)))
+
+(define (L388 a) (Type 0) (inst L387 (+ a 16777216)))
+
+(define (L389 a) (Type 0) (inst L388 (+ a 16777216)))
+
+(define (L390 a) (Type 0) (inst L389 (+ a 16777216)))
+
+(define (L391 a) (Type 0) (inst L390 (+ a 16777216)))
+
+(define (L392 a) (Type 0) (inst L391 (+ a 16777216)))
+
+(define (L393 a) (Type 0) (inst L392 (+ a 16777216)))
+
+(define (L394 a) (Type 0) (inst L393 (+ a 16777216)))
+
+(define (L395 a) (Type 0) (inst L394 (+ a 16777216)))
+
+(define (L396 a) (Type 0) (inst L395 (+ a 16777216)))
+
+(define (L397 a) (Type 0) (inst L396 (+ a 16777216)))
+
+(define (L398 a) (Type 0) (inst L397 (+ a 16777216)))
+
+(define (L399 a) (Type 0) (inst L398 (+ a 16777216)))
+
+(define (L400 a) (Type 0) (inst L399 (+ a 16777216)))
+
+(define (L401 a) (Type 0) (inst L400 (+ a 16777216)))
+
+(define (L402 a) (Type 0) (inst L401 (+ a 16777216)))
+
+(define (L403 a) (Type 0) (inst L402 (+ a 16777216)))
+
+(define (L404 a) (Type 0) (inst L403 (+ a 16777216)))
+
+(define (L405 a) (Type 0) (inst L404 (+ a 16777216)))
+
+(define (L406 a) (Type 0) (inst L405 (+ a 16777216)))
+
+(define (L407 a) (Type 0) (inst L406 (+ a 16777216)))
+
+(define (L408 a) (Type 0) (inst L407 (+ a 16777216)))
+
+(define (L409 a) (Type 0) (inst L408 (+ a 16777216)))
+
+(define (L410 a) (Type 0) (inst L409 (+ a 16777216)))
+
+(define (L411 a) (Type 0) (inst L410 (+ a 16777216)))
+
+(define (L412 a) (Type 0) (inst L411 (+ a 16777216)))
+
+(define (L413 a) (Type 0) (inst L412 (+ a 16777216)))
+
+(define (L414 a) (Type 0) (inst L413 (+ a 16777216)))
+
+(define (L415 a) (Type 0) (inst L414 (+ a 16777216)))
+
+(define (L416 a) (Type 0) (inst L415 (+ a 16777216)))
+
+(define (L417 a) (Type 0) (inst L416 (+ a 16777216)))
+
+(define (L418 a) (Type 0) (inst L417 (+ a 16777216)))
+
+(define (L419 a) (Type 0) (inst L418 (+ a 16777216)))
+
+(define (L420 a) (Type 0) (inst L419 (+ a 16777216)))
+
+(define (L421 a) (Type 0) (inst L420 (+ a 16777216)))
+
+(define (L422 a) (Type 0) (inst L421 (+ a 16777216)))
+
+(define (L423 a) (Type 0) (inst L422 (+ a 16777216)))
+
+(define (L424 a) (Type 0) (inst L423 (+ a 16777216)))
+
+(define (L425 a) (Type 0) (inst L424 (+ a 16777216)))
+
+(define (L426 a) (Type 0) (inst L425 (+ a 16777216)))
+
+(define (L427 a) (Type 0) (inst L426 (+ a 16777216)))
+
+(define (L428 a) (Type 0) (inst L427 (+ a 16777216)))
+
+(define (L429 a) (Type 0) (inst L428 (+ a 16777216)))
+
+(define (L430 a) (Type 0) (inst L429 (+ a 16777216)))
+
+(define (L431 a) (Type 0) (inst L430 (+ a 16777216)))
+
+(define (L432 a) (Type 0) (inst L431 (+ a 16777216)))
+
+(define (L433 a) (Type 0) (inst L432 (+ a 16777216)))
+
+(define (L434 a) (Type 0) (inst L433 (+ a 16777216)))
+
+(define (L435 a) (Type 0) (inst L434 (+ a 16777216)))
+
+(define (L436 a) (Type 0) (inst L435 (+ a 16777216)))
+
+(define (L437 a) (Type 0) (inst L436 (+ a 16777216)))
+
+(define (L438 a) (Type 0) (inst L437 (+ a 16777216)))
+
+(define (L439 a) (Type 0) (inst L438 (+ a 16777216)))
+
+(define (L440 a) (Type 0) (inst L439 (+ a 16777216)))
+
+(define (L441 a) (Type 0) (inst L440 (+ a 16777216)))
+
+(define (L442 a) (Type 0) (inst L441 (+ a 16777216)))
+
+(define (L443 a) (Type 0) (inst L442 (+ a 16777216)))
+
+(define (L444 a) (Type 0) (inst L443 (+ a 16777216)))
+
+(define (L445 a) (Type 0) (inst L444 (+ a 16777216)))
+
+(define (L446 a) (Type 0) (inst L445 (+ a 16777216)))
+
+(define (L447 a) (Type 0) (inst L446 (+ a 16777216)))
+
+(define (L448 a) (Type 0) (inst L447 (+ a 16777216)))
+
+(define (L449 a) (Type 0) (inst L448 (+ a 16777216)))
+
+(define (L450 a) (Type 0) (inst L449 (+ a 16777216)))
+
+(define (L451 a) (Type 0) (inst L450 (+ a 16777216)))
+
+(define (L452 a) (Type 0) (inst L451 (+ a 16777216)))
+
+(define (L453 a) (Type 0) (inst L452 (+ a 16777216)))
+
+(define (L454 a) (Type 0) (inst L453 (+ a 16777216)))
+
+(define (L455 a) (Type 0) (inst L454 (+ a 16777216)))
+
+(define (L456 a) (Type 0) (inst L455 (+ a 16777216)))
+
+(define (L457 a) (Type 0) (inst L456 (+ a 16777216)))
+
+(define (L458 a) (Type 0) (inst L457 (+ a 16777216)))
+
+(define (L459 a) (Type 0) (inst L458 (+ a 16777216)))
+
+(define (L460 a) (Type 0) (inst L459 (+ a 16777216)))
+
+(define (L461 a) (Type 0) (inst L460 (+ a 16777216)))
+
+(define (L462 a) (Type 0) (inst L461 (+ a 16777216)))
+
+(define (L463 a) (Type 0) (inst L462 (+ a 16777216)))
+
+(define (L464 a) (Type 0) (inst L463 (+ a 16777216)))
+
+(define (L465 a) (Type 0) (inst L464 (+ a 16777216)))
+
+(define (L466 a) (Type 0) (inst L465 (+ a 16777216)))
+
+(define (L467 a) (Type 0) (inst L466 (+ a 16777216)))
+
+(define (L468 a) (Type 0) (inst L467 (+ a 16777216)))
+
+(define (L469 a) (Type 0) (inst L468 (+ a 16777216)))
+
+(define (L470 a) (Type 0) (inst L469 (+ a 16777216)))
+
+(define (L471 a) (Type 0) (inst L470 (+ a 16777216)))
+
+(define (L472 a) (Type 0) (inst L471 (+ a 16777216)))
+
+(define (L473 a) (Type 0) (inst L472 (+ a 16777216)))
+
+(define (L474 a) (Type 0) (inst L473 (+ a 16777216)))
+
+(define (L475 a) (Type 0) (inst L474 (+ a 16777216)))
+
+(define (L476 a) (Type 0) (inst L475 (+ a 16777216)))
+
+(define (L477 a) (Type 0) (inst L476 (+ a 16777216)))
+
+(define (L478 a) (Type 0) (inst L477 (+ a 16777216)))
+
+(define (L479 a) (Type 0) (inst L478 (+ a 16777216)))
+
+(define (L480 a) (Type 0) (inst L479 (+ a 16777216)))
+
+(define (L481 a) (Type 0) (inst L480 (+ a 16777216)))
+
+(define (L482 a) (Type 0) (inst L481 (+ a 16777216)))
+
+(define (L483 a) (Type 0) (inst L482 (+ a 16777216)))
+
+(define (L484 a) (Type 0) (inst L483 (+ a 16777216)))
+
+(define (L485 a) (Type 0) (inst L484 (+ a 16777216)))
+
+(define (L486 a) (Type 0) (inst L485 (+ a 16777216)))
+
+(define (L487 a) (Type 0) (inst L486 (+ a 16777216)))
+
+(define (L488 a) (Type 0) (inst L487 (+ a 16777216)))
+
+(define (L489 a) (Type 0) (inst L488 (+ a 16777216)))
+
+(define (L490 a) (Type 0) (inst L489 (+ a 16777216)))
+
+(define (L491 a) (Type 0) (inst L490 (+ a 16777216)))
+
+(define (L492 a) (Type 0) (inst L491 (+ a 16777216)))
+
+(define (L493 a) (Type 0) (inst L492 (+ a 16777216)))
+
+(define (L494 a) (Type 0) (inst L493 (+ a 16777216)))
+
+(define (L495 a) (Type 0) (inst L494 (+ a 16777216)))
+
+(define (L496 a) (Type 0) (inst L495 (+ a 16777216)))
+
+(define (L497 a) (Type 0) (inst L496 (+ a 16777216)))
+
+(define (L498 a) (Type 0) (inst L497 (+ a 16777216)))
+
+(define (L499 a) (Type 0) (inst L498 (+ a 16777216)))
+
+(define (L500 a) (Type 0) (inst L499 (+ a 16777216)))
+
+(define (L501 a) (Type 0) (inst L500 (+ a 16777216)))
+
+(define (L502 a) (Type 0) (inst L501 (+ a 16777216)))
+
+(define (L503 a) (Type 0) (inst L502 (+ a 16777216)))
+
+(define (L504 a) (Type 0) (inst L503 (+ a 16777216)))
+
+(define (L505 a) (Type 0) (inst L504 (+ a 16777216)))
+
+(define (L506 a) (Type 0) (inst L505 (+ a 16777216)))
+
+(define (L507 a) (Type 0) (inst L506 (+ a 16777216)))
+
+(define (L508 a) (Type 0) (inst L507 (+ a 16777216)))
+
+(define (L509 a) (Type 0) (inst L508 (+ a 16777216)))
+
+(define (L510 a) (Type 0) (inst L509 (+ a 16777216)))
+
+(define (L511 a) (Type 0) (inst L510 (+ a 16777216)))
+
+(define (L512 a) (Type 0) (inst L511 (+ a 16777216)))
+
+(define (t) (-> ((_ : (inst L512 0))) (inst L256 0)) (lambda (x) x))

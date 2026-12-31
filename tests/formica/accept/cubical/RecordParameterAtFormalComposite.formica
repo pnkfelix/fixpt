@@ -1,0 +1,93 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A record parameterized by a type and used at a FORMAL COMPOSITE type `F A i = hcom 0 1 (Type 0)
+;; [i = 0 ↦ z. A | i = 1 ↦ z. A] A` (docs/kernel/universe.md "Formal composite types"; docs/kernel/core.md:
+;; hcom at `Type ℓ` is a formal composite type): hcom at `Wr (F A i)` goes per field (docs/kernel/cubical.md record rule):
+;; the first field to hcom in the formal composite type, the same value as composing the field directly, and the later
+;; field to com along the constant line `z. F A i`, its cap and tubes coerced along it (kan-data.md "Records") — and coe
+;; along `z. Wr (G A i z)`, a line of formal composites degenerating to `A` at z = 0, goes per field
+;; to coe along that line of types (universe.md "Formal composite types", Coercion). Under the face i = 0
+;; the type is `A` all along and the whole coercion is the one at `Wr A`.
+
+(record (Wr) ((T : (Type 0))) (Type 0) (t T) (u T))
+
+(define (F)
+  (-> ((A : (Type 0)) (i : dim)) (Type 0))
+  (lambda (A (i : dim))
+    (hcom 0 1 (Type 0) (((= i 0) (z) A) ((= i 1) (z) A)) A)))
+
+(define (hcomWr)
+  (->
+    ((A : (Type 0))
+     (i : dim)
+     (w : (Wr (F A i)))
+     (p : (path (Wr (F A i)) w w))
+     (k : dim))
+    (Wr (F A i)))
+  (lambda (A (i : dim) w p (k : dim))
+    (hcom 0 1 (Wr (F A i)) (((= k 0) (j) w) ((= k 1) (j) (at p j))) w)))
+
+(define (agreeH)
+  (->
+    ((A : (Type 0))
+     (i : dim)
+     (w : (Wr (F A i)))
+     (p : (path (Wr (F A i)) w w))
+     (k : dim))
+    (path
+      (F A i)
+      (extract (hcomWr A i w p k) t)
+      (hcom
+        0
+        1
+        (F A i)
+        (((= k 0) (j) (extract w t)) ((= k 1) (j) (extract (at p j) t)))
+        (extract w t))))
+  (lambda (A (i : dim) w p (k : dim))
+    (cube (_) (extract (hcomWr A i w p k) t))))
+
+(define (agreeHU)
+  (->
+    ((A : (Type 0))
+     (i : dim)
+     (w : (Wr (F A i)))
+     (p : (path (Wr (F A i)) w w))
+     (k : dim))
+    (path
+      (F A i)
+      (extract (hcomWr A i w p k) u)
+      (hcom
+        0
+        1
+        (F A i)
+        (((= k 0) (j) (coe j 1 (z) (F A i) (extract w u)))
+         ((= k 1) (j) (coe j 1 (z) (F A i) (extract (at p j) u))))
+        (coe 0 1 (z) (F A i) (extract w u)))))
+  (lambda (A (i : dim) w p (k : dim))
+    (cube (_) (extract (hcomWr A i w p k) u))))
+
+;; a line of formal composite types from A (at z = 0, where hcom 0 0 is its cap) to F A i (at z = 1)
+(define (G)
+  (-> ((A : (Type 0)) (i : dim) (z : dim)) (Type 0))
+  (lambda (A (i : dim) (z : dim))
+    (hcom 0 z (Type 0) (((= i 0) (y) A) ((= i 1) (y) A)) A)))
+
+(define (coeWr)
+  (-> ((A : (Type 0)) (i : dim) (w : (Wr A))) (Wr (F A i)))
+  (lambda (A (i : dim) w) (coe 0 1 (z) (Wr (G A i z)) w)))
+
+(define (agreeC)
+  (-> ((A : (Type 0)) (i : dim) (w : (Wr A)))
+    (path
+      (F A i)
+      (extract (coeWr A i w) u)
+      (coe 0 1 (z) (G A i z) (extract w u))))
+  (lambda (A (i : dim) w) (cube (_) (coe 0 1 (z) (G A i z) (extract w u)))))
+
+;; under the face i = 0 the composite type is its tube, A, all along the line, and the coercion is at A
+(define (face0)
+  (-> ((A : (Type 0)) (i : dim) (w : (Wr A)) (holds (= i 0)))
+    (path (Wr A) (coeWr A i w) (coe 0 1 (z) (Wr A) w)))
+  (lambda (A (i : dim) w (holds (= i 0))) (cube (_) (coe 0 1 (z) (Wr A) w))))

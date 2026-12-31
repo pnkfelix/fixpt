@@ -1,0 +1,17 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; leaf's argument computes to zero, and its `let` holds only ℕ and zero, so it is external
+;; (docs/kernel/signatures.md, R1 and R2).
+;; Twin of reject/hits/PointConstructorInFaceAtAFieldThatIsNotExternal.core.antt.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (T) () () (Type 0)
+  (leaf (_ : ℕ))
+  (glue
+    (t : T)
+    (i : dim)
+    ((= i 0) (leaf (let ((u : ℕ zero)) zero)))
+    ((= i 1) t)))

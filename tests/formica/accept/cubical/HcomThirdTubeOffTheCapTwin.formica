@@ -1,0 +1,27 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Three tubes, each the cap at 0. The third, p @ z, is a there and nowhere else, and never holds with the other two
+;; (docs/kernel/theory.md, H1).
+;; Twin of reject/cubical/HcomThirdTubeOffTheCap.core.antt.
+
+(define (good)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (b : A)
+     (p : (path A a b))
+     (i : dim)
+     (j : dim)
+     (k : dim))
+    A)
+  (lambda (A a b p (i : dim) (j : dim) (k : dim))
+    (hcom
+      0
+      1
+      A
+      (((and (= i 0) (= k 1)) (_) a)
+       ((and (= j 0) (= k 1)) (_) a)
+       ((= k 0) (z) (at p z)))
+      a)))

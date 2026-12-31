@@ -1,0 +1,42 @@
+;; expect: reject TypeMismatch t
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Eliminations of total-space coercions in two different declarations differ.
+
+(data (B) () () (Type 0) (tt) (ff))
+
+(axiom (A) (Type 0))
+
+(axiom (b) A)
+
+(data (W1) ((C : (Type 0)) (D : (Type 0))) ((_ : B)) (Type 0)
+  (w1 (x : B) (target x)))
+
+(data (W2) ((C : (Type 0))) ((_ : B)) (Type 0) (w2 (x : B) (target x)))
+
+(define (t)
+  (->
+    ((F : (-> ((_ : dim)) (Type 0)))
+     (G : (-> ((_ : dim)) (Type 0)))
+     (x : (W1 (F 0) (G 0) tt))
+     (y : (W2 (F 0) tt))
+     (P : (-> ((_ : B)) (Type 0)))
+     (_
+       :
+       (P
+         ((eliminator W1 0)
+          (F 1)
+          (G 1)
+          (lambda (_ _) B)
+          (lambda (b) b)
+          tt
+          (tcoe 0 1 (k) (W1 (F k) (G k)) (tt) x)))))
+    (P
+      ((eliminator W2 0)
+       (F 1)
+       (lambda (_ _) B)
+       (lambda (b) b)
+       tt
+       (tcoe 0 1 (k) (W2 (F k)) (tt) y))))
+  (lambda (F G x y P z) z))

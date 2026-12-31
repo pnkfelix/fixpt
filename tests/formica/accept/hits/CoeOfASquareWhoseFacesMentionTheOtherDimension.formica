@@ -1,0 +1,37 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The coercion of a constructor of TWO dimensions whose faces mention the other dimension, written out
+;; (docs/kernel/kan-data.md, "Coercion", the fourth rule; docs/kernel/theory-data.md, row G8 with G5). In a tube of the correcting
+;; composite the face is read at the constructor's own dimensions, each in its place: on i = 0 it is `ln … j`, on j = 0 `ln … i`.
+
+(data (Sq) ((A : (Type 0))) () (Type 0)
+  (pt (_ : A))
+  (ln (a : A) (i : dim) ((= i 0) (pt a)) ((= i 1) (pt a)))
+  (sq (a : A) (i : dim) (j : dim) ((= i 0) (ln a j)) ((= j 0) (ln a i))))
+
+(define (row)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (r : dim)
+     (s : dim)
+     (a : (A r))
+     (i : dim)
+     (j : dim))
+    (path
+      (Sq (A s))
+      (coe r s (z) (Sq (A z)) (sq (A r) a i j))
+      (hcom
+        s
+        r
+        (Sq (A s))
+        (((= i 0)
+          (v)
+          (coe v s (z) (Sq (A z)) (ln (A v) (coe r v (z) (A z) a) j)))
+         ((= j 0)
+          (v)
+          (coe v s (z) (Sq (A z)) (ln (A v) (coe r v (z) (A z) a) i))))
+        (sq (A s) (coe r s (z) (A z) a) i j))))
+  (lambda (A (r : dim) (s : dim) a (i : dim) (j : dim))
+    (cube (_) (coe r s (z) (Sq (A z)) (sq (A r) a i j)))))

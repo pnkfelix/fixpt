@@ -1,0 +1,10 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; f(φ) asks φ : 𝔽 (docs/kernel/theory.md, row J4), and ⊤ is a cofibration.
+;; Twin of reject/cubical/ACofibrationWhereATermIsWanted.core.antt.
+
+(define (good)
+  (-> ((A : (Type 0)) (f : (-> ((_ : cof)) A))) A)
+  (lambda (A f) (f #t)))

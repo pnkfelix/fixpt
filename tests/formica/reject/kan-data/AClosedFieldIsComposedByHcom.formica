@@ -1,0 +1,18 @@
+;; expect: reject TypeMismatch t
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Composition in a constructor treats a field of a closed type by hcom, not by com.
+
+(axiom (A) (Type 0))
+
+(data (D) () () (Type 0) (c (_ : A)))
+
+(define (t)
+  (->
+    ((a : A)
+     (Q : (-> ((_ : D)) (Type 0)))
+     (φ : cof)
+     (_ : (Q (hcom 0 1 D ((φ (i) (c a))) (c a)))))
+    (Q (c (hcom 0 1 A ((φ (i) (coe i 1 (_) A a))) (coe 0 1 (_) A a)))))
+  (lambda (a Q (φ : cof) y) y))

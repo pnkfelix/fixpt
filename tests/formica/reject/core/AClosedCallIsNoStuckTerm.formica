@@ -1,0 +1,34 @@
+;; expect: reject TypeMismatch bad
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The attempt on `keeps` refuses `none` against the stuck eliminator before computing it to its end, and that must not turn into a yes.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (twice)
+  (-> ((_ : ℕ)) ℕ)
+  (lambda (n)
+    ((eliminator ℕ 0) (lambda (_) ℕ) zero (lambda (_ h) (suc (suc h))) n)))
+
+(define (down)
+  (-> ((_ : ℕ)) ℕ)
+  (lambda (n) ((eliminator ℕ 0) (lambda (_) ℕ) zero (lambda (_ h) h) n)))
+
+(define (none)
+  ℕ
+  (down (twice (twice (twice (twice (twice (twice (suc zero)))))))))
+
+(define (keeps) (-> ((_ : ℕ)) ℕ) (lambda (n) n))
+
+(define (drops) (-> ((_ : ℕ)) ℕ) (lambda (n) zero))
+
+(define (bad)
+  (->
+    ((n : ℕ)
+     (P : (-> ((_ : ℕ)) (Type 0)))
+     (_
+       :
+       (P (keeps ((eliminator ℕ 0) (lambda (_) ℕ) zero (lambda (_ h) h) n)))))
+    (P (keeps none)))
+  (lambda (n P k) k))

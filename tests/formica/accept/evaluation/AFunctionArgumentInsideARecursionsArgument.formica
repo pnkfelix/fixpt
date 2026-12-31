@@ -1,0 +1,89 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A function argument applied inside the argument of a recursion is that function, not a hypothesis.
+
+(data (N) () () (Type 0) (zero) (suc (_ : N)))
+
+(define (add)
+  (-> ((_ : N) (_ : N)) N)
+  (lambda (a b) ((eliminator N 0) (lambda (_) N) b (lambda (_ r) (suc r)) a)))
+
+(define (mul)
+  (-> ((_ : N) (_ : N)) N)
+  (lambda (a b)
+    ((eliminator N 0) (lambda (_) N) zero (lambda (_ r) (add b r)) a)))
+
+(define (sub_)
+  (-> ((_ : N) (_ : N)) N)
+  (lambda (a b)
+    ((eliminator N 0)
+     (lambda (_) N)
+     a
+     (lambda (_ r) ((eliminator N 0) (lambda (_) N) zero (lambda (m _) m) r))
+     b)))
+
+(data (B) () () (Type 0) (tt) (ff))
+
+(define (isz)
+  (-> ((_ : N)) B)
+  (lambda (n) ((eliminator N 0) (lambda (_) B) tt (lambda (_ _) ff) n)))
+
+(define (th)
+  (->
+    ((_ : (-> ((_ : N) (_ : N)) B))
+     (_ : N)
+     (_ : (-> ((_ : N)) N))
+     (_ : N)
+     (_ : B))
+    N)
+  (lambda (e n g y)
+    (let ((c : (-> ((_ : B)) N) ((eliminator B 0) (lambda (_) N) n y)))
+      (lambda (u) (c (e n (g y)))))))
+
+(define (idb) (-> ((_ : B)) B) (lambda (x) x))
+
+(define (w)
+  (-> ((_ : N) (_ : N)) N)
+  (lambda (n k)
+    (th
+      ((eliminator N 0)
+       (lambda (_) (-> ((_ : N)) B))
+       (lambda (a) ((eliminator B 0) (lambda (_) B) (isz a) (isz a) (idb tt)))
+       (lambda (_ r a) (r a)))
+      n
+      (lambda (z) (sub_ z k))
+      (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))
+      tt)))
+
+(define (t)
+  (->
+    ((P : (-> ((_ : N)) (Type 0)))
+     (_
+       :
+       (P
+         (add
+           (mul
+             (add
+               zero
+               (mul
+                 (suc
+                   (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))))
+                 (suc
+                   (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))))))
+             (w
+               (suc (suc (suc zero)))
+               (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))))
+           (w (suc (suc (suc zero))) (suc (suc zero)))))))
+    (P
+      (add
+        (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))
+        (mul
+          (add
+            zero
+            (mul
+              (suc (suc (suc zero)))
+              (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))))))
+          (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))))))))
+  (lambda (P p) p))

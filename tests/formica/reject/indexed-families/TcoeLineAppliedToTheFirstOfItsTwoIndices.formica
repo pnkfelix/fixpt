@@ -1,0 +1,19 @@
+;; expect: reject ExpectedDataType bad
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A tcoe's line is the sort applied to its parameters and NOTHING more, as in
+;; `tcoe r s (z. X ps(z)) ⟨ē⟩ t` (docs/kernel/kan-data.md, "Coercion"): a former already given the
+;; first of its two indices is not `z. X ps(z)`, though it is still a family that awaits an index.
+
+(data (Rel) ((A : (Type 0))) ((_ : A) (_ : A)) (Type 0)
+  (diag (a : A) (target a a)))
+
+(define (bad)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (a : (A 0))
+     (b : (A 0))
+     (x : (Rel (A 0) a b)))
+    (Rel (A 1) (coe 0 1 (w) (A w) a) (coe 0 1 (w) (A w) b)))
+  (lambda (A a b x) (tcoe 0 1 (z) (Rel (A z) (coe 0 z (w) (A w) a)) (a b) x)))

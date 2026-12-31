@@ -1,0 +1,11 @@
+;; expect: reject IllSorted bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; 𝕀, 𝔽 and [φ] are binder sorts and not forms: nothing maps into them (docs/kernel/theory.md, section 6 and D3),
+;; a product over a proof no more than another. Here both the domain and the codomain are proof sorts.
+;; Twin: accept/cubical/ProofVariableLetBoundTwin.core.antt, `good`.
+
+(define (bad)
+  (-> ((i : dim) (holds (= i 0))) (holds #t))
+  (lambda ((i : dim) (holds (= i 0))) holds))

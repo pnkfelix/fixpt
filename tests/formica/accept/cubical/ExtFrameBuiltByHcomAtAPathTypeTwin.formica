@@ -1,0 +1,28 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The frames that the evaluator builds (docs/soundness-ledger.md, I6): hcom at a path type, applied. The evaluator applies tube and cap with the type's ends. The right side has cap and tube η-expanded.
+;; (It has no false twin: no text writes other ends after the dimension.)
+
+(define (row)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (b : A)
+     (t : (-> ((_ : dim)) (path A a b)))
+     (i : dim)
+     (k : dim))
+    (path
+      A
+      (at (hcom 0 1 (path A a b) (((= k 0) (w) (t w))) (t 0)) i)
+      (at
+        (hcom
+          0
+          1
+          (path A a b)
+          (((= k 0) (w) (cube (x) (at (t w) x))))
+          (cube (x) (at (t 0) x)))
+        i)))
+  (lambda (A a b t (i : dim) (k : dim))
+    (cube (_) (at (hcom 0 1 (path A a b) (((= k 0) (w) (t w))) (t 0)) i))))

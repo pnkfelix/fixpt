@@ -1,0 +1,14 @@
+;; expect: reject TypeMismatch claim
+;; stage: K1
+;; theory: J5.i
+;; twin: accept/theory/J5TheCofibrationMayBeRespelled.core.antt; broken: the λ assumes ψ, which the form's φ ∧ ψ entails and is not equal to
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J5 with C3: entailment one way is not equality of cofibrations. The body
+;; would be typed under less than the form gives, which is harmless, but the text is held to the
+;; form's own φ.
+
+(define (claim)
+  (-> ((φ : cof) (ψ : cof) (χ : cof) (A : (Type 0)) (a : A) (holds (and φ ψ)))
+    A)
+  (lambda ((φ : cof) (ψ : cof) (χ : cof) A a (holds ψ)) a))

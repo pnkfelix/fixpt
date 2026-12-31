@@ -1,0 +1,13 @@
+;; expect: reject TypeMismatch bad
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; "Records are n-ary dependent telescopes" (docs/kernel/core.md, "Π and records"): a telescope of one field is not one of
+;; two. The second type has a field more, and the first is its beginning.
+;; Twin: accept/core/RecordTypesDifferInTheirLengthTwin.
+
+(data (Two) () () (Type 0) (a) (b))
+
+(define (bad)
+  (-> ((x : (productof (f Two)))) (productof (f Two) (g Two)))
+  (lambda (x) x))

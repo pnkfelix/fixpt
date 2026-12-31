@@ -1,0 +1,28 @@
+;; expect: accept
+;; stage: K2b
+;; nf: throughComposite
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; tcoe r s of a formal composite is "fhcom u v (tcoe r s w; ψ ↦ j. tcoe r s wⱼ)", and each piece has the type
+;; "X ps(s) (mcoe r s (z.Δ[ps z]) ē)" (docs/kernel/kan-data.md, "Coercion"): here Fam (P 1) (coe 0 1 (z. P z) e), which
+;; is what the composite is at. The index e lies in P 0: moved the other way, or left, it would be no index of Fam (P 1).
+
+(data (Fam) ((A : (Type 0))) ((x : A)) (Type 0) (mk (a : A) (target a)))
+
+(define (throughComposite)
+  (->
+    ((P : (-> ((_ : dim)) (Type 0)))
+     (e : (P 0))
+     (v : (Fam (P 0) e))
+     (w : (Fam (P 0) e))
+     (q : (path (Fam (P 0) e) v w))
+     (j : dim))
+    (Fam (P 1) (coe 0 1 (z) (P z) e)))
+  (lambda (P e v w q (j : dim))
+    (tcoe
+      0
+      1
+      (z)
+      (Fam (P z))
+      (e)
+      (hcom 0 1 (Fam (P 0) e) (((= j 0) (k) (at q k))) v))))

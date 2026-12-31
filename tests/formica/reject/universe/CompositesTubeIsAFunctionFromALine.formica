@@ -1,0 +1,20 @@
+;; expect: reject IllSorted bad
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A function from 𝕀 is a pretype whatever its codomain, and so is a function from or into a pretype
+;; (docs/kernel/cubical.md, "The judgmental layer").
+;; A tube of a composite type, `hcom` at `Type 0`, is a line in that universe.
+;; Here `(𝕀 → A) → A`, a function whose domain is a line, stands in that place.
+;; (The cap has the extension type for the line, so that the tube is the first thing wrong: the walk refuses it, as no
+;; term, before anything is typed or compared with the cap.)
+;; Accepted with `Ext (i. A) []` instead: accept/universe/CompositesTubeIsALineTwin.core.antt.
+(define (bad)
+  (-> ((A : (Type 0)) (i : dim)) (Type 0))
+  (lambda (A (i : dim))
+    (hcom
+      0
+      1
+      (Type 0)
+      (((= i 0) (z) (-> ((_ : (-> ((_ : dim)) A))) A)))
+      (-> ((_ : (ext (i) A))) A))))

@@ -1,0 +1,17 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; a coe 0 k at a data type on a neutral is stuck; instantiating k := 0 later (by applying a line)
+;; must make it the identity (stability of 'coe r r ≡ id' under substitution).
+(data (List) ((A : (Type 0))) () (Type 0) (nil) (cons (_ : A) (_ : List)))
+
+(define (line)
+  (-> ((A : (-> ((_ : dim)) (Type 0))) (xs : (List (A 0))) (k : dim))
+    (List (A k)))
+  (lambda (A xs (k : dim)) (coe 0 k (j) (List (A j)) xs)))
+
+(define (at0)
+  (-> ((A : (-> ((_ : dim)) (Type 0))) (xs : (List (A 0))))
+    (path (List (A 0)) (line A xs 0) xs))
+  (lambda (A xs) (cube (z) xs)))

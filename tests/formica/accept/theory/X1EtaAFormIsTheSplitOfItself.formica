@@ -1,0 +1,17 @@
+;; expect: accept
+;; stage: K1
+;; theory: X1-η, J8.f
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, X1-η: where φ ∨ ψ is true, J = [φ ↦ J ∣ ψ ↦ J].
+
+(define (row)
+  (->
+    ((φ : cof)
+     (ψ : cof)
+     (χ : cof)
+     (A : (Type 0))
+     (_ : (-> ((holds (or φ ψ)) (holds χ)) A))
+     (holds (or φ ψ)))
+    (system (φ (-> ((holds χ)) A)) (ψ (-> ((holds χ)) A))))
+  (lambda ((φ : cof) (ψ : cof) (χ : cof) A u) u))

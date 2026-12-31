@@ -12575,12 +12575,14 @@ compiler or note; no test program had the shape before
 
 `docs/research/formica.md`: a small cubical type theory in S-expressions,
 its kernel written twice, in Rust and in FX-26, and held to AnTT's fixtures.
-Only the note is written; its questions (§13) are the user's. In order:
-1. The numbered rules, all stages, `docs/formica-rules.md`.
-2. The importer of AnTT's core fixtures, sorted by the stage each needs.
-3. The kernel, in both: K1 (paths), K2a (plain data), K2b (path
-   constructors, indices), K3 (the universe's compositions, univalence).
-4. Contracts (the note's §10), from K2a on: the two-list queue first.
+The rules (`docs/formica-rules.md`) and the fixtures (`tests/formica/`) are
+done (DONE.md); no kernel is. The note's questions left (§13: 1, 5, 6) are the
+user's. In order:
+1. **The user reads the rules, before any kernel code.**
+2. The kernel, in both: K1 (paths; Rust first), K2a (plain data; FX-26
+   first), K2b (path constructors, indices), K3 (the universe's compositions,
+   univalence). Where a fixture and a rule differ, mend the rule (§15 there).
+3. Contracts (the note's §10), from K2a on: the two-list queue first.
    Models, invariants, ghost state and histories, and which need what:
    `docs/research/verified-specs.md` (§362; `tempest`, `old`, `ghost` and
    `#:invariant` are built, DONE.md).

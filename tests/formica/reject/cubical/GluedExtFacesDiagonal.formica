@@ -1,0 +1,23 @@
+;; expect: reject BoundaryMismatch rediagBad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Extension faces fire on a glued head (docs/kernel/extension-types.md §5, Ev::fired_ext_frame):
+;; twin of accept/cubical/GluedExtFaces.core.antt's rediag — the glued square's diagonal is a
+;; (fired from its declared face under i = j), the type demands b.
+(define (Diag)
+  (-> ((A : (Type 0)) (a : A)) (Type 0))
+  (lambda (A a) (ext (i j) A ((= i j) a) ((= i 0) a))))
+
+;; a DEFINED square: its application at generic dimensions is a glued node
+(define (ddiag)
+  (-> ((A : (Type 0)) (a : A) (_ : (Diag A a))) (Diag A a))
+  (lambda (A a e) (cube (x y) (at e x y))))
+
+(define (DiagB)
+  (-> ((A : (Type 0)) (b : A)) (Type 0))
+  (lambda (A b) (ext (i j) A ((= i j) b))))
+
+(define (rediagBad)
+  (-> ((A : (Type 0)) (a : A) (b : A) (e : (Diag A a))) (DiagB A b))
+  (lambda (A a b e) (cube (i j) (at (ddiag A a e) i j))))

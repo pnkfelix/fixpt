@@ -1,0 +1,9 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Twin of reject/cubical/SystemOfTypesHoldsALine.core.antt, with the type of lines `Ext (j. A) []`.
+(define (ok)
+  (-> ((A : (Type 0)) (i : dim) (holds (or (= i 0) (= i 1)))) (Type 0))
+  (lambda (A (i : dim) (holds (or (= i 0) (= i 1))))
+    (system ((= i 0) (ext (j) A)) ((= i 1) A))))

@@ -1,0 +1,18 @@
+;; expect: reject TypeMismatch bad
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; "`hcom` at `Type ℓ` is a formal composite type" (docs/kernel/core.md). Two are equal when start, end, tubes and cap agree.
+;; At j = 0 each is its cap: P @ i, Q @ i, two neutrals. Under i = 0 both are X, so both types are well formed.
+;; Twin: accept/universe/CompositeTypesDifferOnlyInTheirCapsTwin.
+
+(define (bad)
+  (->
+    ((X : (Type 0))
+     (P : (path (Type 0) X X))
+     (Q : (path (Type 0) X X))
+     (i : dim)
+     (j : dim)
+     (_ : (hcom 0 j (Type 0) (((= i 0) (z) X)) (at P i))))
+    (hcom 0 j (Type 0) (((= i 0) (z) X)) (at Q i)))
+  (lambda (X P Q (i : dim) (j : dim) x) x))

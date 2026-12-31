@@ -1,0 +1,27 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Two checkable arguments, the type of the second mentioning the first: `h : F a → A` after `F`
+;; (docs/kernel/hits.md, "External arguments are bound").
+;; (The derivation binds no argument of an earlier path constructor: its method takes each as it is given.)
+(data (K) ((A : (Type 0))) () (Type 1)
+  (pt (_ : A))
+  (ln
+    (F : (-> ((_ : A)) (Type 0)))
+    (a : A)
+    (h : (-> ((_ : (F a))) A))
+    (v : (F a))
+    (x : dim)
+    ((= x 0) (pt (h v)))
+    ((= x 1) (pt (h v))))
+  (sq
+    (a : A)
+    (x : dim)
+    (y : dim)
+    ((= x 0) (pt a))
+    ((= x 1) (pt a))
+    ((= y 0)
+     (ln (lambda (c) (system (#t A))) a (system (#t (lambda (b) b))) a x))
+    ((= y 1)
+     (ln (lambda (c) (system (#t A))) a (system (#t (lambda (b) b))) a x))))

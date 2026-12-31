@@ -1,0 +1,35 @@
+;; expect: accept
+;; stage: K2b
+;; theory: J9.q, N5
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J9: equals for equals. fcoe does not compute off r = s. On the right its
+;; start is 0 by a hypothesis (C4), and its line and its argument are respelled. n is a loop of
+;; indices, so v is in the line at 0 and at 1.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Vec) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (vnil (target zero))
+  (vcons (m : ℕ) (_ : A) (_ : (Vec m)) (target (suc m))))
+
+(define (row)
+  (->
+    ((A : (Type 0))
+     (m : ℕ)
+     (n : (path ℕ m m))
+     (v : (Vec A m))
+     (i : dim)
+     (j : dim)
+     (holds (= i 0)))
+    (path
+      (Vec A (at n j))
+      (fcoe 0 j (k) (Vec A (at n k)) v)
+      (fcoe
+        i
+        j
+        (k)
+        (Vec (the (Type 0) A) (at (the (path ℕ m m) n) k))
+        (the (Vec A m) v))))
+  (lambda (A m n v (i : dim) (j : dim) (holds (= i 0)))
+    (cube (_) (fcoe 0 j (k) (Vec A (at n k)) v))))

@@ -1,0 +1,64 @@
+;; expect: accept
+;; stage: K2b
+;; theory: G7
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row G7: tcoe goes through fcoe, and moves its line of indices by
+;; mcoe. (Cavallo-Harper's Fig. 8 prints coe there; their Lemma 6.8 has mcoe.)
+
+(data (Fam) ((A : (Type 0)) (B : (-> ((_ : A)) (Type 0))))
+  ((x : A) (y : (B x)))
+  (Type 0)
+  (mk (a : A) (b : (B a)) (target a b))
+  (lp
+    (a : A)
+    (b : (B a))
+    (i : dim)
+    (target a b)
+    ((= i 0) (mk a b))
+    ((= i 1) (mk a b))))
+
+(define (row)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (B : (-> ((z : dim) (_ : (A z))) (Type 0)))
+     (r : dim)
+     (s : dim)
+     (a1 : dim)
+     (a2 : dim)
+     (e : (-> ((_ : dim)) (A r)))
+     (g : (-> ((y : dim)) (B r (e y))))
+     (t : (Fam (A r) (B r) (e a1) (g a1))))
+    (path
+      (Fam
+        (A s)
+        (B s)
+        (coe r s (w) (A w) (e a2))
+        (coe r s (w) (B w (coe r w (v) (A v) (e a2))) (g a2)))
+      (tcoe
+        r
+        s
+        (z)
+        (Fam (A z) (B z))
+        ((e a2) (g a2))
+        (fcoe a1 a2 (y) (Fam (A r) (B r) (e y) (g y)) t))
+      (fcoe
+        a1
+        a2
+        (y)
+        (Fam
+          (A s)
+          (B s)
+          (coe r s (w) (A w) (e y))
+          (coe r s (w) (B w (coe r w (v) (A v) (e y))) (g y)))
+        (tcoe r s (z) (Fam (A z) (B z)) ((e a1) (g a1)) t))))
+  (lambda (A B (r : dim) (s : dim) (a1 : dim) (a2 : dim) e g t)
+    (cube
+      (_)
+      (tcoe
+        r
+        s
+        (z)
+        (Fam (A z) (B z))
+        ((e a2) (g a2))
+        (fcoe a1 a2 (y) (Fam (A r) (B r) (e y) (g y)) t)))))

@@ -1,0 +1,24 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The first and third tubes that the cap carries agree where both faces hold (docs/kernel/theory.md, P7).
+
+(define (good)
+  (->
+    ((A : (Type 0))
+     (p : (path (Type 0) A A))
+     (q : (path (Type 0) A A))
+     (i : dim)
+     (j : dim)
+     (t : (hcom 0 1 (Type 0) (((= i 0) (k) (at p k)) ((= i 1) (k) A)) A)))
+    A)
+  (lambda (A p q (i : dim) (j : dim) t)
+    (cap
+      0
+      1
+      A
+      (((= i 0) (k) (at p k))
+       ((= i 1) (k) A)
+       ((and (= i 0) (= j 0)) (k) (at p k)))
+      t)))

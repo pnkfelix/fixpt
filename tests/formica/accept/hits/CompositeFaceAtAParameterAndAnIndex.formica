@@ -1,0 +1,31 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The eliminator's type is checked when the declaration is installed. It reads "an `fhcom` face as `com` in the motive along
+;; its filler" (docs/kernel/hits.md, "This stage"), the motive at the indices of the composition's type, in order and without
+;; the parameters. T has one of each; U has two indices of two types.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Unit) () () (Type 0) (tt))
+
+(data (T) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (pt (target zero))
+  (cell
+    (i : dim)
+    (target zero)
+    ((= i 0) (hcom 0 1 (T zero) () pt))
+    ((= i 1) pt)))
+
+(data (U) () ((_ : ℕ) (_ : Unit)) (Type 0)
+  (pu (target zero tt))
+  (cu
+    (i : dim)
+    (target zero tt)
+    ((= i 0) (hcom 0 1 (U zero tt) () pu))
+    ((= i 1) pu)))
+
+(define (end)
+  (-> ((A : (Type 0))) (path (T A zero) (cell A 1) pt))
+  (lambda (A) (cube (_) pt)))

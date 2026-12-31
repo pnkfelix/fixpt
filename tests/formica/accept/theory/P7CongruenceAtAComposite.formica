@@ -1,0 +1,41 @@
+;; expect: accept
+;; stage: K3
+;; theory: P7.f, J8.b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row P7 with F6: two composites are equal from equal ends, faces, tubes and
+;; caps. On the right the ends are equal by hypotheses, and the rest is respelled. The tube is a
+;; loop at A, so it meets the cap from 0 and from 1.
+
+(define (row α)
+  (->
+    ((A : (Type α))
+     (φ : cof)
+     (ψ : cof)
+     (u : (path (Type α) A A))
+     (C : (sub (Type α) ((or φ ψ) A)))
+     (i : dim)
+     (j : dim)
+     (r : dim)
+     (holds (= i j))
+     (holds (= r 0))
+     (_ : (hcom 0 i (Type α) (((and φ ψ) (k) (at u k))) (out-sub C))))
+    (hcom
+      r
+      j
+      (Type α)
+      (((and ψ φ) (k) (at (the (path (Type α) A A) u) k)))
+      (the (Type α) (out-sub C))))
+  (lambda
+    (A
+      (φ : cof)
+      (ψ : cof)
+      u
+      C
+      (i : dim)
+      (j : dim)
+      (r : dim)
+      (holds (= i j))
+      (holds (= r 0))
+      t)
+    t))

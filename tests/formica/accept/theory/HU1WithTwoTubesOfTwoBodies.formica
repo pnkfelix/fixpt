@@ -1,0 +1,83 @@
+;; expect: accept
+;; stage: K3
+;; theory: HU1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-universe.md, row HU1, with ψ the disjunction k = 0 ∨ k = 1 and two different bodies on the two
+;; faces, which never meet. The right side is written out from the row.
+
+(define (F α)
+  (->
+    ((i : dim)
+     (j : dim)
+     (φ : cof)
+     (b : (-> ((z : dim) (holds (or (= z i) φ))) (Type α))))
+    (Type α))
+  (lambda ((i : dim) (j : dim) (φ : cof) b)
+    (hcom i j (Type α) ((φ (z) (b z holds))) (b i holds))))
+
+(define (row α)
+  (->
+    ((i : dim)
+     (j : dim)
+     (r : dim)
+     (r* : dim)
+     (k : dim)
+     (φ : cof)
+     (b : (-> ((z : dim) (holds (or (= z i) φ))) (Type α)))
+     (t0 : (-> ((_ : dim)) ((inst F α) i j φ b)))
+     (t1 : (-> ((_ : dim)) ((inst F α) i j φ b)))
+     (c
+       :
+       (sub
+         ((inst F α) i j φ b)
+         ((or (= k 0) (= k 1)) (system ((= k 0) (t0 r)) ((= k 1) (t1 r)))))))
+    (sub
+      ((inst F α) i j φ b)
+      (#t
+        (hcom
+          r
+          r*
+          ((inst F α) i j φ b)
+          (((= k 0) (y) (t0 y)) ((= k 1) (y) (t1 y)))
+          (out-sub c)))))
+  (lambda
+    ((i : dim) (j : dim) (r : dim) (r* : dim) (k : dim) (φ : cof) b t0 t1 c)
+    (let ((c0 : ((inst F α) i j φ b) (out-sub c)))
+      (let
+        ((P
+           :
+           (-> ((w : dim) (holds φ)) (b j holds))
+           (lambda ((w : dim) (holds φ))
+             (hcom
+               r
+               w
+               (b j holds)
+               (((= k 0) (y) (t0 y)) ((= k 1) (y) (t1 y)))
+               c0))))
+        (in-sub
+          (box
+            i
+            j
+            (b i holds)
+            ((φ (z) (b z holds) (P r* holds)))
+            (hcom
+              r
+              r*
+              (b i holds)
+              (((= k 0)
+                (y)
+                (cap i j (b i holds) ((φ (z) (b z holds))) (t0 y)))
+               ((= k 1)
+                (y)
+                (cap i j (b i holds) ((φ (z) (b z holds))) (t1 y)))
+               (φ (w) (coe j i (z) (b z holds) (P w holds)))
+               ((= i j)
+                (w)
+                (hcom
+                  r
+                  w
+                  (b i holds)
+                  (((= k 0) (y) (t0 y)) ((= k 1) (y) (t1 y)))
+                  c0)))
+              (cap i j (b i holds) ((φ (z) (b z holds))) c0))))))))

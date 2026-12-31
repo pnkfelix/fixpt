@@ -1,0 +1,38 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Twin of reject/evaluation/CallHidingAPathAtAnotherValueOnItsFace: under i = 0 the value is z.
+
+(data (N) () () (Type 0) (z) (s (_ : N)))
+
+(define (add)
+  (-> ((_ : N) (_ : N)) N)
+  (lambda (x y) ((eliminator N 0) (lambda (u) N) y (lambda (m ih) (s ih)) x)))
+
+(define (pow)
+  (-> ((_ : N)) N)
+  (lambda (x)
+    ((eliminator N 0) (lambda (u) N) (s z) (lambda (m ih) (add ih ih)) x)))
+
+(define (const)
+  (-> ((_ : N)) (path N z z))
+  (lambda (x)
+    ((eliminator N 0)
+     (lambda (u) (path N z z))
+     (cube (_) z)
+     (lambda (m ih) ih)
+     x)))
+
+(define (wrap)
+  (-> ((_ : N) (i : dim)) N)
+  (lambda (x (i : dim)) (at (const x) i)))
+
+(define (ok)
+  (->
+    ((P : (-> ((_ : N)) (Type 0)))
+     (i : dim)
+     (_ : (P (wrap (pow (s (s (s z)))) i)))
+     (holds (= i 0)))
+    (P z))
+  (lambda (P (i : dim) x (holds (= i 0))) x))

@@ -1,0 +1,10 @@
+;; expect: accept
+;; stage: K1
+;; theory: P3.f
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row P3: the names of a record type's fields are pairwise distinct.
+
+(define (row)
+  (-> ((A : (Type 0))) (Type 0))
+  (lambda (A) (productof (x A) (y A) (z A))))

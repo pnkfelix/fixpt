@@ -1,0 +1,24 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; In a face's composite each tube is a boundary term (docs/kernel/theory-data.md, 17.3, row B5): here both are a
+;; constructor at an external argument.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (W) () () (Type 0)
+  (node (_ : ℕ))
+  (cell
+    (w : W)
+    (i : dim)
+    (j : dim)
+    ((= i 0)
+     (hcom
+       0
+       1
+       W
+       (((= j 0) (_) (node zero)) ((= j 1) (_) (node zero)))
+       (node zero)))))
+
+(define (use) W (node zero))

@@ -1,0 +1,18 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The components of a system of types must agree as types wherever two faces both hold
+;; (docs/kernel/cubical.md "The judgmental layer"). Under i = 0 ∧ j = 0 they are A and B, two distinct
+;; variables. Nothing else is wrong: the faces cover the hypothesis and the body is the identity.
+
+(define (bad)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (i : dim)
+     (j : dim)
+     (holds (or (= i 0) (= j 0)))
+     (_ : (system ((= i 0) A) ((= j 0) B))))
+    (system ((= i 0) A) ((= j 0) B)))
+  (lambda (A B (i : dim) (j : dim) (holds (or (= i 0) (= j 0))) x) x))

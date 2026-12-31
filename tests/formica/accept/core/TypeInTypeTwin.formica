@@ -1,0 +1,9 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Twin of reject/core/TypeInType.core.antt: one universe up, Type 0 : Type 1 is fine.
+
+(define (U) (Type 1) (Type 0))
+
+(define (Up α) (Type (+ α 1)) (Type α))

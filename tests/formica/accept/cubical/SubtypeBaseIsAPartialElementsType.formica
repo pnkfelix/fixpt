@@ -1,0 +1,23 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/cubical.md, the cubical subtype: its base is a type or a pretype (theory.md, J6).
+;; Here the base is `[ψ] → A`. Where φ holds the element is `f`: `same` compares the two under both hypotheses.
+(define (ok)
+  (-> ((A : (Type 0)) (φ : cof) (ψ : cof) (f : (-> ((holds ψ)) A)))
+    (sub (-> ((holds ψ)) A) (φ f)))
+  (lambda (A (φ : cof) (ψ : cof) f) (in-sub f)))
+
+(define (same)
+  (->
+    ((A : (Type 0))
+     (φ : cof)
+     (ψ : cof)
+     (f : (-> ((holds ψ)) A))
+     (x : (sub (-> ((holds ψ)) A) (φ f)))
+     (holds φ)
+     (holds ψ))
+    (path A ((out-sub x) holds) (f holds)))
+  (lambda (A (φ : cof) (ψ : cof) f x (holds φ) (holds ψ))
+    (cube (_) (f holds))))

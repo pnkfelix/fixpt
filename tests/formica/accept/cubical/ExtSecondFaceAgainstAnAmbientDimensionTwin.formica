@@ -1,0 +1,9 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Both faces are built from the two bound dimensions (docs/kernel/theory.md, row P4).
+
+(define (good)
+  (-> ((A : (Type 0)) (u : A) (k : dim)) (Type 0))
+  (lambda (A u (k : dim)) (ext (i j) A ((= i 0) u) ((= j i) u))))

@@ -1,0 +1,339 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The VALUE-route agreement of fixtures/accept/hits/CachedEndpointAgreesWithFace.core.antt — the dependent
+;; reading ⟦m_ε⟧ᴰ cached on the neutral `elim … (c … i)`, observed by restricting under `[i = ε]`
+;; afterward, against the reading written by hand — for faces that are RECURSIVE
+;; (docs/kernel/eliminators.md, dependent boundary interpretation: "recursive variables as their
+;; hypothesis variables", "earlier constructors read as their methods applied to fields and
+;; hypotheses", application homomorphically; docs/kernel/hits.md "What the user sees" for
+;; `hub`/`spoke`): `squash x z i ↦ x, z`, read as the hypotheses `elim … x`, `elim … z` — which between
+;; CONSTRUCTORS `cls a`, `cls b` must go on computing to `mcls a`, `mcls b`; `spoke s f i ↦ hub f`, read
+;; as `mhub f (λ t. elim … (f t))`, and `↦ f s`, an infinitary variable APPLIED, read as `fᴰ s` with
+;; `fᴰ = λ t. elim … (f t)`, β-reduced to `elim … (f s)`; and `spoke` at `s = loop j` with the
+;; constructor-valued `onLoop A a` for `f`, where endpoint 1's reading `elim … (onLoop A a (loop j))`
+;; must keep computing — through `onLoop`'s own ι on `loop j` to `squash A (cls a) (cls a) j`, then
+;; through `squash`'s ι at the variable `j` — to `msq (cls a) (mcls a) (cls a) (mcls a) @ j`. Methods
+;; are variables (`m : Methods A P`), the eliminator is applied directly, and each `cached…ε` is typed
+;; as in the sibling: it checks only if the cached endpoint and the hand-written reading are
+;; convertible under the restriction (a different reading of the same type is rejected — checked).
+
+(data (S¹) () () (Type 0)
+  (base)
+  (loop (i : dim) ((= i 0) base) ((= i 1) base)))
+
+(data (Q) ((A : (Type 0))) () (Type 0)
+  (cls (_ : A))
+  (squash (x : Q) (y : Q) (i : dim) ((= i 0) x) ((= i 1) y))
+  (hub (_ : (-> ((_ : S¹)) Q)))
+  (spoke
+    (s : S¹)
+    (f : (-> ((_ : S¹)) Q))
+    (i : dim)
+    ((= i 0) (hub f))
+    ((= i 1) (f s))))
+
+;; the methods as VARIABLES, bundled; their types are the derived ones (docs/kernel/hits.md "What the user
+;; sees"; fixtures/accept/hits/SetQuotient.core.antt)
+(define (Methods)
+  (-> ((A : (Type 0)) (P : (-> ((_ : (Q A))) (Type 0)))) (Type 0))
+  (lambda (A P)
+    (productof
+      (mcls (-> ((a : A)) (P (cls a))))
+      (msq
+        (-> ((x : (Q A)) (hx : (P x)) (y : (Q A)) (hy : (P y)))
+          (path-over (i) (P (squash A x y i)) hx hy)))
+      (mhub
+        (-> ((f : (-> ((_ : S¹)) (Q A))) (fᴰ : (-> ((s : S¹)) (P (f s)))))
+          (P (hub f))))
+      (msp
+        (->
+          ((s : S¹)
+           (f : (-> ((_ : S¹)) (Q A)))
+           (fᴰ : (-> ((s : S¹)) (P (f s)))))
+          (path-over (i) (P (spoke A s f i)) (mhub f fᴰ) (fᴰ s)))))))
+
+;; a constructor-valued function on the circle, for the last probe: constantly cls a on base, the
+;; degenerate squash along the loop
+(define (onLoop)
+  (-> ((A : (Type 0)) (a : A) (_ : S¹)) (Q A))
+  (lambda (A a t)
+    ((eliminator S¹ 0)
+     (lambda (_) (Q A))
+     (cls a)
+     (cube (k) (squash A (cls a) (cls a) k))
+     t)))
+
+(define (cachedSq0)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (Q A))) (Type 0)))
+     (m : (Methods A P))
+     (x : (Q A))
+     (z : (Q A))
+     (i : dim)
+     (y : (P (squash A x z i)))
+     (_
+       :
+       (path
+         (P (squash A x z i))
+         ((eliminator Q 0)
+          A
+          P
+          (extract m mcls)
+          (extract m msq)
+          (extract m mhub)
+          (extract m msp)
+          (squash A x z i))
+         y))
+     (holds (= i 0)))
+    (path
+      (P x)
+      ((eliminator Q 0)
+       A
+       P
+       (extract m mcls)
+       (extract m msq)
+       (extract m mhub)
+       (extract m msp)
+       x)
+      y))
+  (lambda (A P m x z (i : dim) y α (holds (= i 0))) α))
+
+(define (cachedSq1)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (Q A))) (Type 0)))
+     (m : (Methods A P))
+     (x : (Q A))
+     (z : (Q A))
+     (i : dim)
+     (y : (P (squash A x z i)))
+     (_
+       :
+       (path
+         (P (squash A x z i))
+         ((eliminator Q 0)
+          A
+          P
+          (extract m mcls)
+          (extract m msq)
+          (extract m mhub)
+          (extract m msp)
+          (squash A x z i))
+         y))
+     (holds (= i 1)))
+    (path
+      (P z)
+      ((eliminator Q 0)
+       A
+       P
+       (extract m mcls)
+       (extract m msq)
+       (extract m mhub)
+       (extract m msp)
+       z)
+      y))
+  (lambda (A P m x z (i : dim) y α (holds (= i 1))) α))
+
+(define (cachedSqCls0)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (Q A))) (Type 0)))
+     (m : (Methods A P))
+     (a : A)
+     (b : A)
+     (i : dim)
+     (y : (P (squash A (cls a) (cls b) i)))
+     (_
+       :
+       (path
+         (P (squash A (cls a) (cls b) i))
+         ((eliminator Q 0)
+          A
+          P
+          (extract m mcls)
+          (extract m msq)
+          (extract m mhub)
+          (extract m msp)
+          (squash A (cls a) (cls b) i))
+         y))
+     (holds (= i 0)))
+    (path (P (cls a)) ((extract m mcls) a) y))
+  (lambda (A P m a b (i : dim) y α (holds (= i 0))) α))
+
+(define (cachedSqCls1)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (Q A))) (Type 0)))
+     (m : (Methods A P))
+     (a : A)
+     (b : A)
+     (i : dim)
+     (y : (P (squash A (cls a) (cls b) i)))
+     (_
+       :
+       (path
+         (P (squash A (cls a) (cls b) i))
+         ((eliminator Q 0)
+          A
+          P
+          (extract m mcls)
+          (extract m msq)
+          (extract m mhub)
+          (extract m msp)
+          (squash A (cls a) (cls b) i))
+         y))
+     (holds (= i 1)))
+    (path (P (cls b)) ((extract m mcls) b) y))
+  (lambda (A P m a b (i : dim) y α (holds (= i 1))) α))
+
+(define (cachedSp0)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (Q A))) (Type 0)))
+     (m : (Methods A P))
+     (s : S¹)
+     (f : (-> ((_ : S¹)) (Q A)))
+     (i : dim)
+     (y : (P (spoke A s f i)))
+     (_
+       :
+       (path
+         (P (spoke A s f i))
+         ((eliminator Q 0)
+          A
+          P
+          (extract m mcls)
+          (extract m msq)
+          (extract m mhub)
+          (extract m msp)
+          (spoke A s f i))
+         y))
+     (holds (= i 0)))
+    (path
+      (P (hub f))
+      ((extract m mhub)
+       f
+       (lambda (t)
+         ((eliminator Q 0)
+          A
+          P
+          (extract m mcls)
+          (extract m msq)
+          (extract m mhub)
+          (extract m msp)
+          (f t))))
+      y))
+  (lambda (A P m s f (i : dim) y α (holds (= i 0))) α))
+
+(define (cachedSp1)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (Q A))) (Type 0)))
+     (m : (Methods A P))
+     (s : S¹)
+     (f : (-> ((_ : S¹)) (Q A)))
+     (i : dim)
+     (y : (P (spoke A s f i)))
+     (_
+       :
+       (path
+         (P (spoke A s f i))
+         ((eliminator Q 0)
+          A
+          P
+          (extract m mcls)
+          (extract m msq)
+          (extract m mhub)
+          (extract m msp)
+          (spoke A s f i))
+         y))
+     (holds (= i 1)))
+    (path
+      (P (f s))
+      ((eliminator Q 0)
+       A
+       P
+       (extract m mcls)
+       (extract m msq)
+       (extract m mhub)
+       (extract m msp)
+       (f s))
+      y))
+  (lambda (A P m s f (i : dim) y α (holds (= i 1))) α))
+
+(define (cachedSpLoop0)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (Q A))) (Type 0)))
+     (m : (Methods A P))
+     (a : A)
+     (j : dim)
+     (i : dim)
+     (y : (P (spoke A (loop j) (onLoop A a) i)))
+     (_
+       :
+       (path
+         (P (spoke A (loop j) (onLoop A a) i))
+         ((eliminator Q 0)
+          A
+          P
+          (extract m mcls)
+          (extract m msq)
+          (extract m mhub)
+          (extract m msp)
+          (spoke A (loop j) (onLoop A a) i))
+         y))
+     (holds (= i 0)))
+    (path
+      (P (hub (onLoop A a)))
+      ((extract m mhub)
+       (onLoop A a)
+       (lambda (t)
+         ((eliminator Q 0)
+          A
+          P
+          (extract m mcls)
+          (extract m msq)
+          (extract m mhub)
+          (extract m msp)
+          (onLoop A a t))))
+      y))
+  (lambda (A P m a (j : dim) (i : dim) y α (holds (= i 0))) α))
+
+(define (cachedSpLoop1)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (Q A))) (Type 0)))
+     (m : (Methods A P))
+     (a : A)
+     (j : dim)
+     (i : dim)
+     (y : (P (spoke A (loop j) (onLoop A a) i)))
+     (_
+       :
+       (path
+         (P (spoke A (loop j) (onLoop A a) i))
+         ((eliminator Q 0)
+          A
+          P
+          (extract m mcls)
+          (extract m msq)
+          (extract m mhub)
+          (extract m msp)
+          (spoke A (loop j) (onLoop A a) i))
+         y))
+     (holds (= i 1)))
+    (path
+      (P (squash A (cls a) (cls a) j))
+      (at
+        ((extract m msq)
+         (cls a)
+         ((extract m mcls) a)
+         (cls a)
+         ((extract m mcls) a))
+        j)
+      y))
+  (lambda (A P m a (j : dim) (i : dim) y α (holds (= i 1))) α))

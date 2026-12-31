@@ -1,0 +1,116 @@
+;; expect: accept
+;; stage: K3
+;; nf: vinAtItsZeroFace
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The introduction forms of the unstable type formers — `vin` for V, `box` for a formal
+;; composite — CARRY THEIR TYPE'S DATA (`vin r A B e u v`; `box r s A [ψ ↦ (z. B) u] a`), so
+;; the checker decides every premise of their rules (Angiuli, App. B) wherever the term appears:
+;; in particular under a face that decides the dimension, or at a constant, where the TYPE they
+;; are checked against has already computed (docs/kernel/universe.md "Unstable formers as
+;; input"; a term is fundamentally only an object that can be understood in the presence
+;; of its type). Typing is thereby closed under face restriction and dimension substitution:
+;; each definition below is the restriction of a well-typed one (from Ua.core.antt /
+;; Composite.core.antt) to such a face, or a diagonal instance, and the pinned normal form is
+;; what the form computes to there. `vproj` and `cap` carry their principal's type the same
+;; way, and check the principal against it where it has computed. What restriction and substitution
+;; leave under hypotheses that cannot hold together is written `[]` here, as in `vinAtItsOneFace`.
+;; It may also stand as it was (docs/kernel/cubical.md "Dead positions";
+;; accept/universe/VinUnderDecidedFaceUnpruned).
+
+(define (vinAtItsZeroFace)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (a : A)
+     (i : dim)
+     (holds (= i 0)))
+    A)
+  (lambda (A B e a (i : dim) (holds (= i 0)))
+    (vin i A B e a ((extract e 0) a))))
+
+(define (vinAtItsOneFace)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (a : A)
+     (i : dim)
+     (holds (= i 1)))
+    B)
+  (lambda (A B e a (i : dim) (holds (= i 1)))
+    (vin i (system) B (system) (system) ((extract e 0) a))))
+
+;; the β-reduct of (λ k. vin k A B e a (e.0 a)) 0, as a dimension substitution leaves it
+(define (vinAtZero)
+  (-> ((A : (Type 0)) (B : (Type 0)) (e : ((inst equiv 0) A B)) (a : A)) A)
+  (lambda (A B e a) (vin 0 A B e a ((extract e 0) a))))
+
+;; vproj at 0: its carried V type has computed to A, the principal is checked at A, the
+;; equivalence (live at 0) at Equiv A B; the result is B and the value e.0 a
+(define (vprojAtZero)
+  (-> ((A : (Type 0)) (B : (Type 0)) (e : ((inst equiv 0) A B)) (a : A)) B)
+  (lambda (A B e a) (vproj 0 A B e a)))
+
+(define (vprojAtItsFaces)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (i : dim)
+     (t : (V i A B e))
+     (holds (or (= i 0) (= i 1))))
+    B)
+  (lambda (A B e (i : dim) t (holds (or (= i 0) (= i 1)))) (vproj i A B e t)))
+
+(define (Comp)
+  (-> ((A : (Type 0)) (B : (Type 0)) (P : (path (Type 0) A B)) (j : dim))
+    (Type 0))
+  (lambda (A B P (j : dim)) (hcom 0 1 (Type 0) (((= j 0) (z) (at P z))) A)))
+
+;; a box under its tube's face is its side there (the composite has computed to B); its cap is
+;; still checked, and is the side coerced back
+(define (boxAtItsFace)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (P : (path (Type 0) A B))
+     (j : dim)
+     (b : B)
+     (holds (= j 0)))
+    B)
+  (lambda (A B P (j : dim) b (holds (= j 0)))
+    (box 0 1 A (((= j 0) (z) (at P z) b)) (coe 1 0 (z) (at P z) b))))
+
+;; a box on the diagonal is its cap (the composite hcom k k … has computed to A); its side is
+;; still checked in its tube, whose two ends then coincide
+(define (boxOnTheDiagonal)
+  (-> ((A : (Type 0)) (j : dim) (k : dim) (a : A)) A)
+  (lambda (A (j : dim) (k : dim) a) (box k k A (((= j 0) (z) A a)) a)))
+
+;; a cap under its tube's face is the coercion back along the tube (its carried composite has
+;; computed to B there, and t is checked at B)
+(define (capAtItsFace)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (P : (path (Type 0) A B))
+     (j : dim)
+     (t : (Comp A B P j))
+     (holds (= j 0)))
+    A)
+  (lambda (A B P (j : dim) t (holds (= j 0)))
+    (cap 0 1 A (((= j 0) (z) (at P z))) t)))
+
+(define (capAtItsFaceIsCoe)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (P : (path (Type 0) A B))
+     (j : dim)
+     (t : (Comp A B P j))
+     (holds (= j 0)))
+    (path A (capAtItsFace A B P j t holds) (coe 1 0 (z) (at P z) t)))
+  (lambda (A B P (j : dim) t (holds (= j 0)))
+    (cube (_) (coe 1 0 (z) (at P z) t))))

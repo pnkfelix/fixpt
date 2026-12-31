@@ -1,0 +1,7 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Twin of reject/cubical/HcomAtATermThatIsNoType.core.antt: the composition is at the type A.
+
+(define (ok) (-> ((A : (Type 0)) (a : A)) A) (lambda (A a) (hcom 0 1 A () a)))

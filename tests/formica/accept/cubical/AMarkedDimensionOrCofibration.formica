@@ -1,0 +1,26 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A marked name stands wherever an unmarked one may: also where a dimension or a cofibration is read.
+(data (N) () () (Type 0) (zero))
+
+(data (B) () () (Type 0) (tt))
+
+(data (IsN) () ((_ : N)) (Type 0) (isn (target zero)))
+
+(define (a-dimension)
+  (-> ((p : (path N zero zero)) (i : dim) (i : B)) N)
+  (lambda (p (i : dim) i~1) (at p i)))
+
+(define (a-cofibration)
+  (-> ((φ : cof) (φ~1 : B) (holds φ)) B)
+  (lambda ((φ : cof) φ~1 (holds φ)) φ~1))
+
+(define (in-a-tube)
+  (-> ((i : dim) (i : N)) N)
+  (lambda ((i : dim) i~1) (hcom 0 1 N (((= i 0) (i) i~1)) i~1)))
+
+(define (in-a-boundary)
+  (-> ((i : dim) (i : N) (e : (ext (j) N ((= j 0) i)))) N)
+  (lambda ((i : dim) i~1 e) (at e i)))

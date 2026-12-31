@@ -1,0 +1,24 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Under j = 0 the composition is its tube at 1, which is m.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (ok)
+  (-> ((n : ℕ) (m : ℕ) (p : (path ℕ n m)) (j : dim))
+    (sub
+      ℕ
+      ((= j 0) ((eliminator ℕ 0) (lambda (u) ℕ) zero (lambda (k ih) k) m))))
+  (lambda (n m p (j : dim))
+    (let
+      ((v
+         :
+         ℕ
+         ((eliminator ℕ 0)
+          (lambda (u) ℕ)
+          zero
+          (lambda (k ih) k)
+          (hcom 0 1 ℕ (((= j 0) (k) (at p k))) n))))
+      (in-sub v))))

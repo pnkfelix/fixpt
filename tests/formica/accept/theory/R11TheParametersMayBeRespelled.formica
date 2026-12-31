@@ -1,0 +1,29 @@
+;; expect: accept
+;; stage: K2b
+;; theory: R11
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row R11: an fcoe's parameters must not MOVE along its line, up to
+;; equality. They may be respelled.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Vec) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (vnil (target zero))
+  (vcons (n : ℕ) (_ : A) (_ : (Vec n)) (target (suc n))))
+
+(define (row)
+  (->
+    ((A : (Type 0))
+     (r : dim)
+     (s : dim)
+     (n : (-> ((_ : dim)) ℕ))
+     (v : (Vec A (n r))))
+    (Vec A (n s)))
+  (lambda (A (r : dim) (s : dim) n v)
+    (fcoe
+      r
+      s
+      (z)
+      (Vec ((the (-> ((_ : ℕ)) (Type 0)) (lambda (_) A)) (n z)) (n z))
+      v)))

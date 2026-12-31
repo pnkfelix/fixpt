@@ -1,0 +1,20 @@
+;; expect: accept
+;; stage: K1
+;; theory: Δ2.2, Δ2.1, D18, R7
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row Δ2: let x : J = t in u = u[t/x], with J a form that is no type.
+
+(define (row)
+  (->
+    ((φ : cof)
+     (A : (Type 0))
+     (B : (Type 0))
+     (h : (-> ((_ : (-> ((holds φ)) A)) (_ : (-> ((holds φ)) A))) B))
+     (a : A))
+    (path
+      B
+      (let ((u : (-> ((holds φ)) A) (lambda ((holds φ)) a))) (h u u))
+      (h (lambda ((holds φ)) a) (lambda ((holds φ)) a))))
+  (lambda ((φ : cof) A B h a)
+    (cube (_) (h (lambda ((holds φ)) a) (lambda ((holds φ)) a)))))

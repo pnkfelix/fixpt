@@ -1,0 +1,14 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Under j = k the two are one point (docs/kernel/theory.md, C4 and J9: equals for equals at 𝕀).
+;; Twin of reject/hits/PathConstructorAtTwoSecondDimensions.core.antt.
+
+(data (Sq) () () (Type 0) (pt) (surf (i : dim) (j : dim) ((= i 0) pt)))
+
+(define (good)
+  (-> ((i : dim) (j : dim) (k : dim) (holds (= j k)))
+    (path Sq (surf i j) (surf i k)))
+  (lambda ((i : dim) (j : dim) (k : dim) (holds (= j k)))
+    (cube (_) (surf i j))))

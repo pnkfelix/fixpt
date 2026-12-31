@@ -1,0 +1,12 @@
+;; expect: reject TypeMismatch bad
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; "Two TYPES are compared former by former", a data type's parameters included.
+;; A, B are distinct variables.
+
+(data (List) ((A : (Type 0))) () (Type 0) (nil) (cons (_ : A) (_ : List)))
+
+(define (bad)
+  (-> ((A : (Type 0)) (B : (Type 0)) (_ : (List A))) (List B))
+  (lambda (A B l) l))

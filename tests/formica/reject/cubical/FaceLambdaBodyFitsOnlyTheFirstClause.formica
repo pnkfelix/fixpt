@@ -1,0 +1,21 @@
+;; expect: reject BoundaryMismatch bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A λ over a proof of φ has its body checked under EVERY clause of φ (docs/kernel/cubical.md,
+;; "Entailment and the shape of the context"). Under j = 0 ∧ i = 1 the right endpoint p @ i is b,
+;; so the constant path at a does not fit there.
+
+(define (bad)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (b : A)
+     (p : (path A a b))
+     (i : dim)
+     (j : dim)
+     (holds (and (= j 0) (or (= i 0) (= i 1)))))
+    (path A a (at p i)))
+  (lambda
+    (A a b p (i : dim) (j : dim) (holds (and (= j 0) (or (= i 0) (= i 1)))))
+    (cube (_) a)))

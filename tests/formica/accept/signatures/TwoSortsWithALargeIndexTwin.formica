@@ -1,0 +1,7 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; An index that ranges over Type 0 fits a declaration in Type 1 (docs/kernel/theory-data.md, S2).
+
+(data-group () () (Type 1) ((B) (A (X : (Type 0)))) (b (target B)))

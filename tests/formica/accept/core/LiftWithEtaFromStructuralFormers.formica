@@ -1,0 +1,46 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A lift with η without any declared record: a structural record sits exactly at the join of its
+;; fields (docs/kernel/core.md, "Universes"), and a field of the unit type (X : Type β) → {}, which is
+;; in Type (β + 1), raises that join. Both round trips hold by conversion. So letting a DECLARED
+;; record sit above its fields (accept/signatures/RecordAboveItsFields) adds no strength.
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (UpS)
+  (Type 1)
+  (productof (lower ℕ) (pad (-> ((X : (Type 0))) (productof)))))
+
+(define (up)
+  (-> ((_ : ℕ)) UpS)
+  (lambda (n) (product (lower n) (pad (lambda (X) (product))))))
+
+(define (down) (-> ((_ : UpS)) ℕ) (lambda (x) (extract x lower)))
+
+(define (rt1)
+  (-> ((P : (-> ((_ : ℕ)) (Type 0))) (n : ℕ) (_ : (P n))) (P (down (up n))))
+  (lambda (P n p) p))
+
+(define (rt2)
+  (-> ((P : (-> ((_ : UpS)) (Type 0))) (x : UpS) (_ : (P x)))
+    (P (up (down x))))
+  (lambda (P x p) p))
+
+;; level-polymorphic: from α to α ⊔ (β + 1), which covers every closed target level above the source
+(define (LiftS α β)
+  (-> ((_ : (Type α))) (Type (max α (+ β 1))))
+  (lambda (A) (productof (lower A) (pad (-> ((X : (Type β))) (productof))))))
+
+(define (upS α β)
+  (-> ((A : (Type α)) (_ : A)) ((inst LiftS α β) A))
+  (lambda (A a) (product (lower a) (pad (lambda (X) (product))))))
+
+(define (rt2S α β)
+  (->
+    ((A : (Type α))
+     (P : (-> ((_ : ((inst LiftS α β) A))) (Type 0)))
+     (x : ((inst LiftS α β) A))
+     (_ : (P x)))
+    (P ((inst upS α β) A (extract x lower))))
+  (lambda (A P x p) p))

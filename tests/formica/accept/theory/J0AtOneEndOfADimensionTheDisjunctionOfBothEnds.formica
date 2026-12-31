@@ -1,0 +1,15 @@
+;; expect: accept
+;; stage: K1
+;; theory: J0.6a, J0.6b, C7.1, C7.2
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J0's sixth rule: i = 0 ∨ i = 1 is true where i = 0 is.
+
+(define (row)
+  (->
+    ((i : dim)
+     (A : (Type 0))
+     (_ : (-> ((holds (or (= i 0) (= i 1)))) A))
+     (holds (= i 0)))
+    A)
+  (lambda ((i : dim) A u (holds (= i 0))) (u holds)))

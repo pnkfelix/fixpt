@@ -1,0 +1,20 @@
+;; expect: accept
+;; stage: K1
+;; theory: HE.1b, D9, P2
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, "The Kan equations", Ext, second line: where φ is false for fresh ī,
+;; coe^{r⇝s}_{z.Ext(A; φ ↦ u)} e = elam(ī ↦ in_s(coe^{r⇝s}_{z.A ī} (e @ ī))).
+
+(define (row)
+  (->
+    ((A : (-> ((_ : dim) (_ : dim)) (Type 0)))
+     (r : dim)
+     (s : dim)
+     (e : (ext (i) (A r i))))
+    (path
+      (ext (i) (A s i))
+      (coe r s (z) (ext (i) (A z i)) e)
+      (cube (i) (coe r s (z) (A z i) (at e i)))))
+  (lambda (A (r : dim) (s : dim) e)
+    (cube (_) (coe r s (z) (ext (i) (A z i)) e))))

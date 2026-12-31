@@ -1,0 +1,29 @@
+;; expect: reject TypeMismatch t
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; An hcom goes under a constructor that heads the tube under EVERY disjunct of its face (docs/kernel/theory-data.md, G1).
+;; twin: accept/theory/G1ATubeGivenByCases.core.antt; broken: under i = 1 the tube is stuck
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Empty) () () (Type 0))
+
+(data (Bool) () () (Type 0) (tt) (ff))
+
+(define (t)
+  (->
+    ((i : dim)
+     (p : (-> ((j : dim)) (sub Bool ((= j 0) tt))))
+     (P : (-> ((_ : Bool)) (Type 0)))
+     (_ : (P tt)))
+    (P
+      (hcom
+        0
+        1
+        Bool
+        (((or (= i 0) (= i 1))
+          (j)
+          (system ((= i 0) tt) ((= i 1) (out-sub (p j))))))
+        tt)))
+  (lambda ((i : dim) p P v) v))

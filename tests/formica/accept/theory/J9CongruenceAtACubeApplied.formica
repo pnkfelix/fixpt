@@ -1,0 +1,19 @@
+;; expect: accept
+;; stage: K1
+;; theory: J9.q, P4.e
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J9: equals for equals. On the right the cube is respelled, and the second
+;; dimension is equal by a hypothesis (C4).
+
+(define (row)
+  (->
+    ((A : (Type 0))
+     (s : (ext (i j) A))
+     (i : dim)
+     (j : dim)
+     (k : dim)
+     (holds (= j k)))
+    (path A (at s i j) (at (the (ext (i j) A) s) i k)))
+  (lambda (A s (i : dim) (j : dim) (k : dim) (holds (= j k)))
+    (cube (_) (at s i j))))

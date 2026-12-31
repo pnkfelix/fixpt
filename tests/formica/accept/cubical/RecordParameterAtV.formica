@@ -1,0 +1,154 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A record PARAMETERIZED by a type and used at a V type: coe along `z. Wr (V z A B e)` goes field
+;; by field (docs/kernel/cubical.md record rule; docs/kernel/signatures.md "Record declarations" for
+;; the declared record) and must land, per field, on coe along the line of V types `z. V z A B e`
+;; (docs/kernel/universe.md "Coercion at V") — the same value as coercing the field directly — for
+;; the declared `Wr` and the structural `WrS` alike, from 0 and from a variable `r`, with `coe r r`
+;; the identity; and hcom at `Wr (V r A B e)` is, for the first field, hcom at the V type and, for
+;; the later field, com along the constant line of V types — its cap and tubes coerced along
+;; `z. V r A B e`; coercion along a constant line at a V type whose dimension `r` is a variable is
+;; not the identity (docs/kernel/kan-data.md "Records": a declared record composes every later field by com). The equivalence `e` is abstract
+;; throughout: the record rule must dispatch on the record and hand each field to the V rules without
+;; inspecting it.
+
+(record (Wr) ((T : (Type 0))) (Type 0) (t T) (u T))
+
+(define (WrS)
+  (-> ((_ : (Type 0))) (Type 0))
+  (lambda (T) (productof (t T) (u T))))
+
+(define (coeWr)
+  (-> ((A : (Type 0)) (B : (Type 0)) (e : ((inst equiv 0) A B)) (w : (Wr A)))
+    (Wr B))
+  (lambda (A B e w) (coe 0 1 (z) (Wr (V z A B e)) w)))
+
+(define (coeV)
+  (-> ((A : (Type 0)) (B : (Type 0)) (e : ((inst equiv 0) A B)) (_ : A)) B)
+  (lambda (A B e a) (coe 0 1 (z) (V z A B e) a)))
+
+(define (agreeT)
+  (-> ((A : (Type 0)) (B : (Type 0)) (e : ((inst equiv 0) A B)) (w : (Wr A)))
+    (path B (extract (coeWr A B e w) t) (coeV A B e (extract w t))))
+  (lambda (A B e w) (cube (_) (coeV A B e (extract w t)))))
+
+(define (agreeU)
+  (-> ((A : (Type 0)) (B : (Type 0)) (e : ((inst equiv 0) A B)) (w : (Wr A)))
+    (path B (extract (coeWr A B e w) u) (coeV A B e (extract w u))))
+  (lambda (A B e w) (cube (_) (coeV A B e (extract w u)))))
+
+(define (agreeS)
+  (-> ((A : (Type 0)) (B : (Type 0)) (e : ((inst equiv 0) A B)) (w : (Wr A)))
+    (path
+      (WrS B)
+      (coe
+        0
+        1
+        (z)
+        (WrS (V z A B e))
+        (product (t (extract w t)) (u (extract w u))))
+      (product
+        (t (extract (coeWr A B e w) t))
+        (u (extract (coeWr A B e w) u)))))
+  (lambda (A B e w)
+    (cube
+      (_)
+      (coe
+        0
+        1
+        (z)
+        (WrS (V z A B e))
+        (product (t (extract w t)) (u (extract w u)))))))
+
+;; from a variable r to 1, and back r to r
+(define (coeWrR)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (r : dim)
+     (w : (Wr (V r A B e))))
+    (Wr B))
+  (lambda (A B e (r : dim) w) (coe r 1 (z) (Wr (V z A B e)) w)))
+
+(define (agreeR)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (r : dim)
+     (w : (Wr (V r A B e))))
+    (path
+      B
+      (extract (coeWrR A B e r w) t)
+      (coe r 1 (z) (V z A B e) (extract w t))))
+  (lambda (A B e (r : dim) w)
+    (cube (_) (coe r 1 (z) (V z A B e) (extract w t)))))
+
+(define (coeRR)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (r : dim)
+     (w : (Wr (V r A B e))))
+    (path (Wr (V r A B e)) (coe r r (z) (Wr (V z A B e)) w) w))
+  (lambda (A B e (r : dim) w) (cube (_) w)))
+
+(define (hcomWr)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (r : dim)
+     (w : (Wr (V r A B e)))
+     (p : (path (Wr (V r A B e)) w w))
+     (i : dim))
+    (Wr (V r A B e)))
+  (lambda (A B e (r : dim) w p (i : dim))
+    (hcom 0 1 (Wr (V r A B e)) (((= i 0) (j) w) ((= i 1) (j) (at p j))) w)))
+
+(define (agreeH)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (r : dim)
+     (w : (Wr (V r A B e)))
+     (p : (path (Wr (V r A B e)) w w))
+     (i : dim))
+    (path
+      (V r A B e)
+      (extract (hcomWr A B e r w p i) t)
+      (hcom
+        0
+        1
+        (V r A B e)
+        (((= i 0) (j) (extract w t)) ((= i 1) (j) (extract (at p j) t)))
+        (extract w t))))
+  (lambda (A B e (r : dim) w p (i : dim))
+    (cube (_) (extract (hcomWr A B e r w p i) t))))
+
+(define (agreeHU)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (r : dim)
+     (w : (Wr (V r A B e)))
+     (p : (path (Wr (V r A B e)) w w))
+     (i : dim))
+    (path
+      (V r A B e)
+      (extract (hcomWr A B e r w p i) u)
+      (hcom
+        0
+        1
+        (V r A B e)
+        (((= i 0) (j) (coe j 1 (z) (V r A B e) (extract w u)))
+         ((= i 1) (j) (coe j 1 (z) (V r A B e) (extract (at p j) u))))
+        (coe 0 1 (z) (V r A B e) (extract w u)))))
+  (lambda (A B e (r : dim) w p (i : dim))
+    (cube (_) (extract (hcomWr A B e r w p i) u))))

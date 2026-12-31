@@ -1,0 +1,33 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The checkable argument is passed on: `cu`'s face gives it to `sq`, whose faces give terms made of it to `ln`
+;; (docs/kernel/hits.md, "External arguments are bound").
+;; (The derivation binds no argument of an earlier path constructor: its method takes each as it is given.)
+(data (K) ((A : (Type 0))) () (Type 0)
+  (pt (_ : A))
+  (ln
+    (h : (-> ((_ : A)) A))
+    (a : A)
+    (x : dim)
+    ((= x 0) (pt (h a)))
+    ((= x 1) (pt a)))
+  (sq
+    (g : (-> ((_ : A) (_ : A)) A))
+    (a : A)
+    (x : dim)
+    (y : dim)
+    ((= x 0) (pt (g a a)))
+    ((= x 1) (pt a))
+    ((= y 0) (ln (g a) a x))
+    ((= y 1) (ln (lambda (b) (g b b)) a x)))
+  (cu
+    (a : A)
+    (x : dim)
+    (y : dim)
+    (z : dim)
+    ((= x 0) (pt a))
+    ((= x 1) (pt a))
+    ((= z 0) (sq (system (#t (lambda (c b) b))) a x y))
+    ((= z 1) (sq (let ((q : (Type 1) (Type 0))) (lambda (c b) b)) a x y))))

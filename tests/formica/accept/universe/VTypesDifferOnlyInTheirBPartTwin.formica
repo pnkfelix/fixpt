@@ -1,0 +1,18 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; At i = 0 both types are A.
+
+(define (ok)
+  (->
+    ((A : (Type 0))
+     (C : (Type 0))
+     (D : (Type 0))
+     (X : (path (Type 0) C D))
+     (e : ((inst equiv 0) A C))
+     (i : dim)
+     (holds (= i 0))
+     (_ : (V i A (at X i) e)))
+    (V i A C e))
+  (lambda (A C D X e (i : dim) (holds (= i 0)) t) t))

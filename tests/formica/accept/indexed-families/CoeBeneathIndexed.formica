@@ -1,0 +1,39 @@
+;; expect: accept
+;; stage: K2b
+;; nf: transported
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Canonicity at ℕ through an indexed family (docs/kernel/indexed-families.md: "Canonicity at ℕ, 𝔹
+;; and every plain sort … is unaffected … eliminating out of fcoe/fhcom into ℕ computes").
+;; A coercion beneath a Π lands, when applied, at the indexed sort `Vec ℕ –`; there it is the
+;; formal coercion fcoe (after tcoe through vnil — Cavallo–Harper Fig. 8), a VALUE even along this
+;; constant index line; the eliminator consumes it by coe in the motive (Fig. 9), and the motive
+;; being the closed sort ℕ, that coe is the identity: the whole closed term is the numeral zero.
+;; Before coe at indexed sorts landed the inner coercion was stuck and this was not a numeral.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Vec) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (vnil (target zero))
+  (vcons (m : ℕ) (_ : A) (_ : (Vec m)) (target (suc m))))
+
+(define (len)
+  (-> ((n : ℕ) (_ : (Vec ℕ n))) ℕ)
+  (lambda (n v)
+    ((eliminator Vec 0)
+     ℕ
+     (lambda (_ _) ℕ)
+     zero
+     (lambda (m x xs ih) (suc ih))
+     n
+     v)))
+
+(define (along)
+  (->
+    ((p : (path ℕ zero zero))
+     (_ : (-> ((_ : (Vec ℕ (at p 0)))) ℕ))
+     (_ : (Vec ℕ (at p 1))))
+    ℕ)
+  (lambda (p g) (coe 0 1 (i) (-> ((_ : (Vec ℕ (at p i)))) ℕ) g)))
+
+(define (transported) ℕ (along (cube (i) zero) (len zero) vnil))

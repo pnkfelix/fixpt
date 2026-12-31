@@ -1,0 +1,20 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; p @ x and q @ x are two terms, and one where both faces hold: a where x = 0, b where x = 1
+;; (docs/kernel/theory.md, P4).
+;; Twin of reject/cubical/ExtensionTypeEarlierFaceDisagreesOnItsSecondDisjunct.core.antt and of
+;; reject/cubical/ExtensionTypeLaterFaceDisagreesOnItsSecondDisjunct.core.antt, in the order of each.
+
+(define (earlier)
+  (-> ((A : (Type 0)) (a : A) (b : A) (p : (path A a b)) (q : (path A a b)))
+    (Type 0))
+  (lambda (A a b p q)
+    (ext (x y) A ((or (= x 0) (= x 1)) (at p x)) ((= y 0) (at q x)))))
+
+(define (later)
+  (-> ((A : (Type 0)) (a : A) (b : A) (p : (path A a b)) (q : (path A a b)))
+    (Type 0))
+  (lambda (A a b p q)
+    (ext (x y) A ((= y 0) (at q x)) ((or (= x 0) (= x 1)) (at p x)))))

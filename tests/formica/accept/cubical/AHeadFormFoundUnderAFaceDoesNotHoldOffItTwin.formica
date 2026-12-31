@@ -1,0 +1,86 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The ends of `y` are `t` everywhere.
+
+(data (Unit) () () (Type 0) (tt))
+
+(data (B) () () (Type 0) (t) (f))
+
+(data (Pr) () () (Type 0) (mk (_ : B) (_ : B)))
+
+(define (k) (-> ((_ : (ext (l) B))) B) (lambda (w) (at w 0)))
+
+(define (F)
+  (-> ((_ : (path B t t)) (_ : B)) Pr)
+  (lambda (p z)
+    (let ((v : B (at p 0)))
+      ((eliminator B 0) (lambda (_) Pr) (mk v z) (mk f z) v))))
+
+(define (q)
+  (->
+    ((g : (ext (m) B ((= m 0) t)))
+     (m : dim)
+     (y : (path B t t))
+     (z : B)
+     (P : (-> ((_ : Pr)) (Type 0)))
+     (_ : (P (F (cube (_) t) z))))
+    (P (mk (k (cube (l) (at y l))) z)))
+  (lambda (g (m : dim) y z P)
+    (let
+      ((e
+         :
+         (->
+           ((holds (= m 0))
+            (h
+              :
+              (ext
+                (i j)
+                (path B (k (cube (l) (at y l))) (k (cube (l) (at y l))))
+                ((= i 0) (cube (_) t))))
+            (i : dim)
+            (j : dim))
+           Unit)
+         (lambda ((holds (= m 0)) h (i : dim) (j : dim))
+           (let ((a : (path B t t) (at h i j)))
+             (let
+               ((a1
+                  :
+                  (-> ((Q : (-> ((_ : (path B t t))) (Type 0))) (_ : (Q a)))
+                    (Q (at h i j)))
+                  (lambda (Q q) q)))
+               (let ((o : Pr (F a z)))
+                 (let ((s2 : (-> ((_ : (P o))) (P (mk t z))) (lambda (p) p)))
+                   (let
+                     ((s4
+                        :
+                        (-> ((holds (= i 0))) Unit)
+                        (lambda ((holds (= i 0)))
+                          (let
+                            ((s5
+                               :
+                               (-> ((_ : (P o))) (P (mk t z)))
+                               (lambda (p) p)))
+                            (let
+                              ((s6
+                                 :
+                                 (->
+                                   ((Q : (-> ((_ : (path B t t))) (Type 0)))
+                                    (_ : (Q a)))
+                                   (Q (cube (_) t)))
+                                 (lambda (Q q) q)))
+                              (let
+                                ((s7
+                                   :
+                                   (-> ((holds (= j 0))) Unit)
+                                   (lambda ((holds (= j 0)))
+                                     (let
+                                       ((s8
+                                          :
+                                          (-> ((_ : (P o))) (P (mk t z)))
+                                          (lambda (p) p)))
+                                       tt))))
+                                tt))))))
+                     tt))))))))
+      (lambda (p) p))))

@@ -1,0 +1,25 @@
+;; expect: accept
+;; stage: K1
+;; theory: M6, M4
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row M6: coe at a record type is mcoe (M4) of the projections.
+
+(define (row)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (B : (-> ((z : dim) (_ : (A z))) (Type 0)))
+     (C : (-> ((_ : dim)) (Type 0)))
+     (r : dim)
+     (s : dim)
+     (t : (productof (a (A r)) (b (B r a)) (c (C r)))))
+    (path
+      (productof (a (A s)) (b (B s a)) (c (C s)))
+      (coe r s (z) (productof (a (A z)) (b (B z a)) (c (C z))) t)
+      (product
+        (a (coe r s (z) (A z) (extract t a)))
+        (b
+          (coe r s (z) (B z (coe r z (w) (A w) (extract t a))) (extract t b)))
+        (c (coe r s (z) (C z) (extract t c))))))
+  (lambda (A B C (r : dim) (s : dim) t)
+    (cube (_) (coe r s (z) (productof (a (A z)) (b (B z a)) (c (C z))) t))))

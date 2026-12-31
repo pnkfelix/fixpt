@@ -1,0 +1,2805 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A composite of types is coerced along a line whose ends are computed by the rule (docs/kernel/universe.md): a dimension that the rule works out is a dimension at once.
+
+(axiom (A) (Type 0))
+
+(axiom (F) (-> ((_ : A) (i : dim) (j : dim)) (Type 0)))
+
+(axiom (G) (-> ((X : (Type 0)) (_ : X) (i : dim)) (Type 0)))
+
+(axiom (anyd) (-> ((X : (Type 0)) (i : dim)) X))
+
+(axiom (fil) (-> ((X : (Type 0)) (x : X)) (ext (i j) X ((= i j) x))))
+
+(axiom (fil2) (-> ((X : (Type 0)) (x : X)) (ext (i j) X ((= i j) x))))
+
+(axiom (pad) (-> ((k0 : dim) (k1 : dim) (k2 : dim)) A))
+
+(define (Eqv)
+  (-> ((_ : (Type 0)) (_ : (Type 0))) (Type 0))
+  (lambda (X Y) ((inst equiv 0) X Y)))
+
+(data (Bx) ((X : (Type 0))) () (Type 0) (bx (_ : X)))
+
+(data (Dp) ((X : (Type 0)) (Y : (-> ((_ : X)) (Type 0)))) () (Type 0)
+  (dp (x : X) (_ : (Y x))))
+
+(data (Su) ((X : (Type 0))) () (Type 0)
+  (north)
+  (south)
+  (merid (_ : X) (i : dim) ((= i 0) north) ((= i 1) south)))
+
+(axiom (gg) (-> ((_ : A)) A))
+
+(axiom (anyM) (-> ((X : (Type 0)) (_ : A)) X))
+
+(axiom (u) A)
+
+(axiom (mm) (-> ((_ : A)) (path A u u)))
+
+(define (idA) (-> ((_ : A)) A) (lambda (x) x))
+
+(define (tt)
+  (->
+    ((k0 : dim)
+     (k1 : dim)
+     (k2 : dim)
+     (P
+       :
+       (->
+         ((_
+            :
+            (hcom
+              0
+              k2
+              (Type 0)
+              (((or (= 1 0) (= k2 k0))
+                (v1)
+                (G
+                  A
+                  ((eliminator Su 0) A (lambda (q1) A) u u mm (merid A u v1))
+                  1)))
+              (G
+                A
+                ((eliminator Su 0) A (lambda (q1) A) u u mm (merid A u 0))
+                1))))
+         (Type 0)))
+     (_
+       :
+       (P
+         (coe
+           0
+           1
+           (z1)
+           (hcom
+             0
+             k2
+             (Type 0)
+             (((or (= z1 0) (= k2 k0))
+               (v1)
+               (G
+                 A
+                 ((eliminator Su 0) A (lambda (q1) A) u u mm (merid A u v1))
+                 z1)))
+             (G
+               A
+               ((eliminator Su 0) A (lambda (q1) A) u u mm (merid A u 0))
+               z1))
+           (anyM
+             (hcom
+               0
+               k2
+               (Type 0)
+               (((or (= 0 0) (= k2 k0))
+                 (v1)
+                 (G
+                   A
+                   ((eliminator Su 0) A (lambda (q1) A) u u mm (merid A u v1))
+                   0)))
+               (G
+                 A
+                 ((eliminator Su 0) A (lambda (q1) A) u u mm (merid A u 0))
+                 0))
+             (gg
+               (gg
+                 (gg
+                   (gg
+                     (gg
+                       (gg
+                         (gg
+                           (gg
+                             (gg
+                               (gg
+                                 (gg
+                                   (gg
+                                     (gg
+                                       (gg
+                                         (gg
+                                           (gg
+                                             (gg
+                                               (gg
+                                                 (gg
+                                                   (gg
+                                                     (gg
+                                                       (gg
+                                                         (gg
+                                                           (gg
+                                                             (gg
+                                                               (gg
+                                                                 (gg
+                                                                   (gg
+                                                                     (gg
+                                                                       (gg
+                                                                         (gg
+                                                                           (gg
+                                                                             (gg
+                                                                               (gg
+                                                                                 (gg
+                                                                                   (gg
+                                                                                     (gg
+                                                                                       (gg
+                                                                                         (gg
+                                                                                           (gg
+                                                                                             (gg
+                                                                                               (gg
+                                                                                                 (gg
+                                                                                                   (gg
+                                                                                                     (gg
+                                                                                                       (gg
+                                                                                                         (gg
+                                                                                                           (gg
+                                                                                                             (gg
+                                                                                                               (gg
+                                                                                                                 (gg
+                                                                                                                   (gg
+                                                                                                                     (gg
+                                                                                                                       (gg
+                                                                                                                         (gg
+                                                                                                                           (gg
+                                                                                                                             (gg
+                                                                                                                               (gg
+                                                                                                                                 (gg
+                                                                                                                                   (gg
+                                                                                                                                     (gg
+                                                                                                                                       (gg
+                                                                                                                                         (gg
+                                                                                                                                           (gg
+                                                                                                                                             (gg
+                                                                                                                                               (gg
+                                                                                                                                                 (gg
+                                                                                                                                                   (gg
+                                                                                                                                                     (gg
+                                                                                                                                                       (gg
+                                                                                                                                                         (pad
+                                                                                                                                                           k2
+                                                                                                                                                           k2
+                                                                                                                                                           k2))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+    (P
+      (box
+        0
+        k2
+        (G A ((eliminator Su 0) A (lambda (q9703) A) u u mm (merid A u 0)) 1)
+        (((or (= 1 0) (= k2 k0))
+          (i9704)
+          (G
+            A
+            ((eliminator Su 0) A (lambda (q9705) A) u u mm (merid A u i9704))
+            1)
+          (hcom
+            0
+            k2
+            (G
+              A
+              ((eliminator Su 0) A (lambda (q9706) A) u u mm (merid A u k2))
+              1)
+            (((= k2 k0)
+              (j9707)
+              (coe
+                j9707
+                k2
+                (z9708)
+                (G
+                  A
+                  ((eliminator Su 0)
+                   A
+                   (lambda (q9709) A)
+                   u
+                   u
+                   mm
+                   (merid A u z9708))
+                  1)
+                (coe
+                  k2
+                  j9707
+                  (z9710)
+                  (G
+                    A
+                    ((eliminator Su 0)
+                     A
+                     (lambda (q9711) A)
+                     u
+                     u
+                     mm
+                     (merid A u z9710))
+                    1)
+                  (coe
+                    0
+                    1
+                    (z9712)
+                    (G
+                      A
+                      ((eliminator Su 0)
+                       A
+                       (lambda (q9713) A)
+                       u
+                       u
+                       mm
+                       (merid A u k2))
+                      z9712)
+                    (anyM
+                      (hcom
+                        0
+                        k2
+                        (Type 0)
+                        (((or (= 0 0) (= k2 k0))
+                          (v1)
+                          (G
+                            A
+                            ((eliminator Su 0)
+                             A
+                             (lambda (q1) A)
+                             u
+                             u
+                             mm
+                             (merid A u v1))
+                            0)))
+                        (G
+                          A
+                          ((eliminator Su 0)
+                           A
+                           (lambda (q1) A)
+                           u
+                           u
+                           mm
+                           (merid A u 0))
+                          0))
+                      (gg
+                        (gg
+                          (gg
+                            (gg
+                              (gg
+                                (gg
+                                  (gg
+                                    (gg
+                                      (gg
+                                        (gg
+                                          (gg
+                                            (gg
+                                              (gg
+                                                (gg
+                                                  (gg
+                                                    (gg
+                                                      (gg
+                                                        (gg
+                                                          (gg
+                                                            (gg
+                                                              (gg
+                                                                (gg
+                                                                  (gg
+                                                                    (gg
+                                                                      (gg
+                                                                        (gg
+                                                                          (gg
+                                                                            (gg
+                                                                              (gg
+                                                                                (gg
+                                                                                  (gg
+                                                                                    (gg
+                                                                                      (gg
+                                                                                        (gg
+                                                                                          (gg
+                                                                                            (gg
+                                                                                              (gg
+                                                                                                (gg
+                                                                                                  (gg
+                                                                                                    (gg
+                                                                                                      (gg
+                                                                                                        (gg
+                                                                                                          (gg
+                                                                                                            (gg
+                                                                                                              (gg
+                                                                                                                (gg
+                                                                                                                  (gg
+                                                                                                                    (gg
+                                                                                                                      (gg
+                                                                                                                        (gg
+                                                                                                                          (gg
+                                                                                                                            (gg
+                                                                                                                              (gg
+                                                                                                                                (gg
+                                                                                                                                  (gg
+                                                                                                                                    (gg
+                                                                                                                                      (gg
+                                                                                                                                        (gg
+                                                                                                                                          (gg
+                                                                                                                                            (gg
+                                                                                                                                              (gg
+                                                                                                                                                (gg
+                                                                                                                                                  (gg
+                                                                                                                                                    (gg
+                                                                                                                                                      (gg
+                                                                                                                                                        (gg
+                                                                                                                                                          (gg
+                                                                                                                                                            (gg
+                                                                                                                                                              (gg
+                                                                                                                                                                (gg
+                                                                                                                                                                  (idA
+                                                                                                                                                                    (pad
+                                                                                                                                                                      k2
+                                                                                                                                                                      k2
+                                                                                                                                                                      k2)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+             ((= 0 1)
+              (j9714)
+              (coe
+                j9714
+                k2
+                (z9715)
+                (G
+                  A
+                  ((eliminator Su 0)
+                   A
+                   (lambda (q9716) A)
+                   u
+                   u
+                   mm
+                   (merid A u z9715))
+                  1)
+                (coe
+                  k2
+                  j9714
+                  (z9717)
+                  (G
+                    A
+                    ((eliminator Su 0)
+                     A
+                     (lambda (q9718) A)
+                     u
+                     u
+                     mm
+                     (merid A u z9717))
+                    1)
+                  (anyM
+                    (hcom
+                      0
+                      k2
+                      (Type 0)
+                      (((or (= 0 0) (= k2 k0))
+                        (v1)
+                        (G
+                          A
+                          ((eliminator Su 0)
+                           A
+                           (lambda (q1) A)
+                           u
+                           u
+                           mm
+                           (merid A u v1))
+                          0)))
+                      (G
+                        A
+                        ((eliminator Su 0)
+                         A
+                         (lambda (q1) A)
+                         u
+                         u
+                         mm
+                         (merid A u 0))
+                        0))
+                    (gg
+                      (gg
+                        (gg
+                          (gg
+                            (gg
+                              (gg
+                                (gg
+                                  (gg
+                                    (gg
+                                      (gg
+                                        (gg
+                                          (gg
+                                            (gg
+                                              (gg
+                                                (gg
+                                                  (gg
+                                                    (gg
+                                                      (gg
+                                                        (gg
+                                                          (gg
+                                                            (gg
+                                                              (gg
+                                                                (gg
+                                                                  (gg
+                                                                    (gg
+                                                                      (gg
+                                                                        (gg
+                                                                          (gg
+                                                                            (gg
+                                                                              (gg
+                                                                                (gg
+                                                                                  (gg
+                                                                                    (gg
+                                                                                      (gg
+                                                                                        (gg
+                                                                                          (gg
+                                                                                            (gg
+                                                                                              (gg
+                                                                                                (gg
+                                                                                                  (gg
+                                                                                                    (gg
+                                                                                                      (gg
+                                                                                                        (gg
+                                                                                                          (gg
+                                                                                                            (gg
+                                                                                                              (gg
+                                                                                                                (gg
+                                                                                                                  (gg
+                                                                                                                    (gg
+                                                                                                                      (gg
+                                                                                                                        (gg
+                                                                                                                          (gg
+                                                                                                                            (gg
+                                                                                                                              (gg
+                                                                                                                                (gg
+                                                                                                                                  (gg
+                                                                                                                                    (gg
+                                                                                                                                      (gg
+                                                                                                                                        (gg
+                                                                                                                                          (gg
+                                                                                                                                            (gg
+                                                                                                                                              (gg
+                                                                                                                                                (gg
+                                                                                                                                                  (gg
+                                                                                                                                                    (gg
+                                                                                                                                                      (gg
+                                                                                                                                                        (gg
+                                                                                                                                                          (gg
+                                                                                                                                                            (gg
+                                                                                                                                                              (gg
+                                                                                                                                                                (idA
+                                                                                                                                                                  (pad
+                                                                                                                                                                    k2
+                                                                                                                                                                    k2
+                                                                                                                                                                    k2)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+            (coe
+              0
+              k2
+              (z9719)
+              (G
+                A
+                ((eliminator Su 0)
+                 A
+                 (lambda (q9720) A)
+                 u
+                 u
+                 mm
+                 (merid A u z9719))
+                1)
+              (hcom
+                0
+                1
+                (G
+                  A
+                  ((eliminator Su 0)
+                   A
+                   (lambda (q9721) A)
+                   u
+                   u
+                   mm
+                   (merid A u 0))
+                  1)
+                (((= k2 k0)
+                  (j9722)
+                  (coe
+                    j9722
+                    1
+                    (z9723)
+                    (G
+                      A
+                      ((eliminator Su 0)
+                       A
+                       (lambda (q9724) A)
+                       u
+                       u
+                       mm
+                       (merid A u 0))
+                      z9723)
+                    (coe
+                      k2
+                      0
+                      (z9725)
+                      (G
+                        A
+                        ((eliminator Su 0)
+                         A
+                         (lambda (q9726) A)
+                         u
+                         u
+                         mm
+                         (merid A u z9725))
+                        j9722)
+                      (coe
+                        0
+                        j9722
+                        (z9727)
+                        (G
+                          A
+                          ((eliminator Su 0)
+                           A
+                           (lambda (q9728) A)
+                           u
+                           u
+                           mm
+                           (merid A u k2))
+                          z9727)
+                        (anyM
+                          (hcom
+                            0
+                            k2
+                            (Type 0)
+                            (((or (= 0 0) (= k2 k0))
+                              (v1)
+                              (G
+                                A
+                                ((eliminator Su 0)
+                                 A
+                                 (lambda (q1) A)
+                                 u
+                                 u
+                                 mm
+                                 (merid A u v1))
+                                0)))
+                            (G
+                              A
+                              ((eliminator Su 0)
+                               A
+                               (lambda (q1) A)
+                               u
+                               u
+                               mm
+                               (merid A u 0))
+                              0))
+                          (gg
+                            (gg
+                              (gg
+                                (gg
+                                  (gg
+                                    (gg
+                                      (gg
+                                        (gg
+                                          (gg
+                                            (gg
+                                              (gg
+                                                (gg
+                                                  (gg
+                                                    (gg
+                                                      (gg
+                                                        (gg
+                                                          (gg
+                                                            (gg
+                                                              (gg
+                                                                (gg
+                                                                  (gg
+                                                                    (gg
+                                                                      (gg
+                                                                        (gg
+                                                                          (gg
+                                                                            (gg
+                                                                              (gg
+                                                                                (gg
+                                                                                  (gg
+                                                                                    (gg
+                                                                                      (gg
+                                                                                        (gg
+                                                                                          (gg
+                                                                                            (gg
+                                                                                              (gg
+                                                                                                (gg
+                                                                                                  (gg
+                                                                                                    (gg
+                                                                                                      (gg
+                                                                                                        (gg
+                                                                                                          (gg
+                                                                                                            (gg
+                                                                                                              (gg
+                                                                                                                (gg
+                                                                                                                  (gg
+                                                                                                                    (gg
+                                                                                                                      (gg
+                                                                                                                        (gg
+                                                                                                                          (gg
+                                                                                                                            (gg
+                                                                                                                              (gg
+                                                                                                                                (gg
+                                                                                                                                  (gg
+                                                                                                                                    (gg
+                                                                                                                                      (gg
+                                                                                                                                        (gg
+                                                                                                                                          (gg
+                                                                                                                                            (gg
+                                                                                                                                              (gg
+                                                                                                                                                (gg
+                                                                                                                                                  (gg
+                                                                                                                                                    (gg
+                                                                                                                                                      (gg
+                                                                                                                                                        (gg
+                                                                                                                                                          (gg
+                                                                                                                                                            (gg
+                                                                                                                                                              (gg
+                                                                                                                                                                (gg
+                                                                                                                                                                  (gg
+                                                                                                                                                                    (gg
+                                                                                                                                                                      (idA
+                                                                                                                                                                        (pad
+                                                                                                                                                                          k2
+                                                                                                                                                                          k2
+                                                                                                                                                                          k2)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+                 ((= 0 k2)
+                  (j9729)
+                  (coe
+                    j9729
+                    1
+                    (z9730)
+                    (G
+                      A
+                      ((eliminator Su 0)
+                       A
+                       (lambda (q9731) A)
+                       u
+                       u
+                       mm
+                       (merid A u 0))
+                      z9730)
+                    (coe
+                      0
+                      j9729
+                      (z9732)
+                      (G
+                        A
+                        ((eliminator Su 0)
+                         A
+                         (lambda (q9733) A)
+                         u
+                         u
+                         mm
+                         (merid A u 0))
+                        z9732)
+                      (anyM
+                        (hcom
+                          0
+                          k2
+                          (Type 0)
+                          (((or (= 0 0) (= k2 k0))
+                            (v1)
+                            (G
+                              A
+                              ((eliminator Su 0)
+                               A
+                               (lambda (q1) A)
+                               u
+                               u
+                               mm
+                               (merid A u v1))
+                              0)))
+                          (G
+                            A
+                            ((eliminator Su 0)
+                             A
+                             (lambda (q1) A)
+                             u
+                             u
+                             mm
+                             (merid A u 0))
+                            0))
+                        (gg
+                          (gg
+                            (gg
+                              (gg
+                                (gg
+                                  (gg
+                                    (gg
+                                      (gg
+                                        (gg
+                                          (gg
+                                            (gg
+                                              (gg
+                                                (gg
+                                                  (gg
+                                                    (gg
+                                                      (gg
+                                                        (gg
+                                                          (gg
+                                                            (gg
+                                                              (gg
+                                                                (gg
+                                                                  (gg
+                                                                    (gg
+                                                                      (gg
+                                                                        (gg
+                                                                          (gg
+                                                                            (gg
+                                                                              (gg
+                                                                                (gg
+                                                                                  (gg
+                                                                                    (gg
+                                                                                      (gg
+                                                                                        (gg
+                                                                                          (gg
+                                                                                            (gg
+                                                                                              (gg
+                                                                                                (gg
+                                                                                                  (gg
+                                                                                                    (gg
+                                                                                                      (gg
+                                                                                                        (gg
+                                                                                                          (gg
+                                                                                                            (gg
+                                                                                                              (gg
+                                                                                                                (gg
+                                                                                                                  (gg
+                                                                                                                    (gg
+                                                                                                                      (gg
+                                                                                                                        (gg
+                                                                                                                          (gg
+                                                                                                                            (gg
+                                                                                                                              (gg
+                                                                                                                                (gg
+                                                                                                                                  (gg
+                                                                                                                                    (gg
+                                                                                                                                      (gg
+                                                                                                                                        (gg
+                                                                                                                                          (gg
+                                                                                                                                            (gg
+                                                                                                                                              (gg
+                                                                                                                                                (gg
+                                                                                                                                                  (gg
+                                                                                                                                                    (gg
+                                                                                                                                                      (gg
+                                                                                                                                                        (gg
+                                                                                                                                                          (gg
+                                                                                                                                                            (gg
+                                                                                                                                                              (gg
+                                                                                                                                                                (gg
+                                                                                                                                                                  (gg
+                                                                                                                                                                    (idA
+                                                                                                                                                                      (pad
+                                                                                                                                                                        k2
+                                                                                                                                                                        k2
+                                                                                                                                                                        k2)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+                (coe
+                  0
+                  1
+                  (z9734)
+                  (G
+                    A
+                    ((eliminator Su 0)
+                     A
+                     (lambda (q9735) A)
+                     u
+                     u
+                     mm
+                     (merid A u 0))
+                    z9734)
+                  (hcom
+                    k2
+                    0
+                    (G
+                      A
+                      ((eliminator Su 0)
+                       A
+                       (lambda (q9736) A)
+                       u
+                       u
+                       mm
+                       (merid A u 0))
+                      0)
+                    (((or (= 0 0) (= k2 k0))
+                      (j9737)
+                      (coe
+                        j9737
+                        0
+                        (z9738)
+                        (G
+                          A
+                          ((eliminator Su 0)
+                           A
+                           (lambda (q9739) A)
+                           u
+                           u
+                           mm
+                           (merid A u z9738))
+                          0)
+                        (coe
+                          k2
+                          j9737
+                          (z9740)
+                          (G
+                            A
+                            ((eliminator Su 0)
+                             A
+                             (lambda (q9741) A)
+                             u
+                             u
+                             mm
+                             (merid A u z9740))
+                            0)
+                          (anyM
+                            (hcom
+                              0
+                              k2
+                              (Type 0)
+                              (((or (= 0 0) (= k2 k0))
+                                (v1)
+                                (G
+                                  A
+                                  ((eliminator Su 0)
+                                   A
+                                   (lambda (q1) A)
+                                   u
+                                   u
+                                   mm
+                                   (merid A u v1))
+                                  0)))
+                              (G
+                                A
+                                ((eliminator Su 0)
+                                 A
+                                 (lambda (q1) A)
+                                 u
+                                 u
+                                 mm
+                                 (merid A u 0))
+                                0))
+                            (gg
+                              (gg
+                                (gg
+                                  (gg
+                                    (gg
+                                      (gg
+                                        (gg
+                                          (gg
+                                            (gg
+                                              (gg
+                                                (gg
+                                                  (gg
+                                                    (gg
+                                                      (gg
+                                                        (gg
+                                                          (gg
+                                                            (gg
+                                                              (gg
+                                                                (gg
+                                                                  (gg
+                                                                    (gg
+                                                                      (gg
+                                                                        (gg
+                                                                          (gg
+                                                                            (gg
+                                                                              (gg
+                                                                                (gg
+                                                                                  (gg
+                                                                                    (gg
+                                                                                      (gg
+                                                                                        (gg
+                                                                                          (gg
+                                                                                            (gg
+                                                                                              (gg
+                                                                                                (gg
+                                                                                                  (gg
+                                                                                                    (gg
+                                                                                                      (gg
+                                                                                                        (gg
+                                                                                                          (gg
+                                                                                                            (gg
+                                                                                                              (gg
+                                                                                                                (gg
+                                                                                                                  (gg
+                                                                                                                    (gg
+                                                                                                                      (gg
+                                                                                                                        (gg
+                                                                                                                          (gg
+                                                                                                                            (gg
+                                                                                                                              (gg
+                                                                                                                                (gg
+                                                                                                                                  (gg
+                                                                                                                                    (gg
+                                                                                                                                      (gg
+                                                                                                                                        (gg
+                                                                                                                                          (gg
+                                                                                                                                            (gg
+                                                                                                                                              (gg
+                                                                                                                                                (gg
+                                                                                                                                                  (gg
+                                                                                                                                                    (gg
+                                                                                                                                                      (gg
+                                                                                                                                                        (gg
+                                                                                                                                                          (gg
+                                                                                                                                                            (gg
+                                                                                                                                                              (gg
+                                                                                                                                                                (gg
+                                                                                                                                                                  (gg
+                                                                                                                                                                    (gg
+                                                                                                                                                                      (gg
+                                                                                                                                                                        (idA
+                                                                                                                                                                          (pad
+                                                                                                                                                                            k2
+                                                                                                                                                                            k2
+                                                                                                                                                                            k2)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+                    (cap
+                      0
+                      k2
+                      (G
+                        A
+                        ((eliminator Su 0)
+                         A
+                         (lambda (q9742) A)
+                         u
+                         u
+                         mm
+                         (merid A u 0))
+                        0)
+                      (((or (= 0 0) (= k2 k0))
+                        (i9743)
+                        (G
+                          A
+                          ((eliminator Su 0)
+                           A
+                           (lambda (q9744) A)
+                           u
+                           u
+                           mm
+                           (merid A u i9743))
+                          0)))
+                      (anyM
+                        (hcom
+                          0
+                          k2
+                          (Type 0)
+                          (((or (= 0 0) (= k2 k0))
+                            (v1)
+                            (G
+                              A
+                              ((eliminator Su 0)
+                               A
+                               (lambda (q1) A)
+                               u
+                               u
+                               mm
+                               (merid A u v1))
+                              0)))
+                          (G
+                            A
+                            ((eliminator Su 0)
+                             A
+                             (lambda (q1) A)
+                             u
+                             u
+                             mm
+                             (merid A u 0))
+                            0))
+                        (gg
+                          (gg
+                            (gg
+                              (gg
+                                (gg
+                                  (gg
+                                    (gg
+                                      (gg
+                                        (gg
+                                          (gg
+                                            (gg
+                                              (gg
+                                                (gg
+                                                  (gg
+                                                    (gg
+                                                      (gg
+                                                        (gg
+                                                          (gg
+                                                            (gg
+                                                              (gg
+                                                                (gg
+                                                                  (gg
+                                                                    (gg
+                                                                      (gg
+                                                                        (gg
+                                                                          (gg
+                                                                            (gg
+                                                                              (gg
+                                                                                (gg
+                                                                                  (gg
+                                                                                    (gg
+                                                                                      (gg
+                                                                                        (gg
+                                                                                          (gg
+                                                                                            (gg
+                                                                                              (gg
+                                                                                                (gg
+                                                                                                  (gg
+                                                                                                    (gg
+                                                                                                      (gg
+                                                                                                        (gg
+                                                                                                          (gg
+                                                                                                            (gg
+                                                                                                              (gg
+                                                                                                                (gg
+                                                                                                                  (gg
+                                                                                                                    (gg
+                                                                                                                      (gg
+                                                                                                                        (gg
+                                                                                                                          (gg
+                                                                                                                            (gg
+                                                                                                                              (gg
+                                                                                                                                (gg
+                                                                                                                                  (gg
+                                                                                                                                    (gg
+                                                                                                                                      (gg
+                                                                                                                                        (gg
+                                                                                                                                          (gg
+                                                                                                                                            (gg
+                                                                                                                                              (gg
+                                                                                                                                                (gg
+                                                                                                                                                  (gg
+                                                                                                                                                    (gg
+                                                                                                                                                      (gg
+                                                                                                                                                        (gg
+                                                                                                                                                          (gg
+                                                                                                                                                            (gg
+                                                                                                                                                              (gg
+                                                                                                                                                                (gg
+                                                                                                                                                                  (gg
+                                                                                                                                                                    (idA
+                                                                                                                                                                      (pad
+                                                                                                                                                                        k2
+                                                                                                                                                                        k2
+                                                                                                                                                                        k2)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+        (hcom
+          0
+          k2
+          (G
+            A
+            ((eliminator Su 0) A (lambda (q9745) A) u u mm (merid A u 0))
+            1)
+          (((or (= 1 0) (= k2 k0))
+            (j9746)
+            (coe
+              j9746
+              0
+              (z9747)
+              (G
+                A
+                ((eliminator Su 0)
+                 A
+                 (lambda (q9748) A)
+                 u
+                 u
+                 mm
+                 (merid A u z9747))
+                1)
+              (hcom
+                0
+                j9746
+                (G
+                  A
+                  ((eliminator Su 0)
+                   A
+                   (lambda (q9749) A)
+                   u
+                   u
+                   mm
+                   (merid A u j9746))
+                  1)
+                (((= k2 k0)
+                  (j9750)
+                  (coe
+                    j9750
+                    j9746
+                    (z9751)
+                    (G
+                      A
+                      ((eliminator Su 0)
+                       A
+                       (lambda (q9752) A)
+                       u
+                       u
+                       mm
+                       (merid A u z9751))
+                      1)
+                    (coe
+                      k2
+                      j9750
+                      (z9753)
+                      (G
+                        A
+                        ((eliminator Su 0)
+                         A
+                         (lambda (q9754) A)
+                         u
+                         u
+                         mm
+                         (merid A u z9753))
+                        1)
+                      (coe
+                        0
+                        1
+                        (z9755)
+                        (G
+                          A
+                          ((eliminator Su 0)
+                           A
+                           (lambda (q9756) A)
+                           u
+                           u
+                           mm
+                           (merid A u k2))
+                          z9755)
+                        (anyM
+                          (hcom
+                            0
+                            k2
+                            (Type 0)
+                            (((or (= 0 0) (= k2 k0))
+                              (v1)
+                              (G
+                                A
+                                ((eliminator Su 0)
+                                 A
+                                 (lambda (q1) A)
+                                 u
+                                 u
+                                 mm
+                                 (merid A u v1))
+                                0)))
+                            (G
+                              A
+                              ((eliminator Su 0)
+                               A
+                               (lambda (q1) A)
+                               u
+                               u
+                               mm
+                               (merid A u 0))
+                              0))
+                          (gg
+                            (gg
+                              (gg
+                                (gg
+                                  (gg
+                                    (gg
+                                      (gg
+                                        (gg
+                                          (gg
+                                            (gg
+                                              (gg
+                                                (gg
+                                                  (gg
+                                                    (gg
+                                                      (gg
+                                                        (gg
+                                                          (gg
+                                                            (gg
+                                                              (gg
+                                                                (gg
+                                                                  (gg
+                                                                    (gg
+                                                                      (gg
+                                                                        (gg
+                                                                          (gg
+                                                                            (gg
+                                                                              (gg
+                                                                                (gg
+                                                                                  (gg
+                                                                                    (gg
+                                                                                      (gg
+                                                                                        (gg
+                                                                                          (gg
+                                                                                            (gg
+                                                                                              (gg
+                                                                                                (gg
+                                                                                                  (gg
+                                                                                                    (gg
+                                                                                                      (gg
+                                                                                                        (gg
+                                                                                                          (gg
+                                                                                                            (gg
+                                                                                                              (gg
+                                                                                                                (gg
+                                                                                                                  (gg
+                                                                                                                    (gg
+                                                                                                                      (gg
+                                                                                                                        (gg
+                                                                                                                          (gg
+                                                                                                                            (gg
+                                                                                                                              (gg
+                                                                                                                                (gg
+                                                                                                                                  (gg
+                                                                                                                                    (gg
+                                                                                                                                      (gg
+                                                                                                                                        (gg
+                                                                                                                                          (gg
+                                                                                                                                            (gg
+                                                                                                                                              (gg
+                                                                                                                                                (gg
+                                                                                                                                                  (gg
+                                                                                                                                                    (gg
+                                                                                                                                                      (gg
+                                                                                                                                                        (gg
+                                                                                                                                                          (gg
+                                                                                                                                                            (gg
+                                                                                                                                                              (gg
+                                                                                                                                                                (gg
+                                                                                                                                                                  (gg
+                                                                                                                                                                    (gg
+                                                                                                                                                                      (idA
+                                                                                                                                                                        (pad
+                                                                                                                                                                          k2
+                                                                                                                                                                          k2
+                                                                                                                                                                          k2)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+                 ((= 0 1)
+                  (j9757)
+                  (coe
+                    j9757
+                    j9746
+                    (z9758)
+                    (G
+                      A
+                      ((eliminator Su 0)
+                       A
+                       (lambda (q9759) A)
+                       u
+                       u
+                       mm
+                       (merid A u z9758))
+                      1)
+                    (coe
+                      k2
+                      j9757
+                      (z9760)
+                      (G
+                        A
+                        ((eliminator Su 0)
+                         A
+                         (lambda (q9761) A)
+                         u
+                         u
+                         mm
+                         (merid A u z9760))
+                        1)
+                      (anyM
+                        (hcom
+                          0
+                          k2
+                          (Type 0)
+                          (((or (= 0 0) (= k2 k0))
+                            (v1)
+                            (G
+                              A
+                              ((eliminator Su 0)
+                               A
+                               (lambda (q1) A)
+                               u
+                               u
+                               mm
+                               (merid A u v1))
+                              0)))
+                          (G
+                            A
+                            ((eliminator Su 0)
+                             A
+                             (lambda (q1) A)
+                             u
+                             u
+                             mm
+                             (merid A u 0))
+                            0))
+                        (gg
+                          (gg
+                            (gg
+                              (gg
+                                (gg
+                                  (gg
+                                    (gg
+                                      (gg
+                                        (gg
+                                          (gg
+                                            (gg
+                                              (gg
+                                                (gg
+                                                  (gg
+                                                    (gg
+                                                      (gg
+                                                        (gg
+                                                          (gg
+                                                            (gg
+                                                              (gg
+                                                                (gg
+                                                                  (gg
+                                                                    (gg
+                                                                      (gg
+                                                                        (gg
+                                                                          (gg
+                                                                            (gg
+                                                                              (gg
+                                                                                (gg
+                                                                                  (gg
+                                                                                    (gg
+                                                                                      (gg
+                                                                                        (gg
+                                                                                          (gg
+                                                                                            (gg
+                                                                                              (gg
+                                                                                                (gg
+                                                                                                  (gg
+                                                                                                    (gg
+                                                                                                      (gg
+                                                                                                        (gg
+                                                                                                          (gg
+                                                                                                            (gg
+                                                                                                              (gg
+                                                                                                                (gg
+                                                                                                                  (gg
+                                                                                                                    (gg
+                                                                                                                      (gg
+                                                                                                                        (gg
+                                                                                                                          (gg
+                                                                                                                            (gg
+                                                                                                                              (gg
+                                                                                                                                (gg
+                                                                                                                                  (gg
+                                                                                                                                    (gg
+                                                                                                                                      (gg
+                                                                                                                                        (gg
+                                                                                                                                          (gg
+                                                                                                                                            (gg
+                                                                                                                                              (gg
+                                                                                                                                                (gg
+                                                                                                                                                  (gg
+                                                                                                                                                    (gg
+                                                                                                                                                      (gg
+                                                                                                                                                        (gg
+                                                                                                                                                          (gg
+                                                                                                                                                            (gg
+                                                                                                                                                              (gg
+                                                                                                                                                                (gg
+                                                                                                                                                                  (gg
+                                                                                                                                                                    (idA
+                                                                                                                                                                      (pad
+                                                                                                                                                                        k2
+                                                                                                                                                                        k2
+                                                                                                                                                                        k2)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+                (coe
+                  0
+                  j9746
+                  (z9762)
+                  (G
+                    A
+                    ((eliminator Su 0)
+                     A
+                     (lambda (q9763) A)
+                     u
+                     u
+                     mm
+                     (merid A u z9762))
+                    1)
+                  (hcom
+                    0
+                    1
+                    (G
+                      A
+                      ((eliminator Su 0)
+                       A
+                       (lambda (q9764) A)
+                       u
+                       u
+                       mm
+                       (merid A u 0))
+                      1)
+                    (((= k2 k0)
+                      (j9765)
+                      (coe
+                        j9765
+                        1
+                        (z9766)
+                        (G
+                          A
+                          ((eliminator Su 0)
+                           A
+                           (lambda (q9767) A)
+                           u
+                           u
+                           mm
+                           (merid A u 0))
+                          z9766)
+                        (coe
+                          k2
+                          0
+                          (z9768)
+                          (G
+                            A
+                            ((eliminator Su 0)
+                             A
+                             (lambda (q9769) A)
+                             u
+                             u
+                             mm
+                             (merid A u z9768))
+                            j9765)
+                          (coe
+                            0
+                            j9765
+                            (z9770)
+                            (G
+                              A
+                              ((eliminator Su 0)
+                               A
+                               (lambda (q9771) A)
+                               u
+                               u
+                               mm
+                               (merid A u k2))
+                              z9770)
+                            (anyM
+                              (hcom
+                                0
+                                k2
+                                (Type 0)
+                                (((or (= 0 0) (= k2 k0))
+                                  (v1)
+                                  (G
+                                    A
+                                    ((eliminator Su 0)
+                                     A
+                                     (lambda (q1) A)
+                                     u
+                                     u
+                                     mm
+                                     (merid A u v1))
+                                    0)))
+                                (G
+                                  A
+                                  ((eliminator Su 0)
+                                   A
+                                   (lambda (q1) A)
+                                   u
+                                   u
+                                   mm
+                                   (merid A u 0))
+                                  0))
+                              (gg
+                                (gg
+                                  (gg
+                                    (gg
+                                      (gg
+                                        (gg
+                                          (gg
+                                            (gg
+                                              (gg
+                                                (gg
+                                                  (gg
+                                                    (gg
+                                                      (gg
+                                                        (gg
+                                                          (gg
+                                                            (gg
+                                                              (gg
+                                                                (gg
+                                                                  (gg
+                                                                    (gg
+                                                                      (gg
+                                                                        (gg
+                                                                          (gg
+                                                                            (gg
+                                                                              (gg
+                                                                                (gg
+                                                                                  (gg
+                                                                                    (gg
+                                                                                      (gg
+                                                                                        (gg
+                                                                                          (gg
+                                                                                            (gg
+                                                                                              (gg
+                                                                                                (gg
+                                                                                                  (gg
+                                                                                                    (gg
+                                                                                                      (gg
+                                                                                                        (gg
+                                                                                                          (gg
+                                                                                                            (gg
+                                                                                                              (gg
+                                                                                                                (gg
+                                                                                                                  (gg
+                                                                                                                    (gg
+                                                                                                                      (gg
+                                                                                                                        (gg
+                                                                                                                          (gg
+                                                                                                                            (gg
+                                                                                                                              (gg
+                                                                                                                                (gg
+                                                                                                                                  (gg
+                                                                                                                                    (gg
+                                                                                                                                      (gg
+                                                                                                                                        (gg
+                                                                                                                                          (gg
+                                                                                                                                            (gg
+                                                                                                                                              (gg
+                                                                                                                                                (gg
+                                                                                                                                                  (gg
+                                                                                                                                                    (gg
+                                                                                                                                                      (gg
+                                                                                                                                                        (gg
+                                                                                                                                                          (gg
+                                                                                                                                                            (gg
+                                                                                                                                                              (gg
+                                                                                                                                                                (gg
+                                                                                                                                                                  (gg
+                                                                                                                                                                    (gg
+                                                                                                                                                                      (gg
+                                                                                                                                                                        (gg
+                                                                                                                                                                          (idA
+                                                                                                                                                                            (pad
+                                                                                                                                                                              k2
+                                                                                                                                                                              k2
+                                                                                                                                                                              k2)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+                     ((= 0 k2)
+                      (j9772)
+                      (coe
+                        j9772
+                        1
+                        (z9773)
+                        (G
+                          A
+                          ((eliminator Su 0)
+                           A
+                           (lambda (q9774) A)
+                           u
+                           u
+                           mm
+                           (merid A u 0))
+                          z9773)
+                        (coe
+                          0
+                          j9772
+                          (z9775)
+                          (G
+                            A
+                            ((eliminator Su 0)
+                             A
+                             (lambda (q9776) A)
+                             u
+                             u
+                             mm
+                             (merid A u 0))
+                            z9775)
+                          (anyM
+                            (hcom
+                              0
+                              k2
+                              (Type 0)
+                              (((or (= 0 0) (= k2 k0))
+                                (v1)
+                                (G
+                                  A
+                                  ((eliminator Su 0)
+                                   A
+                                   (lambda (q1) A)
+                                   u
+                                   u
+                                   mm
+                                   (merid A u v1))
+                                  0)))
+                              (G
+                                A
+                                ((eliminator Su 0)
+                                 A
+                                 (lambda (q1) A)
+                                 u
+                                 u
+                                 mm
+                                 (merid A u 0))
+                                0))
+                            (gg
+                              (gg
+                                (gg
+                                  (gg
+                                    (gg
+                                      (gg
+                                        (gg
+                                          (gg
+                                            (gg
+                                              (gg
+                                                (gg
+                                                  (gg
+                                                    (gg
+                                                      (gg
+                                                        (gg
+                                                          (gg
+                                                            (gg
+                                                              (gg
+                                                                (gg
+                                                                  (gg
+                                                                    (gg
+                                                                      (gg
+                                                                        (gg
+                                                                          (gg
+                                                                            (gg
+                                                                              (gg
+                                                                                (gg
+                                                                                  (gg
+                                                                                    (gg
+                                                                                      (gg
+                                                                                        (gg
+                                                                                          (gg
+                                                                                            (gg
+                                                                                              (gg
+                                                                                                (gg
+                                                                                                  (gg
+                                                                                                    (gg
+                                                                                                      (gg
+                                                                                                        (gg
+                                                                                                          (gg
+                                                                                                            (gg
+                                                                                                              (gg
+                                                                                                                (gg
+                                                                                                                  (gg
+                                                                                                                    (gg
+                                                                                                                      (gg
+                                                                                                                        (gg
+                                                                                                                          (gg
+                                                                                                                            (gg
+                                                                                                                              (gg
+                                                                                                                                (gg
+                                                                                                                                  (gg
+                                                                                                                                    (gg
+                                                                                                                                      (gg
+                                                                                                                                        (gg
+                                                                                                                                          (gg
+                                                                                                                                            (gg
+                                                                                                                                              (gg
+                                                                                                                                                (gg
+                                                                                                                                                  (gg
+                                                                                                                                                    (gg
+                                                                                                                                                      (gg
+                                                                                                                                                        (gg
+                                                                                                                                                          (gg
+                                                                                                                                                            (gg
+                                                                                                                                                              (gg
+                                                                                                                                                                (gg
+                                                                                                                                                                  (gg
+                                                                                                                                                                    (gg
+                                                                                                                                                                      (gg
+                                                                                                                                                                        (idA
+                                                                                                                                                                          (pad
+                                                                                                                                                                            k2
+                                                                                                                                                                            k2
+                                                                                                                                                                            k2)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+                    (coe
+                      0
+                      1
+                      (z9777)
+                      (G
+                        A
+                        ((eliminator Su 0)
+                         A
+                         (lambda (q9778) A)
+                         u
+                         u
+                         mm
+                         (merid A u 0))
+                        z9777)
+                      (hcom
+                        k2
+                        0
+                        (G
+                          A
+                          ((eliminator Su 0)
+                           A
+                           (lambda (q9779) A)
+                           u
+                           u
+                           mm
+                           (merid A u 0))
+                          0)
+                        (((or (= 0 0) (= k2 k0))
+                          (j9780)
+                          (coe
+                            j9780
+                            0
+                            (z9781)
+                            (G
+                              A
+                              ((eliminator Su 0)
+                               A
+                               (lambda (q9782) A)
+                               u
+                               u
+                               mm
+                               (merid A u z9781))
+                              0)
+                            (coe
+                              k2
+                              j9780
+                              (z9783)
+                              (G
+                                A
+                                ((eliminator Su 0)
+                                 A
+                                 (lambda (q9784) A)
+                                 u
+                                 u
+                                 mm
+                                 (merid A u z9783))
+                                0)
+                              (anyM
+                                (hcom
+                                  0
+                                  k2
+                                  (Type 0)
+                                  (((or (= 0 0) (= k2 k0))
+                                    (v1)
+                                    (G
+                                      A
+                                      ((eliminator Su 0)
+                                       A
+                                       (lambda (q1) A)
+                                       u
+                                       u
+                                       mm
+                                       (merid A u v1))
+                                      0)))
+                                  (G
+                                    A
+                                    ((eliminator Su 0)
+                                     A
+                                     (lambda (q1) A)
+                                     u
+                                     u
+                                     mm
+                                     (merid A u 0))
+                                    0))
+                                (gg
+                                  (gg
+                                    (gg
+                                      (gg
+                                        (gg
+                                          (gg
+                                            (gg
+                                              (gg
+                                                (gg
+                                                  (gg
+                                                    (gg
+                                                      (gg
+                                                        (gg
+                                                          (gg
+                                                            (gg
+                                                              (gg
+                                                                (gg
+                                                                  (gg
+                                                                    (gg
+                                                                      (gg
+                                                                        (gg
+                                                                          (gg
+                                                                            (gg
+                                                                              (gg
+                                                                                (gg
+                                                                                  (gg
+                                                                                    (gg
+                                                                                      (gg
+                                                                                        (gg
+                                                                                          (gg
+                                                                                            (gg
+                                                                                              (gg
+                                                                                                (gg
+                                                                                                  (gg
+                                                                                                    (gg
+                                                                                                      (gg
+                                                                                                        (gg
+                                                                                                          (gg
+                                                                                                            (gg
+                                                                                                              (gg
+                                                                                                                (gg
+                                                                                                                  (gg
+                                                                                                                    (gg
+                                                                                                                      (gg
+                                                                                                                        (gg
+                                                                                                                          (gg
+                                                                                                                            (gg
+                                                                                                                              (gg
+                                                                                                                                (gg
+                                                                                                                                  (gg
+                                                                                                                                    (gg
+                                                                                                                                      (gg
+                                                                                                                                        (gg
+                                                                                                                                          (gg
+                                                                                                                                            (gg
+                                                                                                                                              (gg
+                                                                                                                                                (gg
+                                                                                                                                                  (gg
+                                                                                                                                                    (gg
+                                                                                                                                                      (gg
+                                                                                                                                                        (gg
+                                                                                                                                                          (gg
+                                                                                                                                                            (gg
+                                                                                                                                                              (gg
+                                                                                                                                                                (gg
+                                                                                                                                                                  (gg
+                                                                                                                                                                    (gg
+                                                                                                                                                                      (gg
+                                                                                                                                                                        (gg
+                                                                                                                                                                          (gg
+                                                                                                                                                                            (idA
+                                                                                                                                                                              (pad
+                                                                                                                                                                                k2
+                                                                                                                                                                                k2
+                                                                                                                                                                                k2)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+                        (cap
+                          0
+                          k2
+                          (G
+                            A
+                            ((eliminator Su 0)
+                             A
+                             (lambda (q9785) A)
+                             u
+                             u
+                             mm
+                             (merid A u 0))
+                            0)
+                          (((or (= 0 0) (= k2 k0))
+                            (i9786)
+                            (G
+                              A
+                              ((eliminator Su 0)
+                               A
+                               (lambda (q9787) A)
+                               u
+                               u
+                               mm
+                               (merid A u i9786))
+                              0)))
+                          (anyM
+                            (hcom
+                              0
+                              k2
+                              (Type 0)
+                              (((or (= 0 0) (= k2 k0))
+                                (v1)
+                                (G
+                                  A
+                                  ((eliminator Su 0)
+                                   A
+                                   (lambda (q1) A)
+                                   u
+                                   u
+                                   mm
+                                   (merid A u v1))
+                                  0)))
+                              (G
+                                A
+                                ((eliminator Su 0)
+                                 A
+                                 (lambda (q1) A)
+                                 u
+                                 u
+                                 mm
+                                 (merid A u 0))
+                                0))
+                            (gg
+                              (gg
+                                (gg
+                                  (gg
+                                    (gg
+                                      (gg
+                                        (gg
+                                          (gg
+                                            (gg
+                                              (gg
+                                                (gg
+                                                  (gg
+                                                    (gg
+                                                      (gg
+                                                        (gg
+                                                          (gg
+                                                            (gg
+                                                              (gg
+                                                                (gg
+                                                                  (gg
+                                                                    (gg
+                                                                      (gg
+                                                                        (gg
+                                                                          (gg
+                                                                            (gg
+                                                                              (gg
+                                                                                (gg
+                                                                                  (gg
+                                                                                    (gg
+                                                                                      (gg
+                                                                                        (gg
+                                                                                          (gg
+                                                                                            (gg
+                                                                                              (gg
+                                                                                                (gg
+                                                                                                  (gg
+                                                                                                    (gg
+                                                                                                      (gg
+                                                                                                        (gg
+                                                                                                          (gg
+                                                                                                            (gg
+                                                                                                              (gg
+                                                                                                                (gg
+                                                                                                                  (gg
+                                                                                                                    (gg
+                                                                                                                      (gg
+                                                                                                                        (gg
+                                                                                                                          (gg
+                                                                                                                            (gg
+                                                                                                                              (gg
+                                                                                                                                (gg
+                                                                                                                                  (gg
+                                                                                                                                    (gg
+                                                                                                                                      (gg
+                                                                                                                                        (gg
+                                                                                                                                          (gg
+                                                                                                                                            (gg
+                                                                                                                                              (gg
+                                                                                                                                                (gg
+                                                                                                                                                  (gg
+                                                                                                                                                    (gg
+                                                                                                                                                      (gg
+                                                                                                                                                        (gg
+                                                                                                                                                          (gg
+                                                                                                                                                            (gg
+                                                                                                                                                              (gg
+                                                                                                                                                                (gg
+                                                                                                                                                                  (gg
+                                                                                                                                                                    (gg
+                                                                                                                                                                      (gg
+                                                                                                                                                                        (idA
+                                                                                                                                                                          (pad
+                                                                                                                                                                            k2
+                                                                                                                                                                            k2
+                                                                                                                                                                            k2)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+           ((= 0 1)
+            (j9788)
+            (hcom
+              k2
+              j9788
+              (G
+                A
+                ((eliminator Su 0) A (lambda (q9789) A) u u mm (merid A u 0))
+                0)
+              (((or (= 0 0) (= k2 k0))
+                (j9790)
+                (coe
+                  j9790
+                  0
+                  (z9791)
+                  (G
+                    A
+                    ((eliminator Su 0)
+                     A
+                     (lambda (q9792) A)
+                     u
+                     u
+                     mm
+                     (merid A u z9791))
+                    0)
+                  (coe
+                    k2
+                    j9790
+                    (z9793)
+                    (G
+                      A
+                      ((eliminator Su 0)
+                       A
+                       (lambda (q9794) A)
+                       u
+                       u
+                       mm
+                       (merid A u z9793))
+                      0)
+                    (anyM
+                      (hcom
+                        0
+                        k2
+                        (Type 0)
+                        (((or (= 0 0) (= k2 k0))
+                          (v1)
+                          (G
+                            A
+                            ((eliminator Su 0)
+                             A
+                             (lambda (q1) A)
+                             u
+                             u
+                             mm
+                             (merid A u v1))
+                            0)))
+                        (G
+                          A
+                          ((eliminator Su 0)
+                           A
+                           (lambda (q1) A)
+                           u
+                           u
+                           mm
+                           (merid A u 0))
+                          0))
+                      (gg
+                        (gg
+                          (gg
+                            (gg
+                              (gg
+                                (gg
+                                  (gg
+                                    (gg
+                                      (gg
+                                        (gg
+                                          (gg
+                                            (gg
+                                              (gg
+                                                (gg
+                                                  (gg
+                                                    (gg
+                                                      (gg
+                                                        (gg
+                                                          (gg
+                                                            (gg
+                                                              (gg
+                                                                (gg
+                                                                  (gg
+                                                                    (gg
+                                                                      (gg
+                                                                        (gg
+                                                                          (gg
+                                                                            (gg
+                                                                              (gg
+                                                                                (gg
+                                                                                  (gg
+                                                                                    (gg
+                                                                                      (gg
+                                                                                        (gg
+                                                                                          (gg
+                                                                                            (gg
+                                                                                              (gg
+                                                                                                (gg
+                                                                                                  (gg
+                                                                                                    (gg
+                                                                                                      (gg
+                                                                                                        (gg
+                                                                                                          (gg
+                                                                                                            (gg
+                                                                                                              (gg
+                                                                                                                (gg
+                                                                                                                  (gg
+                                                                                                                    (gg
+                                                                                                                      (gg
+                                                                                                                        (gg
+                                                                                                                          (gg
+                                                                                                                            (gg
+                                                                                                                              (gg
+                                                                                                                                (gg
+                                                                                                                                  (gg
+                                                                                                                                    (gg
+                                                                                                                                      (gg
+                                                                                                                                        (gg
+                                                                                                                                          (gg
+                                                                                                                                            (gg
+                                                                                                                                              (gg
+                                                                                                                                                (gg
+                                                                                                                                                  (gg
+                                                                                                                                                    (gg
+                                                                                                                                                      (gg
+                                                                                                                                                        (gg
+                                                                                                                                                          (gg
+                                                                                                                                                            (gg
+                                                                                                                                                              (gg
+                                                                                                                                                                (gg
+                                                                                                                                                                  (idA
+                                                                                                                                                                    (pad
+                                                                                                                                                                      k2
+                                                                                                                                                                      k2
+                                                                                                                                                                      k2)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+              (cap
+                0
+                k2
+                (G
+                  A
+                  ((eliminator Su 0)
+                   A
+                   (lambda (q9795) A)
+                   u
+                   u
+                   mm
+                   (merid A u 0))
+                  0)
+                (((or (= 0 0) (= k2 k0))
+                  (i9796)
+                  (G
+                    A
+                    ((eliminator Su 0)
+                     A
+                     (lambda (q9797) A)
+                     u
+                     u
+                     mm
+                     (merid A u i9796))
+                    0)))
+                (anyM
+                  (hcom
+                    0
+                    k2
+                    (Type 0)
+                    (((or (= 0 0) (= k2 k0))
+                      (v1)
+                      (G
+                        A
+                        ((eliminator Su 0)
+                         A
+                         (lambda (q1) A)
+                         u
+                         u
+                         mm
+                         (merid A u v1))
+                        0)))
+                    (G
+                      A
+                      ((eliminator Su 0)
+                       A
+                       (lambda (q1) A)
+                       u
+                       u
+                       mm
+                       (merid A u 0))
+                      0))
+                  (gg
+                    (gg
+                      (gg
+                        (gg
+                          (gg
+                            (gg
+                              (gg
+                                (gg
+                                  (gg
+                                    (gg
+                                      (gg
+                                        (gg
+                                          (gg
+                                            (gg
+                                              (gg
+                                                (gg
+                                                  (gg
+                                                    (gg
+                                                      (gg
+                                                        (gg
+                                                          (gg
+                                                            (gg
+                                                              (gg
+                                                                (gg
+                                                                  (gg
+                                                                    (gg
+                                                                      (gg
+                                                                        (gg
+                                                                          (gg
+                                                                            (gg
+                                                                              (gg
+                                                                                (gg
+                                                                                  (gg
+                                                                                    (gg
+                                                                                      (gg
+                                                                                        (gg
+                                                                                          (gg
+                                                                                            (gg
+                                                                                              (gg
+                                                                                                (gg
+                                                                                                  (gg
+                                                                                                    (gg
+                                                                                                      (gg
+                                                                                                        (gg
+                                                                                                          (gg
+                                                                                                            (gg
+                                                                                                              (gg
+                                                                                                                (gg
+                                                                                                                  (gg
+                                                                                                                    (gg
+                                                                                                                      (gg
+                                                                                                                        (gg
+                                                                                                                          (gg
+                                                                                                                            (gg
+                                                                                                                              (gg
+                                                                                                                                (gg
+                                                                                                                                  (gg
+                                                                                                                                    (gg
+                                                                                                                                      (gg
+                                                                                                                                        (gg
+                                                                                                                                          (gg
+                                                                                                                                            (gg
+                                                                                                                                              (gg
+                                                                                                                                                (gg
+                                                                                                                                                  (gg
+                                                                                                                                                    (gg
+                                                                                                                                                      (gg
+                                                                                                                                                        (gg
+                                                                                                                                                          (gg
+                                                                                                                                                            (gg
+                                                                                                                                                              (idA
+                                                                                                                                                                (pad
+                                                                                                                                                                  k2
+                                                                                                                                                                  k2
+                                                                                                                                                                  k2)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+          (hcom
+            0
+            1
+            (G
+              A
+              ((eliminator Su 0) A (lambda (q9798) A) u u mm (merid A u 0))
+              1)
+            (((= k2 k0)
+              (j9799)
+              (coe
+                j9799
+                1
+                (z9800)
+                (G
+                  A
+                  ((eliminator Su 0)
+                   A
+                   (lambda (q9801) A)
+                   u
+                   u
+                   mm
+                   (merid A u 0))
+                  z9800)
+                (coe
+                  k2
+                  0
+                  (z9802)
+                  (G
+                    A
+                    ((eliminator Su 0)
+                     A
+                     (lambda (q9803) A)
+                     u
+                     u
+                     mm
+                     (merid A u z9802))
+                    j9799)
+                  (coe
+                    0
+                    j9799
+                    (z9804)
+                    (G
+                      A
+                      ((eliminator Su 0)
+                       A
+                       (lambda (q9805) A)
+                       u
+                       u
+                       mm
+                       (merid A u k2))
+                      z9804)
+                    (anyM
+                      (hcom
+                        0
+                        k2
+                        (Type 0)
+                        (((or (= 0 0) (= k2 k0))
+                          (v1)
+                          (G
+                            A
+                            ((eliminator Su 0)
+                             A
+                             (lambda (q1) A)
+                             u
+                             u
+                             mm
+                             (merid A u v1))
+                            0)))
+                        (G
+                          A
+                          ((eliminator Su 0)
+                           A
+                           (lambda (q1) A)
+                           u
+                           u
+                           mm
+                           (merid A u 0))
+                          0))
+                      (gg
+                        (gg
+                          (gg
+                            (gg
+                              (gg
+                                (gg
+                                  (gg
+                                    (gg
+                                      (gg
+                                        (gg
+                                          (gg
+                                            (gg
+                                              (gg
+                                                (gg
+                                                  (gg
+                                                    (gg
+                                                      (gg
+                                                        (gg
+                                                          (gg
+                                                            (gg
+                                                              (gg
+                                                                (gg
+                                                                  (gg
+                                                                    (gg
+                                                                      (gg
+                                                                        (gg
+                                                                          (gg
+                                                                            (gg
+                                                                              (gg
+                                                                                (gg
+                                                                                  (gg
+                                                                                    (gg
+                                                                                      (gg
+                                                                                        (gg
+                                                                                          (gg
+                                                                                            (gg
+                                                                                              (gg
+                                                                                                (gg
+                                                                                                  (gg
+                                                                                                    (gg
+                                                                                                      (gg
+                                                                                                        (gg
+                                                                                                          (gg
+                                                                                                            (gg
+                                                                                                              (gg
+                                                                                                                (gg
+                                                                                                                  (gg
+                                                                                                                    (gg
+                                                                                                                      (gg
+                                                                                                                        (gg
+                                                                                                                          (gg
+                                                                                                                            (gg
+                                                                                                                              (gg
+                                                                                                                                (gg
+                                                                                                                                  (gg
+                                                                                                                                    (gg
+                                                                                                                                      (gg
+                                                                                                                                        (gg
+                                                                                                                                          (gg
+                                                                                                                                            (gg
+                                                                                                                                              (gg
+                                                                                                                                                (gg
+                                                                                                                                                  (gg
+                                                                                                                                                    (gg
+                                                                                                                                                      (gg
+                                                                                                                                                        (gg
+                                                                                                                                                          (gg
+                                                                                                                                                            (gg
+                                                                                                                                                              (gg
+                                                                                                                                                                (gg
+                                                                                                                                                                  (idA
+                                                                                                                                                                    (pad
+                                                                                                                                                                      k2
+                                                                                                                                                                      k2
+                                                                                                                                                                      k2)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+             ((= 0 k2)
+              (j9806)
+              (coe
+                j9806
+                1
+                (z9807)
+                (G
+                  A
+                  ((eliminator Su 0)
+                   A
+                   (lambda (q9808) A)
+                   u
+                   u
+                   mm
+                   (merid A u 0))
+                  z9807)
+                (coe
+                  0
+                  j9806
+                  (z9809)
+                  (G
+                    A
+                    ((eliminator Su 0)
+                     A
+                     (lambda (q9810) A)
+                     u
+                     u
+                     mm
+                     (merid A u 0))
+                    z9809)
+                  (anyM
+                    (hcom
+                      0
+                      k2
+                      (Type 0)
+                      (((or (= 0 0) (= k2 k0))
+                        (v1)
+                        (G
+                          A
+                          ((eliminator Su 0)
+                           A
+                           (lambda (q1) A)
+                           u
+                           u
+                           mm
+                           (merid A u v1))
+                          0)))
+                      (G
+                        A
+                        ((eliminator Su 0)
+                         A
+                         (lambda (q1) A)
+                         u
+                         u
+                         mm
+                         (merid A u 0))
+                        0))
+                    (gg
+                      (gg
+                        (gg
+                          (gg
+                            (gg
+                              (gg
+                                (gg
+                                  (gg
+                                    (gg
+                                      (gg
+                                        (gg
+                                          (gg
+                                            (gg
+                                              (gg
+                                                (gg
+                                                  (gg
+                                                    (gg
+                                                      (gg
+                                                        (gg
+                                                          (gg
+                                                            (gg
+                                                              (gg
+                                                                (gg
+                                                                  (gg
+                                                                    (gg
+                                                                      (gg
+                                                                        (gg
+                                                                          (gg
+                                                                            (gg
+                                                                              (gg
+                                                                                (gg
+                                                                                  (gg
+                                                                                    (gg
+                                                                                      (gg
+                                                                                        (gg
+                                                                                          (gg
+                                                                                            (gg
+                                                                                              (gg
+                                                                                                (gg
+                                                                                                  (gg
+                                                                                                    (gg
+                                                                                                      (gg
+                                                                                                        (gg
+                                                                                                          (gg
+                                                                                                            (gg
+                                                                                                              (gg
+                                                                                                                (gg
+                                                                                                                  (gg
+                                                                                                                    (gg
+                                                                                                                      (gg
+                                                                                                                        (gg
+                                                                                                                          (gg
+                                                                                                                            (gg
+                                                                                                                              (gg
+                                                                                                                                (gg
+                                                                                                                                  (gg
+                                                                                                                                    (gg
+                                                                                                                                      (gg
+                                                                                                                                        (gg
+                                                                                                                                          (gg
+                                                                                                                                            (gg
+                                                                                                                                              (gg
+                                                                                                                                                (gg
+                                                                                                                                                  (gg
+                                                                                                                                                    (gg
+                                                                                                                                                      (gg
+                                                                                                                                                        (gg
+                                                                                                                                                          (gg
+                                                                                                                                                            (gg
+                                                                                                                                                              (gg
+                                                                                                                                                                (idA
+                                                                                                                                                                  (pad
+                                                                                                                                                                    k2
+                                                                                                                                                                    k2
+                                                                                                                                                                    k2)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+            (coe
+              0
+              1
+              (z9811)
+              (G
+                A
+                ((eliminator Su 0) A (lambda (q9812) A) u u mm (merid A u 0))
+                z9811)
+              (hcom
+                k2
+                0
+                (G
+                  A
+                  ((eliminator Su 0)
+                   A
+                   (lambda (q9813) A)
+                   u
+                   u
+                   mm
+                   (merid A u 0))
+                  0)
+                (((or (= 0 0) (= k2 k0))
+                  (j9814)
+                  (coe
+                    j9814
+                    0
+                    (z9815)
+                    (G
+                      A
+                      ((eliminator Su 0)
+                       A
+                       (lambda (q9816) A)
+                       u
+                       u
+                       mm
+                       (merid A u z9815))
+                      0)
+                    (coe
+                      k2
+                      j9814
+                      (z9817)
+                      (G
+                        A
+                        ((eliminator Su 0)
+                         A
+                         (lambda (q9818) A)
+                         u
+                         u
+                         mm
+                         (merid A u z9817))
+                        0)
+                      (anyM
+                        (hcom
+                          0
+                          k2
+                          (Type 0)
+                          (((or (= 0 0) (= k2 k0))
+                            (v1)
+                            (G
+                              A
+                              ((eliminator Su 0)
+                               A
+                               (lambda (q1) A)
+                               u
+                               u
+                               mm
+                               (merid A u v1))
+                              0)))
+                          (G
+                            A
+                            ((eliminator Su 0)
+                             A
+                             (lambda (q1) A)
+                             u
+                             u
+                             mm
+                             (merid A u 0))
+                            0))
+                        (gg
+                          (gg
+                            (gg
+                              (gg
+                                (gg
+                                  (gg
+                                    (gg
+                                      (gg
+                                        (gg
+                                          (gg
+                                            (gg
+                                              (gg
+                                                (gg
+                                                  (gg
+                                                    (gg
+                                                      (gg
+                                                        (gg
+                                                          (gg
+                                                            (gg
+                                                              (gg
+                                                                (gg
+                                                                  (gg
+                                                                    (gg
+                                                                      (gg
+                                                                        (gg
+                                                                          (gg
+                                                                            (gg
+                                                                              (gg
+                                                                                (gg
+                                                                                  (gg
+                                                                                    (gg
+                                                                                      (gg
+                                                                                        (gg
+                                                                                          (gg
+                                                                                            (gg
+                                                                                              (gg
+                                                                                                (gg
+                                                                                                  (gg
+                                                                                                    (gg
+                                                                                                      (gg
+                                                                                                        (gg
+                                                                                                          (gg
+                                                                                                            (gg
+                                                                                                              (gg
+                                                                                                                (gg
+                                                                                                                  (gg
+                                                                                                                    (gg
+                                                                                                                      (gg
+                                                                                                                        (gg
+                                                                                                                          (gg
+                                                                                                                            (gg
+                                                                                                                              (gg
+                                                                                                                                (gg
+                                                                                                                                  (gg
+                                                                                                                                    (gg
+                                                                                                                                      (gg
+                                                                                                                                        (gg
+                                                                                                                                          (gg
+                                                                                                                                            (gg
+                                                                                                                                              (gg
+                                                                                                                                                (gg
+                                                                                                                                                  (gg
+                                                                                                                                                    (gg
+                                                                                                                                                      (gg
+                                                                                                                                                        (gg
+                                                                                                                                                          (gg
+                                                                                                                                                            (gg
+                                                                                                                                                              (gg
+                                                                                                                                                                (gg
+                                                                                                                                                                  (gg
+                                                                                                                                                                    (idA
+                                                                                                                                                                      (pad
+                                                                                                                                                                        k2
+                                                                                                                                                                        k2
+                                                                                                                                                                        k2)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+                (cap
+                  0
+                  k2
+                  (G
+                    A
+                    ((eliminator Su 0)
+                     A
+                     (lambda (q9819) A)
+                     u
+                     u
+                     mm
+                     (merid A u 0))
+                    0)
+                  (((or (= 0 0) (= k2 k0))
+                    (i9820)
+                    (G
+                      A
+                      ((eliminator Su 0)
+                       A
+                       (lambda (q9821) A)
+                       u
+                       u
+                       mm
+                       (merid A u i9820))
+                      0)))
+                  (anyM
+                    (hcom
+                      0
+                      k2
+                      (Type 0)
+                      (((or (= 0 0) (= k2 k0))
+                        (v1)
+                        (G
+                          A
+                          ((eliminator Su 0)
+                           A
+                           (lambda (q1) A)
+                           u
+                           u
+                           mm
+                           (merid A u v1))
+                          0)))
+                      (G
+                        A
+                        ((eliminator Su 0)
+                         A
+                         (lambda (q1) A)
+                         u
+                         u
+                         mm
+                         (merid A u 0))
+                        0))
+                    (gg
+                      (gg
+                        (gg
+                          (gg
+                            (gg
+                              (gg
+                                (gg
+                                  (gg
+                                    (gg
+                                      (gg
+                                        (gg
+                                          (gg
+                                            (gg
+                                              (gg
+                                                (gg
+                                                  (gg
+                                                    (gg
+                                                      (gg
+                                                        (gg
+                                                          (gg
+                                                            (gg
+                                                              (gg
+                                                                (gg
+                                                                  (gg
+                                                                    (gg
+                                                                      (gg
+                                                                        (gg
+                                                                          (gg
+                                                                            (gg
+                                                                              (gg
+                                                                                (gg
+                                                                                  (gg
+                                                                                    (gg
+                                                                                      (gg
+                                                                                        (gg
+                                                                                          (gg
+                                                                                            (gg
+                                                                                              (gg
+                                                                                                (gg
+                                                                                                  (gg
+                                                                                                    (gg
+                                                                                                      (gg
+                                                                                                        (gg
+                                                                                                          (gg
+                                                                                                            (gg
+                                                                                                              (gg
+                                                                                                                (gg
+                                                                                                                  (gg
+                                                                                                                    (gg
+                                                                                                                      (gg
+                                                                                                                        (gg
+                                                                                                                          (gg
+                                                                                                                            (gg
+                                                                                                                              (gg
+                                                                                                                                (gg
+                                                                                                                                  (gg
+                                                                                                                                    (gg
+                                                                                                                                      (gg
+                                                                                                                                        (gg
+                                                                                                                                          (gg
+                                                                                                                                            (gg
+                                                                                                                                              (gg
+                                                                                                                                                (gg
+                                                                                                                                                  (gg
+                                                                                                                                                    (gg
+                                                                                                                                                      (gg
+                                                                                                                                                        (gg
+                                                                                                                                                          (gg
+                                                                                                                                                            (gg
+                                                                                                                                                              (gg
+                                                                                                                                                                (idA
+                                                                                                                                                                  (pad
+                                                                                                                                                                    k2
+                                                                                                                                                                    k2
+                                                                                                                                                                    k2)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+  (lambda ((k0 : dim) (k1 : dim) (k2 : dim) P y) y))

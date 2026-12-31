@@ -1,0 +1,74 @@
+;; expect: accept
+;; stage: K2b
+;; nf: mixed
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Constructors of different declarations may share a name (docs/kernel/signatures.md, "Names"): `zero` of ℕ and of Bin, `nil`/`cons` of List and
+;; of Vec. The kernel addresses a constructor by its declaration and index and checks it against
+;; ITS sort (check.rs `check_con`), never by name. The text format reads a bare constructor name
+;; where one constructor in view bears it (`zero` before Bin is declared) and `X.c` — the
+;; constructor written by its sort — anywhere, and demands `X.c` where the bare name is ambiguous
+;; (reject/signatures/AmbiguousConstructor.core.antt); the printer writes `X.c` exactly where
+;; another sort in view shares the name, so the normal form pinned beside this file — qualified
+;; `ℕ.zero`, `List.cons`, `List.nil`, bare `suc` — reads back as the same term
+;; (crates/antt/tests/normal_forms_recheck.rs re-admits every normal form here at its type).
+
+(data (ℕ) () () (Type 0) (ℕ.zero) (suc (_ : ℕ)))
+
+;; before Bin exists `zero` alone is unambiguous
+(define (one) ℕ (suc ℕ.zero))
+
+(data (Bin) () () (Type 0)
+  (Bin.zero)
+  (twice (_ : Bin))
+  (twicePlusOne (_ : Bin)))
+
+;; from here on each `zero` is written by its sort; `suc`, `twice`, … stay bare
+(define (two) ℕ (suc (suc ℕ.zero)))
+
+(define (five) Bin (twicePlusOne (twice (twicePlusOne Bin.zero))))
+
+(define (double)
+  (-> ((_ : ℕ)) ℕ)
+  (lambda (n)
+    ((eliminator ℕ 0) (lambda (_) ℕ) ℕ.zero (lambda (m d) (suc (suc d))) n)))
+
+;; methods in declaration order: zero, twice, twicePlusOne
+(define (toℕ)
+  (-> ((_ : Bin)) ℕ)
+  (lambda (b)
+    ((eliminator Bin 0)
+     (lambda (_) ℕ)
+     ℕ.zero
+     (lambda (b n) (double n))
+     (lambda (b n) (suc (double n)))
+     b)))
+
+(data (List) ((A : (Type 0))) () (Type 0)
+  (List.nil)
+  (List.cons (_ : A) (_ : List)))
+
+;; an index term written with a qualified constructor
+(data (Vec) ((A : (Type 0))) ((n : ℕ)) (Type 0)
+  (Vec.nil (target ℕ.zero))
+  (Vec.cons (n : ℕ) (_ : A) (_ : (Vec n)) (target (suc n))))
+
+;; the same spellings at two sorts in one definition, each checked against its own sort
+(define (l2) (List Bin) (List.cons five (List.cons Bin.zero List.nil)))
+
+(define (v2)
+  (Vec ℕ two)
+  (Vec.cons one (toℕ five) (Vec.cons ℕ.zero two Vec.nil)))
+
+(define (toList)
+  (-> ((n : ℕ) (_ : (Vec ℕ n))) (List ℕ))
+  (lambda (n v)
+    ((eliminator Vec 0)
+     ℕ
+     (lambda (n w) (List ℕ))
+     List.nil
+     (lambda (n x xs ih) (List.cons x ih))
+     n
+     v)))
+
+(define (mixed) (List ℕ) (toList two v2))

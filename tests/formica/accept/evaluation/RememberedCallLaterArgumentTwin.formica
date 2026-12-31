@@ -1,0 +1,29 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The key of a remembered call holds EVERY argument its λ-telescope takes at once.
+;; pick b x y is called three times on let-bound nodes that were all in some call's key before, then pick b x z: same closure, same first two arguments, another third.
+;; With only the first argument in the key this file is refused and its twin under reject/ accepted.
+(data (Bool) () () (Type 0) (true) (false))
+
+(data (T) () () (Type 0) (lf) (nd (_ : T) (_ : T)))
+
+(define (pick)
+  (-> ((_ : Bool) (_ : T) (_ : T)) T)
+  (lambda (b x y) ((eliminator Bool 0) (lambda (_) T) x y b)))
+
+(define (h)
+  (-> ((Q : (-> ((_ : T)) (Type 0))) (_ : (-> ((x : T)) (Q x))))
+    (Q (nd lf (nd lf lf))))
+  (lambda (Q qq)
+    (let ((b : Bool false))
+      (let ((x : T (nd lf lf)))
+        (let ((y : T (nd x lf)))
+          (let ((z : T (nd lf x)))
+            (let ((s1 : (Q (nd lf x)) (qq (pick b y z))))
+              (let ((s2 : (Q (nd x lf)) (qq (pick b z y))))
+                (let ((w1 : (Q (nd x lf)) (qq (pick b x y))))
+                  (let ((w2 : (Q (nd x lf)) (qq (pick b x y))))
+                    (let ((w3 : (Q (nd x lf)) (qq (pick b x y))))
+                      (qq (pick b x z)))))))))))))

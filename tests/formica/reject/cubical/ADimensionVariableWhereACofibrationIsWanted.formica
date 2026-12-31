@@ -1,0 +1,10 @@
+;; expect: reject IllSorted t
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A cofibration is built from dimensions, cofibration variables and the connectives (docs/kernel/core.md, "𝕀, 𝔽 and [φ] are binder
+;; sorts, not types"). A dimension variable alone is none: i is a variable of the other binder sort.
+
+(define (t)
+  (-> ((A : (Type 0)) (a : A) (i : dim) (holds i)) A)
+  (lambda (A a (i : dim) (holds i)) a))

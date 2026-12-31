@@ -1,0 +1,15 @@
+;; expect: reject IllSorted bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Every atom after `@` is a dimension (docs/kernel/extension-types.md, section 12), so in `p @ i a` the term variable `a` stands at a
+;; place for a dimension. The walk refuses that before anything is typed (docs/kernel/raw-terms.md).
+;; twin: accept/cubical/AtOfSeveralDimensionsTakesItsTypesBoundary.core.antt; its `applied`; broken: the parentheses
+(define (bad)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (p : (path (-> ((_ : A)) A) (lambda (x) x) (lambda (x) x)))
+     (i : dim))
+    A)
+  (lambda (A a p (i : dim)) (at p i a)))

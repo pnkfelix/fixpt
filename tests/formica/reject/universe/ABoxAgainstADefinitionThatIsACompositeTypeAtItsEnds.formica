@@ -1,0 +1,18 @@
+;; expect: reject AnnotationMismatch bad
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The type expected is a definition, and is looked at unfolded: a composite type at the ends of the `box`, with another cap. Folded it
+;; would be no composite type, and the kind `ExpectedComposite`.
+;; (`docs/kernel/interface.md`, the bullet on errors, says which of four kinds a `vin` or a `box` gets.)
+;; twin: accept/universe/ABoxAtTheTypeThatItCarries.core.antt; its `byDefinition`; broken: the cap in the definition
+
+(data (Two) () () (Type 0) (a) (b))
+
+(data (One) () () (Type 0) (u))
+
+(define (CT)
+  (-> ((j : dim)) (Type 0))
+  (lambda ((j : dim)) (hcom 0 j (Type 0) () One)))
+
+(define (bad) (-> ((j : dim)) (CT j)) (lambda ((j : dim)) (box 0 j Two () a)))

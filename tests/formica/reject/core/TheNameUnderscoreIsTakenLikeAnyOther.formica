@@ -1,0 +1,9 @@
+;; expect: reject DuplicateDefinition __
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; `_` is a name like any other (docs/listing.md, "What a name means in core text"): declared twice, it is taken.
+;; Twin: accept/core/ADefinitionNamedUnderscore.
+(define (__) (Type 1) (Type 0))
+
+(define (__) (Type 1) (Type 0))

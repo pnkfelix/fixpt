@@ -1,0 +1,44 @@
+;; expect: reject TypeMismatch bad
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; At i = 0 a V type is its A part (docs/kernel/universe.md "V types"), so two V types need equal A parts
+;; there, whatever their equivalences. By η every element of {} → {} and of One → {} is λ _. record {}, so
+;; fromUnit and fromOne have the same text, and B is the same. At i = 0 the types are {} → {} and One → {}.
+
+(data (One) () () (Type 0) (one))
+
+(define (fromUnit)
+  ((inst equiv 0) (-> ((_ : (productof))) (productof)) (productof))
+  (product
+    (0 (lambda (_) (product)))
+    (1
+      (lambda (y)
+        (product
+          (0 (product (0 (lambda (_) (product))) (1 (cube (_) (product)))))
+          (1
+            (lambda (f)
+              (cube
+                (_)
+                (product (0 (lambda (_) (product))) (1 (cube (_) (product))))))))))))
+
+(define (fromOne)
+  ((inst equiv 0) (-> ((_ : One)) (productof)) (productof))
+  (product
+    (0 (lambda (_) (product)))
+    (1
+      (lambda (y)
+        (product
+          (0 (product (0 (lambda (_) (product))) (1 (cube (_) (product)))))
+          (1
+            (lambda (f)
+              (cube
+                (_)
+                (product (0 (lambda (_) (product))) (1 (cube (_) (product))))))))))))
+
+(define (bad)
+  (->
+    ((i : dim)
+     (_ : (V i (-> ((_ : (productof))) (productof)) (productof) fromUnit)))
+    (V i (-> ((_ : One)) (productof)) (productof) fromOne))
+  (lambda ((i : dim) t) t))

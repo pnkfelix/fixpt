@@ -1,0 +1,27 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; η for records with ≥1 field is definitional (core.md "Π and records"): a neutral x equals the
+;; literal of its projections, at a structural type and at a nominal one, and through a function.
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(record (P) ((A : (Type 0))) (Type 0) (fst A) (snd ℕ))
+
+(define (etaS)
+  (-> ((x : (productof (fst ℕ) (snd ℕ))))
+    (path
+      (productof (fst ℕ) (snd ℕ))
+      x
+      (product (fst (extract x fst)) (snd (extract x snd)))))
+  (lambda (x) (cube (i) x)))
+
+(define (etaN)
+  (-> ((x : (P ℕ)))
+    (path (P ℕ) (product (fst (extract x fst)) (snd (extract x snd))) x))
+  (lambda (x) (cube (i) x)))
+
+(define (etaF)
+  (-> ((f : (-> ((_ : (P ℕ))) ℕ)) (x : (P ℕ)))
+    (path ℕ (f x) (f (product (fst (extract x fst)) (snd (extract x snd))))))
+  (lambda (f x) (cube (i) (f x))))

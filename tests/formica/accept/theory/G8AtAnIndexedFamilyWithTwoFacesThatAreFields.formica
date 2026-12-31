@@ -1,0 +1,127 @@
+;; expect: accept
+;; stage: K2b
+;; theory: G8
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row G8 at a declaration with an index and two level parameters: two faces, which are two
+;; different recursive fields. Each tube has its own field at the stage y.
+
+(data (Q u v) ((A : (Type u)) (C : (Type v)) (f : (-> ((_ : A)) C))) ((_ : C))
+  (Type (max u v))
+  (pt (a : A) (target (f a)))
+  (sq
+    (a : A)
+    (x1 : (Q (f a)))
+    (x2 : (Q (f a)))
+    (i : dim)
+    (target (f a))
+    ((= i 0) x1)
+    ((= i 1) x2)))
+
+(define (row u v)
+  (->
+    ((A : (-> ((_ : dim)) (Type u)))
+     (C : (-> ((_ : dim)) (Type v)))
+     (f : (-> ((z : dim) (_ : (A z))) (C z)))
+     (r : dim)
+     (s : dim)
+     (a : (A r))
+     (x1 : ((inst Q u v) (A r) (C r) (f r) (f r a)))
+     (x2 : ((inst Q u v) (A r) (C r) (f r) (f r a)))
+     (i : dim))
+    (path
+      ((inst Q u v) (A s) (C s) (f s) (coe r s (w) (C w) (f r a)))
+      (tcoe
+        r
+        s
+        (z)
+        ((inst Q u v) (A z) (C z) (f z))
+        ((f r a))
+        ((inst sq u v) (A r) (C r) (f r) a x1 x2 i))
+      (hcom
+        s
+        r
+        ((inst Q u v) (A s) (C s) (f s) (coe r s (w) (C w) (f r a)))
+        (((= i 0)
+          (y)
+          (fcoe
+            y
+            r
+            (z)
+            ((inst Q u v)
+             (A s)
+             (C s)
+             (f s)
+             (coe z s (w) (C w) (f z (coe r z (v) (A v) a))))
+            (tcoe
+              y
+              s
+              (z)
+              ((inst Q u v) (A z) (C z) (f z))
+              ((f y (coe r y (v) (A v) a)))
+              (coe
+                r
+                y
+                (z)
+                ((inst Q u v) (A z) (C z) (f z) (f z (coe r z (v) (A v) a)))
+                x1))))
+         ((= i 1)
+          (y)
+          (fcoe
+            y
+            r
+            (z)
+            ((inst Q u v)
+             (A s)
+             (C s)
+             (f s)
+             (coe z s (w) (C w) (f z (coe r z (v) (A v) a))))
+            (tcoe
+              y
+              s
+              (z)
+              ((inst Q u v) (A z) (C z) (f z))
+              ((f y (coe r y (v) (A v) a)))
+              (coe
+                r
+                y
+                (z)
+                ((inst Q u v) (A z) (C z) (f z) (f z (coe r z (v) (A v) a)))
+                x2)))))
+        (fcoe
+          s
+          r
+          (z)
+          ((inst Q u v)
+           (A s)
+           (C s)
+           (f s)
+           (coe z s (w) (C w) (f z (coe r z (v) (A v) a))))
+          ((inst sq u v)
+           (A s)
+           (C s)
+           (f s)
+           (coe r s (v) (A v) a)
+           (coe
+             r
+             s
+             (z)
+             ((inst Q u v) (A z) (C z) (f z) (f z (coe r z (v) (A v) a)))
+             x1)
+           (coe
+             r
+             s
+             (z)
+             ((inst Q u v) (A z) (C z) (f z) (f z (coe r z (v) (A v) a)))
+             x2)
+           i)))))
+  (lambda (A C f (r : dim) (s : dim) a x1 x2 (i : dim))
+    (cube
+      (_)
+      (tcoe
+        r
+        s
+        (z)
+        ((inst Q u v) (A z) (C z) (f z))
+        ((f r a))
+        ((inst sq u v) (A r) (C r) (f r) a x1 x2 i)))))

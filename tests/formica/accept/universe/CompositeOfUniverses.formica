@@ -1,0 +1,47 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Universe levels in the universe's own Kan structure: a formal composite IN Type 1 whose cap and
+;; tube are the universe Type 0 (docs/kernel/core.md "Universes": Type 0 : Type 1, and a composite
+;; hcom r s (Type ℓ)⟨…⟩ A : Type ℓ with its constituents in Type ℓ; docs/kernel/universe.md "Formal
+;; composite types"). Its boxes have TYPES as components (ℕ as side and cap: coe at a universe is
+;; the identity, docs/kernel/cubical.md "Per-former rules", so the side coerced back is ℕ again);
+;; cap projects the type back (capIsNat, by β); coe along a line of such composites whose tube is
+;; on the line variable takes the type ℕ from Type 0 at x = 0 into the tubeless composite at x = 1,
+;; where the hand-written coe at composites (universe.rs coe_fcom) has to manufacture composite
+;; TYPES as its result's components — hcom at a universe does not reduce — and `OverMovedCap` only asks
+;; that the transported thing's cap be usable as a type (we do not assume which composite of ℕ it
+;; is); and coe along a constant line of such composites keeps a box of types a box of types.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (U1)
+  (-> ((_ : dim)) (Type 1))
+  (lambda ((j : dim)) (hcom 0 1 (Type 1) (((= j 0) (z) (Type 0))) (Type 0))))
+
+(define (tyBox)
+  (-> ((j : dim)) (U1 j))
+  (lambda ((j : dim)) (box 0 1 (Type 0) (((= j 0) (z) (Type 0) ℕ)) ℕ)))
+
+(define (capIsNat)
+  (-> ((j : dim))
+    (path (Type 0) (cap 0 1 (Type 0) (((= j 0) (z) (Type 0))) (tyBox j)) ℕ))
+  (lambda ((j : dim)) (cube (_) ℕ)))
+
+;; coe along the line of composites-of-universes whose tube is on the line variable
+(define (moved) (U1 1) (coe 0 1 (x) (U1 x) ℕ))
+
+(define (MovedCap) (Type 0) (cap 0 1 (Type 0) (((= 1 0) (z) (system))) moved))
+
+;; an element of the transported type's cap: we only ask that it is a type
+(define (OverMovedCap) (Type 0) (-> ((_ : MovedCap)) MovedCap))
+
+;; along a constant line of such composites: a box of types stays a box of types
+(define (along)
+  (-> ((j : dim)) (U1 j))
+  (lambda ((j : dim)) (coe 0 1 (x) (U1 j) (tyBox j))))
+
+(define (AlongCap)
+  (-> ((j : dim)) (Type 0))
+  (lambda ((j : dim)) (cap 0 1 (Type 0) (((= j 0) (z) (Type 0))) (along j))))

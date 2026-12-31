@@ -1,0 +1,84 @@
+;; expect: reject TypeMismatch t
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Two induction hypotheses on fields that stand under a let differ if the fields do.
+
+(data (B) () () (Type 0) (tt) (ff))
+
+(axiom (A) (Type 0))
+
+(axiom (a) A)
+
+(axiom (b) A)
+
+(axiom (s) (-> ((_ : A)) A))
+
+(data (L) () () (Type 0) (nil) (cons (_ : L)))
+
+(axiom (h) (-> ((_ : A)) L))
+
+(axiom (g) (-> ((_ : B)) B))
+
+(define (f)
+  (-> ((_ : L)) B)
+  (lambda (x) ((eliminator L 0) (lambda (_) B) tt (lambda (_ r) (g r)) x)))
+
+(define (mk)
+  (-> ((_ : A)) L)
+  (lambda (y)
+    (cons
+      (let
+        ((z
+           :
+           A
+           (s
+             (s
+               (s
+                 (s
+                   (s
+                     (s
+                       (s
+                         (s
+                           (s
+                             (s
+                               (s
+                                 (s
+                                   (s
+                                     (s
+                                       (s
+                                         (s
+                                           (s
+                                             (s
+                                               (s
+                                                 (s
+                                                   (s
+                                                     (s
+                                                       (s
+                                                         (s
+                                                           (s
+                                                             (s
+                                                               (s
+                                                                 (s
+                                                                   (s
+                                                                     (s
+                                                                       (s
+                                                                         (s
+                                                                           (s
+                                                                             (s
+                                                                               (s
+                                                                                 (s
+                                                                                   (s
+                                                                                     (s
+                                                                                       (s
+                                                                                         (s
+                                                                                           y))))))))))))))))))))))))))))))))))))))))))
+        (h z)))))
+
+(define (mk2) (-> ((_ : A)) L) (lambda (y) (mk y)))
+
+(define (f2) (-> ((_ : L)) B) (lambda (x) (f x)))
+
+(define (t)
+  (-> ((P : (-> ((_ : B)) (Type 0))) (_ : (P (f (mk a))))) (P (f2 (mk2 b))))
+  (lambda (P x) x))

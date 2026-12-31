@@ -1,0 +1,17 @@
+;; expect: accept
+;; stage: K1
+;; theory: EQ3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-universe.md, row EQ3: Equiv, applied, equals its body: a function with
+;; contractible fibers.
+
+(define (row α)
+  (-> ((A : (Type α)) (B : (Type α)))
+    (path
+      (Type α)
+      ((inst equiv α) A B)
+      (productof
+        (0 f (-> ((_ : A)) B))
+        (1 (-> ((b : B)) ((inst is-contr α) ((inst fiber α) A B f b)))))))
+  (lambda (A B) (cube (_) ((inst equiv α) A B))))

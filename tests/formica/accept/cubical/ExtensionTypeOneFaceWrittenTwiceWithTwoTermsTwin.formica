@@ -1,0 +1,15 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; One face may be written twice, with one term, and with another face between the two writings
+;; (docs/kernel/theory.md, P4).
+;; Twin of reject/cubical/ExtensionTypeOneFaceWrittenTwiceWithTwoTerms.core.antt.
+
+(define (good)
+  (-> ((A : (Type 0)) (a : A) (b : A)) (Type 0))
+  (lambda (A a b) (ext (i) A ((= i 0) a) ((= i 0) a))))
+
+(define (between)
+  (-> ((A : (Type 0)) (a : A) (b : A) (p : (path A a b))) (Type 0))
+  (lambda (A a b p) (ext (x y) A ((= x 0) a) ((= y 0) (at p x)) ((= x 0) a))))

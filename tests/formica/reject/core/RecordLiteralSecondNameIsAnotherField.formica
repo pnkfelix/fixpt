@@ -1,0 +1,11 @@
+;; expect: reject FieldMismatch bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A record literal names the type's fields, EACH in its place (docs/kernel/theory.md, P3). The first name is the
+;; type's. The second is h where the type has g.
+;; Accepted with g: accept/core/RecordLiteralSecondNameIsAnotherFieldTwin.core.antt.
+
+(define (bad)
+  (-> ((A : (Type 0)) (B : (Type 0)) (_ : A) (_ : B)) (productof (f A) (g B)))
+  (lambda (A B a b) (product (f a) (h b))))

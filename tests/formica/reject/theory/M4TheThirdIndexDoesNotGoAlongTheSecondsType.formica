@@ -1,0 +1,38 @@
+;; expect: reject TypeMismatch claim
+;; stage: K2b
+;; theory: M4, N6
+;; twin: accept/theory/M4TheThirdIndexGoesAtTheSecondsFiller.core.antt; broken: the third index goes along the second index's type
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, rows M4 and N6.
+;; The third index's type is D z y, a line of families over the SECOND index that forgets its argument at both ends:
+;; there it is A 0 and A 1. So each of three readings is a well typed index, and they differ only in the line along
+;; which c goes: D w at b's filler, D w at a's filler, A w. Here the third.
+
+(data (G3) ((A : (Type 0)) (C : (-> ((_ : A) (_ : A)) (Type 0))))
+  ((x : A) (y : A) (w : (C x y)))
+  (Type 0)
+  (mk (a : A) (b : A) (c : (C a b)) (target a b c)))
+
+(define (claim)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (D
+       :
+       (ext
+         (z)
+         (-> ((_ : (A z))) (Type 0))
+         ((= z 0) (lambda (_) (A 0)))
+         ((= z 1) (lambda (_) (A 1)))))
+     (a : (A 0))
+     (b : (A 0))
+     (c : (A 0))
+     (t : (G3 (A 0) (lambda (_ _) (A 0)) a b c)))
+    (G3
+      (A 1)
+      (lambda (_ _) (A 1))
+      (coe 0 1 (w) (A w) a)
+      (coe 0 1 (w) (A w) b)
+      (coe 0 1 (w) (A w) c)))
+  (lambda (A D a b c t)
+    (tcoe 0 1 (z) (G3 (A z) (lambda (_ y) ((at D z) y))) (a b c) t)))

@@ -1,0 +1,25 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The honest twin of reject/indexed-families/LargeIndex: a family indexed by `Type 0` declared
+;; in `Type 1`, where its index type fits (docs/kernel/core.md (levels): "a family indexed by
+;; `Type ℓ` lives in `Type (ℓ+1)`"). Its eliminator transports along "being ℕ".
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (IsNat) () ((_ : (Type 0))) (Type 1) (isNat (target ℕ)))
+
+;; from IsNat X, anything true of ℕ is true of X
+(define (transfer)
+  (->
+    ((P : (-> ((_ : (Type 0))) (Type 0)))
+     (_ : (P ℕ))
+     (X : (Type 0))
+     (_ : (IsNat X)))
+    (P X))
+  (lambda (P p X i) ((eliminator IsNat 0) (lambda (X _) (P X)) p X i)))
+
+(define (zeroOf)
+  (-> ((X : (Type 0)) (_ : (IsNat X))) X)
+  (transfer (lambda (X) X) zero))

@@ -1,0 +1,61 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Cofibration VALUES as arguments of type families along a line: substitution into CofF inside
+;; spines (psub Val::Cof) and cofibration equality by bi-entailment in conversion (a5).
+
+(define (c1)
+  (-> ((G : (-> ((_ : cof)) (Type 0))) (x : (G #t))) (G #f))
+  (lambda (G x) (coe 0 1 (z) (G (= z 0)) x)))
+
+;; the same along z = 1 from the other end
+(define (c2)
+  (-> ((G : (-> ((_ : cof)) (Type 0))) (x : (G #t))) (G #f))
+  (lambda (G x) (coe 1 0 (z) (G (= z 1)) x)))
+
+;; under i = 0, G (i = 0) is G ⊤ and G (i = 1) is G ⊥
+(define (c3)
+  (->
+    ((G : (-> ((_ : cof)) (Type 0)))
+     (i : dim)
+     (x : (G (= i 0)))
+     (holds (= i 0)))
+    (G #t))
+  (lambda (G (i : dim) x (holds (= i 0))) x))
+
+;; a family over 𝔽 applied to equivalent formulas: (i=0 ∧ j=0) ∨ i=0  ⇔  i=0
+(define (c4)
+  (-> ((G : (-> ((_ : cof)) (Type 0))) (i : dim) (j : dim) (x : (G (= i 0))))
+    (G (or (and (= i 0) (= j 0)) (= i 0))))
+  (lambda (G (i : dim) (j : dim) x) x))
+
+;; a φ-generic composite lemma instantiated at a concrete boundary (cooltt com.cooltt style)
+(define (hc)
+  (->
+    ((A : (Type 0))
+     (φ : cof)
+     (u : (-> ((_ : dim) (holds φ)) A))
+     (a : (sub A (φ (u 0 holds)))))
+    A)
+  (lambda (A (φ : cof) u a) (hcom 0 1 A ((φ (z) (u z holds))) (out-sub a))))
+
+(define (symVia)
+  (-> ((A : (Type 0)) (x : A) (y : A) (p : (path A x y))) (path A y x))
+  (lambda (A x y p)
+    (cube
+      (i)
+      (hc
+        A
+        (or (= i 0) (= i 1))
+        (lambda ((z : dim) (holds (or (= i 0) (= i 1))))
+          (system ((= i 0) (at p z)) ((= i 1) x)))
+        (in-sub x)))))
+
+(define (symIs)
+  (-> ((A : (Type 0)) (x : A) (y : A) (p : (path A x y)))
+    (path
+      (path A y x)
+      (symVia A x y p)
+      (cube (i) (hcom 0 1 A (((= i 0) (j) (at p j)) ((= i 1) (j) x)) x))))
+  (lambda (A x y p) (cube (_) (symVia A x y p))))

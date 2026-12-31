@@ -1,0 +1,135 @@
+;; expect: reject TypeMismatch t
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A constructor of 34 fields, the 32nd recursive, has one hypothesis.
+
+(data (B) () () (Type 0) (tt) (ff))
+
+(data (W) () () (Type 0)
+  (e)
+  (w
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : B)
+    (_ : W)
+    (_ : B)
+    (_ : B)))
+
+(define (f)
+  (-> ((_ : W)) B)
+  (lambda (u)
+    ((eliminator W 0)
+     (lambda (_) B)
+     tt
+     (lambda
+       (x0
+         x1
+         x2
+         x3
+         x4
+         x5
+         x6
+         x7
+         x8
+         x9
+         x10
+         x11
+         x12
+         x13
+         x14
+         x15
+         x16
+         x17
+         x18
+         x19
+         x20
+         x21
+         x22
+         x23
+         x24
+         x25
+         x26
+         x27
+         x28
+         x29
+         x30
+         x31
+         h
+         x32
+         x33)
+       ((eliminator B 0) (lambda (_) B) x33 x0 h))
+     u)))
+
+(define (t)
+  (->
+    ((P : (-> ((_ : B)) (Type 0)))
+     (_
+       :
+       (P
+         (f
+           (w
+             ff
+             ff
+             ff
+             ff
+             ff
+             ff
+             ff
+             ff
+             ff
+             ff
+             ff
+             ff
+             ff
+             ff
+             ff
+             ff
+             ff
+             ff
+             ff
+             ff
+             ff
+             ff
+             ff
+             ff
+             ff
+             ff
+             ff
+             ff
+             ff
+             ff
+             ff
+             e
+             ff
+             tt)))))
+    (P ff))
+  (lambda (P p) p))

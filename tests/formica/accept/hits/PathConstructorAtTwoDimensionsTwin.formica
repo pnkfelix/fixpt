@@ -1,0 +1,14 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; On the diagonal the two are one value.
+;; Twin of reject/hits/PathConstructorAtTwoDimensions.core.antt.
+
+(data (S¹) () () (Type 0)
+  (base)
+  (loop (i : dim) ((= i 0) base) ((= i 1) base)))
+
+(define (ok)
+  (-> ((i : dim) (j : dim) (holds (= i j))) (path S¹ (loop i) (loop j)))
+  (lambda ((i : dim) (j : dim) (holds (= i j))) (cube (_) (loop i))))

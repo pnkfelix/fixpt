@@ -1,0 +1,11 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Level constants up to 2^24 are admitted in terms (docs/kernel/interface.md, `LevelTooLarge`: the bound is 2²⁴); the TYPE of Type 2^24 is a
+;; value one higher, never written. Instantiating a polymorphic definition at the maximum is fine.
+(define (up α) (Type (+ α 1)) (Type α))
+
+(define (atMax) (Type 16777216) (inst up 16777215))
+
+(define (useMax) (-> ((A : (Type 16777216)) (_ : A)) A) (lambda (A x) x))

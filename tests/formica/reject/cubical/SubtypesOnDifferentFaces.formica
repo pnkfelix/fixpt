@@ -1,0 +1,11 @@
+;; expect: reject TypeMismatch bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; "Two TYPES are compared former by former": two subtypes need equal cofibrations.
+;; The base and the element are the same; the second subtype constrains its members on i = 1 too.
+
+(define (bad)
+  (-> ((A : (Type 0)) (a : A) (i : dim) (_ : (sub A ((= i 0) a))))
+    (sub A ((or (= i 0) (= i 1)) a)))
+  (lambda (A a (i : dim) t) t))

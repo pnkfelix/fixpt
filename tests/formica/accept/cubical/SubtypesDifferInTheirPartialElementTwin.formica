@@ -1,0 +1,17 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Elements that are equal under the face only: p @ i is a at i = 0.
+;; Twin of reject/cubical/SubtypesDifferInTheirPartialElement.core.antt.
+
+(define (ok)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (b : A)
+     (p : (path A a b))
+     (i : dim)
+     (_ : (sub A ((= i 0) a))))
+    (sub A ((= i 0) (at p i))))
+  (lambda (A a b p (i : dim) t) t))

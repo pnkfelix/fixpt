@@ -1,0 +1,39 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The honest twin of reject/evaluation/RememberedCallSiblingFaces.
+;; One let-bound closure and one argument, called three times under i = 0 and then under i = 1. (The fault: the branch out of the key.)
+(data (Three) () () (Type 0) (a0) (a1) (a2))
+
+(define (op)
+  (-> ((_ : Three) (_ : Three)) Three)
+  (lambda (x y)
+    ((eliminator Three 0)
+     (lambda (_) Three)
+     ((eliminator Three 0) (lambda (_) Three) a0 a1 a2 y)
+     ((eliminator Three 0) (lambda (_) Three) a1 a2 a0 y)
+     ((eliminator Three 0) (lambda (_) Three) a2 a0 a1 y)
+     x)))
+
+(data (Id α) ((A : (Type α)) (x : A)) ((y : A)) (Type α) (refl (target x)))
+
+(define (thm)
+  (-> ((p : (path Three a0 a1))) (path Three a0 a0))
+  (lambda (p)
+    (cube
+      (i)
+      (let ((x : Three (at p i)))
+        (let ((f : (-> ((_ : Three)) Three) (lambda (y) (op x y))))
+          (let
+            ((w0
+               :
+               (-> ((holds (= i 0)))
+                 ((inst Id 0) Three (op (f a1) (op (f a1) (f a1))) a0))
+               (lambda ((holds (= i 0))) refl)))
+            (let
+              ((w1
+                 :
+                 (-> ((holds (= i 1))) ((inst Id 0) Three (f a1) a2))
+                 (lambda ((holds (= i 1))) refl)))
+              a0)))))))

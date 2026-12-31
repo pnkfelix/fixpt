@@ -1,0 +1,136 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The nearby text that is well typed.
+
+(data (N) () () (Type 0) (zero) (suc (_ : N)))
+
+(data (O) () () (Type 0) (lt) (eq) (gt))
+
+(define (add)
+  (-> ((_ : N) (_ : N)) N)
+  (lambda (a b) ((eliminator N 0) (lambda (_) N) b (lambda (_ r) (suc r)) a)))
+
+(define (mul)
+  (-> ((_ : N) (_ : N)) N)
+  (lambda (a b)
+    ((eliminator N 0) (lambda (_) N) zero (lambda (_ r) (add b r)) a)))
+
+(define (cmp)
+  (-> ((_ : N) (_ : N)) O)
+  (lambda (a)
+    ((eliminator N 0)
+     (lambda (_) (-> ((_ : N)) O))
+     (lambda (b) ((eliminator N 0) (lambda (_) O) eq (lambda (_ _) lt) b))
+     (lambda (_ r b)
+       ((eliminator N 0) (lambda (_) O) gt (lambda (m _) (r m)) b))
+     a)))
+
+(define (cmpv) (-> ((_ : N) (_ : N)) O) (lambda (a b) (cmp a b)))
+
+(data (Tr) () () (Type 0) (leaf (_ : N)) (node (_ : Tr) (_ : Tr)))
+
+(define (burned)
+  (-> ((_ : N) (_ : Tr)) Tr)
+  (lambda (n k) ((eliminator N 0) (lambda (_) Tr) k (lambda (_ r) r) n)))
+
+(define (run2)
+  (-> ((_ : Tr) (_ : Tr)) Tr)
+  (lambda (t z)
+    ((eliminator Tr 0)
+     (lambda (_) (-> ((_ : Tr)) Tr))
+     (lambda (n a) (leaf n))
+     (lambda (l hl r hr a) (hl (hr a)))
+     t
+     z)))
+
+(define (v)
+  (-> ((_ : Tr)) N)
+  (lambda (t)
+    ((eliminator Tr 0)
+     (lambda (_) N)
+     (lambda (n) n)
+     (lambda (_ _ _ _)
+       (add
+         (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))
+         (mul
+           (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))
+           (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))))))
+     t)))
+
+(define (k) (-> ((_ : N)) Tr) (lambda (n) (burned n (leaf (suc (suc zero))))))
+
+(define (w)
+  (-> ((_ : N)) N)
+  (lambda (n)
+    (add
+      (mul
+        (add
+          zero
+          (mul
+            (add
+              zero
+              (mul
+                (suc
+                  (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))))
+                (suc
+                  (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))))))
+            (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))))))
+        (v
+          (run2
+            (node (node (leaf (suc zero)) (leaf (suc zero))) (k n))
+            (leaf zero))))
+      (v (k n)))))
+
+(define (t)
+  (->
+    ((P : (-> ((_ : O)) (Type 0)))
+     (_
+       :
+       (P
+         (cmpv
+           (w
+             (add
+               zero
+               (mul
+                 (add
+                   zero
+                   (mul
+                     (add
+                       zero
+                       (mul
+                         (add
+                           zero
+                           (mul
+                             (suc (suc zero))
+                             (suc
+                               (suc
+                                 (suc
+                                   (suc
+                                     (suc (suc (suc (suc (suc (suc zero))))))))))))
+                         (suc
+                           (suc
+                             (suc
+                               (suc (suc (suc (suc (suc (suc (suc zero))))))))))))
+                     (suc
+                       (suc
+                         (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))))))
+                 (suc
+                   (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))))))
+           (add
+             (suc (suc zero))
+             (mul
+               (add
+                 zero
+                 (mul
+                   (suc
+                     (suc
+                       (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))))
+                   (suc
+                     (suc
+                       (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))))))
+               (suc
+                 (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))))))))))
+    (P eq))
+  (lambda (P p) p))

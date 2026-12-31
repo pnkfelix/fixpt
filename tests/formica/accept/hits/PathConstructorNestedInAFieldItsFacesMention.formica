@@ -1,0 +1,15 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A path constructor whose faces are its recursive field, nested ten deep in that field. The dependent
+;; reading of each level mentions the one inside it once, as the method's hypothesis.
+(data (K) ((A : (Type 0))) () (Type 0)
+  (pt (_ : A))
+  (w (u : K) (x : dim) ((= x 0) u) ((= x 1) u))
+  (sq
+    (v : K)
+    (x : dim)
+    (y : dim)
+    ((= y 0) (w (w (w (w (w (w (w (w (w (w v x) x) x) x) x) x) x) x) x) x))
+    ((= y 1) (w (w (w (w (w (w (w (w (w (w v x) x) x) x) x) x) x) x) x) x))))

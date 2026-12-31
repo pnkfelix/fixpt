@@ -1,0 +1,20 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; What a stuck form takes from its principal's type (docs/soundness-ledger.md, I6): under i = 0 the let-bound application is a, not c.
+;; twin: accept/cubical/ExtStuckFirstBoundByALetUsedUnderAFaceTwin.core.antt
+
+(define (claim)
+  (->
+    ((A : (Type 0))
+     (a : A)
+     (b : A)
+     (c : A)
+     (p : (path A a b))
+     (i : dim)
+     (holds (= i 0)))
+    (path A a c))
+  (lambda (A a b c p (i : dim))
+    (let ((v : A (at p i)))
+      (lambda ((holds (= i 0))) (the (path A v c) (cube (_) v))))))

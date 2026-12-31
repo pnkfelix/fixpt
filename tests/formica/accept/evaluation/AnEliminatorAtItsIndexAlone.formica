@@ -1,0 +1,31 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; An eliminator of an indexed family at its index alone is a function of the scrutinee.
+
+(data (N) () () (Type 0) (zero) (suc (_ : N)))
+
+(data (Vc) () ((_ : N)) (Type 0)
+  (vn (target zero))
+  (vc (m : N) (_ : (Vc m)) (target (suc m))))
+
+(define (idv)
+  (-> ((_ : (-> ((_ : (Vc (suc zero)))) N)) (_ : (Vc (suc zero)))) N)
+  (lambda (f) f))
+
+(define (w)
+  (-> ((_ : (Vc (suc zero)))) N)
+  (lambda (v)
+    (idv
+      ((eliminator Vc 0)
+       (lambda (_ _) N)
+       zero
+       (lambda (_ _ r) (suc r))
+       (suc zero))
+      v)))
+
+(define (t)
+  (-> ((P : (-> ((_ : N)) (Type 0))) (_ : (P (w (vc zero vn)))))
+    (P (suc zero)))
+  (lambda (P p) p))

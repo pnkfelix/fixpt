@@ -1,0 +1,65 @@
+;; expect: accept
+;; stage: K2b
+;; nf: coeComposite
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Total-space coercion through a formal composite at an indexed sort (docs/kernel/kan-data.md
+;; "Coercion", rule 1; Cavallo–Harper Lemma 6.7): the composite is homogeneous in its indices, so
+;; coe pushes through it componentwise — cap and tube each coerced (here each a vcons, rebuilt
+;; inside its backward fcoe) — and the result is again an fhcom, at the moved index, inside the
+;; one outer fcoe. `lenComposite` checks that the eliminator still computes through all of it:
+;; the length of the coerced composite of one-element vectors is the numeral 1 by conversion.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Vec) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (vnil (target zero))
+  (vcons (m : ℕ) (_ : A) (_ : (Vec m)) (target (suc m))))
+
+(define (one) ℕ (suc zero))
+
+(define (single)
+  (-> ((A : (Type 0)) (_ : A)) (Vec A one))
+  (lambda (A x) (vcons zero x vnil)))
+
+(define (coeComposite)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (x : (A 0))
+     (y : (A 0))
+     (p : (path (A 0) x y))
+     (j : dim))
+    (Vec (A 1) one))
+  (lambda (A x y p (j : dim))
+    (coe
+      0
+      1
+      (z)
+      (Vec (A z) one)
+      (hcom
+        0
+        1
+        (Vec (A 0) one)
+        (((= j 0) (k) (single (A 0) (at p k))))
+        (single (A 0) x)))))
+
+(define (len)
+  (-> ((A : (Type 0)) (n : ℕ) (_ : (Vec A n))) ℕ)
+  (lambda (A n v)
+    ((eliminator Vec 0)
+     A
+     (lambda (_ _) ℕ)
+     zero
+     (lambda (m x xs ih) (suc ih))
+     n
+     v)))
+
+(define (lenComposite)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (x : (A 0))
+     (y : (A 0))
+     (p : (path (A 0) x y))
+     (j : dim))
+    (path ℕ (len (A 1) one (coeComposite A x y p j)) one))
+  (lambda (A x y p (j : dim)) (cube (_) one)))

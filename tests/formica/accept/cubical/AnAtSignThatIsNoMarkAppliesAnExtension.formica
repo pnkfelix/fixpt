@@ -1,0 +1,32 @@
+;; expect: accept
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; source: docs/listing.md ("What a name means in core text"): @ is a mark exactly when a name's last character or closing quote stands right before it and a digit right after it; everywhere else it is extension application
+(data (N) () () (Type 0) (zero))
+
+(define (spaced) (-> ((p : (path N zero zero))) N) (lambda (p) (at p 1)))
+
+(define (on-the-left) (-> ((p : (path N zero zero))) N) (lambda (p) (at p 1)))
+
+(define (on-the-right)
+  (-> ((p : (path N zero zero))) N)
+  (lambda (p) (at p 1)))
+
+(define (no-digit)
+  (-> ((p : (path N zero zero)) (i : dim)) N)
+  (lambda (p (i : dim)) (at p i)))
+
+(define (no-name) (-> ((p : (path N zero zero))) N) (lambda (p) (at p 1)))
+
+(define (a-comment-between)
+  (-> ((p : (path N zero zero))) N)
+  (lambda (p) (at p 1)))
+
+(define (after-a-projected-label)
+  (-> ((r : (productof (f (path N zero zero))))) N)
+  (lambda (r) (at (extract r f) 1)))
+
+(define (after-a-quoted-projected-label)
+  (-> ((r : (productof (f (path N zero zero))))) N)
+  (lambda (r) (at (extract r f) 1)))

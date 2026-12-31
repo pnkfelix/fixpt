@@ -1,0 +1,44 @@
+;; expect: accept
+;; stage: K2b
+;; theory: B6ᴰ, N7
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, 19.2, clause B6, in a declaration of two sorts: a formal coercion in a face is read as
+;; coe in the motive of the coercion's OWN sort. Here that is the second sort, F. The first sort, U, has no index, so
+;; its motive cannot stand where F's does. The method's type is written by hand from the clause.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data-group () () (Type 0) ((U) (F (_ : ℕ)))
+  (u0 (target U))
+  (c (n : ℕ) (target F n))
+  (p
+    (h : (ext (j) ℕ))
+    (i : dim)
+    (k : dim)
+    (target F (at h 1))
+    ((= i 0) (fcoe k 1 (z) (F (at h z)) (c (at h k))))))
+
+(define (row)
+  (->
+    ((PU : (-> ((_ : U)) (Type 0)))
+     (P : (-> ((n : ℕ) (_ : (F n))) (Type 0)))
+     (mu : (PU u0))
+     (mc : (-> ((n : ℕ)) (P n (c n))))
+     (mp
+       :
+       (-> ((h : (ext (j) ℕ)))
+         (ext
+           (i k)
+           (P (at h 1) (p h i k))
+           ((= i 0)
+            (coe
+              k
+              1
+              (w)
+              (P (at h w) (fcoe k w (z) (F (at h z)) (c (at h k))))
+              (mc (at h k)))))))
+     (n : ℕ)
+     (x : (F n)))
+    (P n x))
+  (lambda (PU P mu mc mp n x) ((eliminator F 0) PU P mu mc mp n x)))

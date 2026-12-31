@@ -1,0 +1,25 @@
+;; expect: reject TypeMismatch thm
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A call is one node with the same call under the same branch. The call is made off the face, and projected on it and off it: the projection is `a` on the face alone.
+;; twin: accept/evaluation/OneCallUnderItsFaceAgain.core.antt; its `aProjection`; broken: the last use is off the face.
+(data (T) () () (Type 0) (a) (b))
+
+(define (id) (-> ((_ : T)) T) (lambda (x) x))
+
+(define (pair)
+  (-> ((_ : (path T a b)) (_ : dim)) (productof (v T) (w T)))
+  (lambda (q (r : dim)) (product (v (id (at q r))) (w a))))
+
+(define (thm)
+  (-> ((p : (path T a b)) (i : dim) (Q : (-> ((_ : T)) (Type 0))) (_ : (Q a)))
+    T)
+  (lambda (p (i : dim) Q q)
+    (let ((r : (productof (v T) (w T)) (pair p i)))
+      (let
+        ((on
+           :
+           (-> ((holds (= i 0))) (Q (extract r v)))
+           (lambda ((holds (= i 0))) q)))
+        (let ((off : (Q (extract r v)) q)) a)))))

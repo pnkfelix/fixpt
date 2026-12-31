@@ -1,0 +1,104 @@
+;; expect: accept
+;; stage: K1
+;; nf: bad
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Conversion is TYPE-DIRECTED (conv.rs's module note): at the partial-element pretype [φ] → A two values are compared UNDER φ, both
+;; applied to the proof — neutrals included. So with n = h (g i), t = h (λ[i=0]. g i *) and
+;; m = h (g 0), all three are judgmentally equal (g i ≡ g 0 under i = 0), as the declarative
+;; theory says. Every definition here is accepted, and so is `bad`'s normal form at `bad`'s type. That form is
+;; `⟨_⟩ t`: `p @ 0` is the left end of the TYPE of `p`, which is `t`.
+
+(define (n)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (i : dim)
+     (g : (-> ((j : dim) (holds (= i 0))) A))
+     (h : (-> ((_ : (-> ((holds (= i 0))) A))) B))
+     (X : B))
+    B)
+  (lambda (A B (i : dim) g h X) (h (g i))))
+
+(define (m)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (i : dim)
+     (g : (-> ((j : dim) (holds (= i 0))) A))
+     (h : (-> ((_ : (-> ((holds (= i 0))) A))) B))
+     (X : B))
+    B)
+  (lambda (A B (i : dim) g h X) (h (g 0))))
+
+(define (t)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (i : dim)
+     (g : (-> ((j : dim) (holds (= i 0))) A))
+     (h : (-> ((_ : (-> ((holds (= i 0))) A))) B))
+     (X : B))
+    B)
+  (lambda (A B (i : dim) g h X) (h (lambda ((holds (= i 0))) (g i holds)))))
+
+(define (nt)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (i : dim)
+     (g : (-> ((j : dim) (holds (= i 0))) A))
+     (h : (-> ((_ : (-> ((holds (= i 0))) A))) B))
+     (X : B))
+    (path B (n A B i g h X) (t A B i g h X)))
+  (lambda (A B (i : dim) g h X) (cube (_) (n A B i g h X))))
+
+(define (tm)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (i : dim)
+     (g : (-> ((j : dim) (holds (= i 0))) A))
+     (h : (-> ((_ : (-> ((holds (= i 0))) A))) B))
+     (X : B))
+    (path B (t A B i g h X) (m A B i g h X)))
+  (lambda (A B (i : dim) g h X) (cube (_) (t A B i g h X))))
+
+;; the composite of the two, decided directly: transitivity
+(define (nm)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (i : dim)
+     (g : (-> ((j : dim) (holds (= i 0))) A))
+     (h : (-> ((_ : (-> ((holds (= i 0))) A))) B))
+     (X : B))
+    (path B (n A B i g h X) (m A B i g h X)))
+  (lambda (A B (i : dim) g h X) (cube (_) (n A B i g h X))))
+
+;; subject reduction: a path applied at r, and `s` instantiated at the endpoint. `s … p 0` has the type Path B t t, which `bad` holds
+;; to Path B n m, and that is the type of its β-reduct ⟨_⟩ t too.
+(define (s)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (i : dim)
+     (g : (-> ((j : dim) (holds (= i 0))) A))
+     (h : (-> ((_ : (-> ((holds (= i 0))) A))) B))
+     (X : B)
+     (p : (path B (t A B i g h X) X))
+     (r : dim))
+    (path B (at p r) (at p r)))
+  (lambda (A B (i : dim) g h X p (r : dim)) (cube (_) (at p r))))
+
+(define (bad)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (i : dim)
+     (g : (-> ((j : dim) (holds (= i 0))) A))
+     (h : (-> ((_ : (-> ((holds (= i 0))) A))) B))
+     (X : B)
+     (p : (path B (t A B i g h X) X)))
+    (path B (n A B i g h X) (m A B i g h X)))
+  (lambda (A B (i : dim) g h X p) (s A B i g h X p 0)))

@@ -1,0 +1,13 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The parameter itself.
+;; Twin of reject/hits/FaceAppliesAPathConstructorAtARespelledParameter.core.antt.
+
+(data (D) ((A : (Type 0))) () (Type 0)
+  (pt)
+  (l1 (i : dim) ((= i 0) pt) ((= i 1) pt))
+  (l2 (i : dim) (j : dim) ((= i 0) (l1 j))))
+
+(define (use) (-> ((A : (Type 0))) (D A)) (lambda (A) pt))

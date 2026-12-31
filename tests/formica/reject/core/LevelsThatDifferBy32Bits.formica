@@ -1,0 +1,523 @@
+;; expect: reject TypeMismatch t
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Levels that differ by 2^32 are different. (It has no twin: the normal forms of such definitions hold levels that no text can write.)
+
+(data (Box a) () () (Type 0) (mk))
+
+(define (B0 a) (Type 0) (inst Box a))
+
+(define (B1 a) (Type 0) (inst B0 (+ a 16777216)))
+
+(define (B2 a) (Type 0) (inst B1 (+ a 16777216)))
+
+(define (B3 a) (Type 0) (inst B2 (+ a 16777216)))
+
+(define (B4 a) (Type 0) (inst B3 (+ a 16777216)))
+
+(define (B5 a) (Type 0) (inst B4 (+ a 16777216)))
+
+(define (B6 a) (Type 0) (inst B5 (+ a 16777216)))
+
+(define (B7 a) (Type 0) (inst B6 (+ a 16777216)))
+
+(define (B8 a) (Type 0) (inst B7 (+ a 16777216)))
+
+(define (B9 a) (Type 0) (inst B8 (+ a 16777216)))
+
+(define (B10 a) (Type 0) (inst B9 (+ a 16777216)))
+
+(define (B11 a) (Type 0) (inst B10 (+ a 16777216)))
+
+(define (B12 a) (Type 0) (inst B11 (+ a 16777216)))
+
+(define (B13 a) (Type 0) (inst B12 (+ a 16777216)))
+
+(define (B14 a) (Type 0) (inst B13 (+ a 16777216)))
+
+(define (B15 a) (Type 0) (inst B14 (+ a 16777216)))
+
+(define (B16 a) (Type 0) (inst B15 (+ a 16777216)))
+
+(define (B17 a) (Type 0) (inst B16 (+ a 16777216)))
+
+(define (B18 a) (Type 0) (inst B17 (+ a 16777216)))
+
+(define (B19 a) (Type 0) (inst B18 (+ a 16777216)))
+
+(define (B20 a) (Type 0) (inst B19 (+ a 16777216)))
+
+(define (B21 a) (Type 0) (inst B20 (+ a 16777216)))
+
+(define (B22 a) (Type 0) (inst B21 (+ a 16777216)))
+
+(define (B23 a) (Type 0) (inst B22 (+ a 16777216)))
+
+(define (B24 a) (Type 0) (inst B23 (+ a 16777216)))
+
+(define (B25 a) (Type 0) (inst B24 (+ a 16777216)))
+
+(define (B26 a) (Type 0) (inst B25 (+ a 16777216)))
+
+(define (B27 a) (Type 0) (inst B26 (+ a 16777216)))
+
+(define (B28 a) (Type 0) (inst B27 (+ a 16777216)))
+
+(define (B29 a) (Type 0) (inst B28 (+ a 16777216)))
+
+(define (B30 a) (Type 0) (inst B29 (+ a 16777216)))
+
+(define (B31 a) (Type 0) (inst B30 (+ a 16777216)))
+
+(define (B32 a) (Type 0) (inst B31 (+ a 16777216)))
+
+(define (B33 a) (Type 0) (inst B32 (+ a 16777216)))
+
+(define (B34 a) (Type 0) (inst B33 (+ a 16777216)))
+
+(define (B35 a) (Type 0) (inst B34 (+ a 16777216)))
+
+(define (B36 a) (Type 0) (inst B35 (+ a 16777216)))
+
+(define (B37 a) (Type 0) (inst B36 (+ a 16777216)))
+
+(define (B38 a) (Type 0) (inst B37 (+ a 16777216)))
+
+(define (B39 a) (Type 0) (inst B38 (+ a 16777216)))
+
+(define (B40 a) (Type 0) (inst B39 (+ a 16777216)))
+
+(define (B41 a) (Type 0) (inst B40 (+ a 16777216)))
+
+(define (B42 a) (Type 0) (inst B41 (+ a 16777216)))
+
+(define (B43 a) (Type 0) (inst B42 (+ a 16777216)))
+
+(define (B44 a) (Type 0) (inst B43 (+ a 16777216)))
+
+(define (B45 a) (Type 0) (inst B44 (+ a 16777216)))
+
+(define (B46 a) (Type 0) (inst B45 (+ a 16777216)))
+
+(define (B47 a) (Type 0) (inst B46 (+ a 16777216)))
+
+(define (B48 a) (Type 0) (inst B47 (+ a 16777216)))
+
+(define (B49 a) (Type 0) (inst B48 (+ a 16777216)))
+
+(define (B50 a) (Type 0) (inst B49 (+ a 16777216)))
+
+(define (B51 a) (Type 0) (inst B50 (+ a 16777216)))
+
+(define (B52 a) (Type 0) (inst B51 (+ a 16777216)))
+
+(define (B53 a) (Type 0) (inst B52 (+ a 16777216)))
+
+(define (B54 a) (Type 0) (inst B53 (+ a 16777216)))
+
+(define (B55 a) (Type 0) (inst B54 (+ a 16777216)))
+
+(define (B56 a) (Type 0) (inst B55 (+ a 16777216)))
+
+(define (B57 a) (Type 0) (inst B56 (+ a 16777216)))
+
+(define (B58 a) (Type 0) (inst B57 (+ a 16777216)))
+
+(define (B59 a) (Type 0) (inst B58 (+ a 16777216)))
+
+(define (B60 a) (Type 0) (inst B59 (+ a 16777216)))
+
+(define (B61 a) (Type 0) (inst B60 (+ a 16777216)))
+
+(define (B62 a) (Type 0) (inst B61 (+ a 16777216)))
+
+(define (B63 a) (Type 0) (inst B62 (+ a 16777216)))
+
+(define (B64 a) (Type 0) (inst B63 (+ a 16777216)))
+
+(define (B65 a) (Type 0) (inst B64 (+ a 16777216)))
+
+(define (B66 a) (Type 0) (inst B65 (+ a 16777216)))
+
+(define (B67 a) (Type 0) (inst B66 (+ a 16777216)))
+
+(define (B68 a) (Type 0) (inst B67 (+ a 16777216)))
+
+(define (B69 a) (Type 0) (inst B68 (+ a 16777216)))
+
+(define (B70 a) (Type 0) (inst B69 (+ a 16777216)))
+
+(define (B71 a) (Type 0) (inst B70 (+ a 16777216)))
+
+(define (B72 a) (Type 0) (inst B71 (+ a 16777216)))
+
+(define (B73 a) (Type 0) (inst B72 (+ a 16777216)))
+
+(define (B74 a) (Type 0) (inst B73 (+ a 16777216)))
+
+(define (B75 a) (Type 0) (inst B74 (+ a 16777216)))
+
+(define (B76 a) (Type 0) (inst B75 (+ a 16777216)))
+
+(define (B77 a) (Type 0) (inst B76 (+ a 16777216)))
+
+(define (B78 a) (Type 0) (inst B77 (+ a 16777216)))
+
+(define (B79 a) (Type 0) (inst B78 (+ a 16777216)))
+
+(define (B80 a) (Type 0) (inst B79 (+ a 16777216)))
+
+(define (B81 a) (Type 0) (inst B80 (+ a 16777216)))
+
+(define (B82 a) (Type 0) (inst B81 (+ a 16777216)))
+
+(define (B83 a) (Type 0) (inst B82 (+ a 16777216)))
+
+(define (B84 a) (Type 0) (inst B83 (+ a 16777216)))
+
+(define (B85 a) (Type 0) (inst B84 (+ a 16777216)))
+
+(define (B86 a) (Type 0) (inst B85 (+ a 16777216)))
+
+(define (B87 a) (Type 0) (inst B86 (+ a 16777216)))
+
+(define (B88 a) (Type 0) (inst B87 (+ a 16777216)))
+
+(define (B89 a) (Type 0) (inst B88 (+ a 16777216)))
+
+(define (B90 a) (Type 0) (inst B89 (+ a 16777216)))
+
+(define (B91 a) (Type 0) (inst B90 (+ a 16777216)))
+
+(define (B92 a) (Type 0) (inst B91 (+ a 16777216)))
+
+(define (B93 a) (Type 0) (inst B92 (+ a 16777216)))
+
+(define (B94 a) (Type 0) (inst B93 (+ a 16777216)))
+
+(define (B95 a) (Type 0) (inst B94 (+ a 16777216)))
+
+(define (B96 a) (Type 0) (inst B95 (+ a 16777216)))
+
+(define (B97 a) (Type 0) (inst B96 (+ a 16777216)))
+
+(define (B98 a) (Type 0) (inst B97 (+ a 16777216)))
+
+(define (B99 a) (Type 0) (inst B98 (+ a 16777216)))
+
+(define (B100 a) (Type 0) (inst B99 (+ a 16777216)))
+
+(define (B101 a) (Type 0) (inst B100 (+ a 16777216)))
+
+(define (B102 a) (Type 0) (inst B101 (+ a 16777216)))
+
+(define (B103 a) (Type 0) (inst B102 (+ a 16777216)))
+
+(define (B104 a) (Type 0) (inst B103 (+ a 16777216)))
+
+(define (B105 a) (Type 0) (inst B104 (+ a 16777216)))
+
+(define (B106 a) (Type 0) (inst B105 (+ a 16777216)))
+
+(define (B107 a) (Type 0) (inst B106 (+ a 16777216)))
+
+(define (B108 a) (Type 0) (inst B107 (+ a 16777216)))
+
+(define (B109 a) (Type 0) (inst B108 (+ a 16777216)))
+
+(define (B110 a) (Type 0) (inst B109 (+ a 16777216)))
+
+(define (B111 a) (Type 0) (inst B110 (+ a 16777216)))
+
+(define (B112 a) (Type 0) (inst B111 (+ a 16777216)))
+
+(define (B113 a) (Type 0) (inst B112 (+ a 16777216)))
+
+(define (B114 a) (Type 0) (inst B113 (+ a 16777216)))
+
+(define (B115 a) (Type 0) (inst B114 (+ a 16777216)))
+
+(define (B116 a) (Type 0) (inst B115 (+ a 16777216)))
+
+(define (B117 a) (Type 0) (inst B116 (+ a 16777216)))
+
+(define (B118 a) (Type 0) (inst B117 (+ a 16777216)))
+
+(define (B119 a) (Type 0) (inst B118 (+ a 16777216)))
+
+(define (B120 a) (Type 0) (inst B119 (+ a 16777216)))
+
+(define (B121 a) (Type 0) (inst B120 (+ a 16777216)))
+
+(define (B122 a) (Type 0) (inst B121 (+ a 16777216)))
+
+(define (B123 a) (Type 0) (inst B122 (+ a 16777216)))
+
+(define (B124 a) (Type 0) (inst B123 (+ a 16777216)))
+
+(define (B125 a) (Type 0) (inst B124 (+ a 16777216)))
+
+(define (B126 a) (Type 0) (inst B125 (+ a 16777216)))
+
+(define (B127 a) (Type 0) (inst B126 (+ a 16777216)))
+
+(define (B128 a) (Type 0) (inst B127 (+ a 16777216)))
+
+(define (B129 a) (Type 0) (inst B128 (+ a 16777216)))
+
+(define (B130 a) (Type 0) (inst B129 (+ a 16777216)))
+
+(define (B131 a) (Type 0) (inst B130 (+ a 16777216)))
+
+(define (B132 a) (Type 0) (inst B131 (+ a 16777216)))
+
+(define (B133 a) (Type 0) (inst B132 (+ a 16777216)))
+
+(define (B134 a) (Type 0) (inst B133 (+ a 16777216)))
+
+(define (B135 a) (Type 0) (inst B134 (+ a 16777216)))
+
+(define (B136 a) (Type 0) (inst B135 (+ a 16777216)))
+
+(define (B137 a) (Type 0) (inst B136 (+ a 16777216)))
+
+(define (B138 a) (Type 0) (inst B137 (+ a 16777216)))
+
+(define (B139 a) (Type 0) (inst B138 (+ a 16777216)))
+
+(define (B140 a) (Type 0) (inst B139 (+ a 16777216)))
+
+(define (B141 a) (Type 0) (inst B140 (+ a 16777216)))
+
+(define (B142 a) (Type 0) (inst B141 (+ a 16777216)))
+
+(define (B143 a) (Type 0) (inst B142 (+ a 16777216)))
+
+(define (B144 a) (Type 0) (inst B143 (+ a 16777216)))
+
+(define (B145 a) (Type 0) (inst B144 (+ a 16777216)))
+
+(define (B146 a) (Type 0) (inst B145 (+ a 16777216)))
+
+(define (B147 a) (Type 0) (inst B146 (+ a 16777216)))
+
+(define (B148 a) (Type 0) (inst B147 (+ a 16777216)))
+
+(define (B149 a) (Type 0) (inst B148 (+ a 16777216)))
+
+(define (B150 a) (Type 0) (inst B149 (+ a 16777216)))
+
+(define (B151 a) (Type 0) (inst B150 (+ a 16777216)))
+
+(define (B152 a) (Type 0) (inst B151 (+ a 16777216)))
+
+(define (B153 a) (Type 0) (inst B152 (+ a 16777216)))
+
+(define (B154 a) (Type 0) (inst B153 (+ a 16777216)))
+
+(define (B155 a) (Type 0) (inst B154 (+ a 16777216)))
+
+(define (B156 a) (Type 0) (inst B155 (+ a 16777216)))
+
+(define (B157 a) (Type 0) (inst B156 (+ a 16777216)))
+
+(define (B158 a) (Type 0) (inst B157 (+ a 16777216)))
+
+(define (B159 a) (Type 0) (inst B158 (+ a 16777216)))
+
+(define (B160 a) (Type 0) (inst B159 (+ a 16777216)))
+
+(define (B161 a) (Type 0) (inst B160 (+ a 16777216)))
+
+(define (B162 a) (Type 0) (inst B161 (+ a 16777216)))
+
+(define (B163 a) (Type 0) (inst B162 (+ a 16777216)))
+
+(define (B164 a) (Type 0) (inst B163 (+ a 16777216)))
+
+(define (B165 a) (Type 0) (inst B164 (+ a 16777216)))
+
+(define (B166 a) (Type 0) (inst B165 (+ a 16777216)))
+
+(define (B167 a) (Type 0) (inst B166 (+ a 16777216)))
+
+(define (B168 a) (Type 0) (inst B167 (+ a 16777216)))
+
+(define (B169 a) (Type 0) (inst B168 (+ a 16777216)))
+
+(define (B170 a) (Type 0) (inst B169 (+ a 16777216)))
+
+(define (B171 a) (Type 0) (inst B170 (+ a 16777216)))
+
+(define (B172 a) (Type 0) (inst B171 (+ a 16777216)))
+
+(define (B173 a) (Type 0) (inst B172 (+ a 16777216)))
+
+(define (B174 a) (Type 0) (inst B173 (+ a 16777216)))
+
+(define (B175 a) (Type 0) (inst B174 (+ a 16777216)))
+
+(define (B176 a) (Type 0) (inst B175 (+ a 16777216)))
+
+(define (B177 a) (Type 0) (inst B176 (+ a 16777216)))
+
+(define (B178 a) (Type 0) (inst B177 (+ a 16777216)))
+
+(define (B179 a) (Type 0) (inst B178 (+ a 16777216)))
+
+(define (B180 a) (Type 0) (inst B179 (+ a 16777216)))
+
+(define (B181 a) (Type 0) (inst B180 (+ a 16777216)))
+
+(define (B182 a) (Type 0) (inst B181 (+ a 16777216)))
+
+(define (B183 a) (Type 0) (inst B182 (+ a 16777216)))
+
+(define (B184 a) (Type 0) (inst B183 (+ a 16777216)))
+
+(define (B185 a) (Type 0) (inst B184 (+ a 16777216)))
+
+(define (B186 a) (Type 0) (inst B185 (+ a 16777216)))
+
+(define (B187 a) (Type 0) (inst B186 (+ a 16777216)))
+
+(define (B188 a) (Type 0) (inst B187 (+ a 16777216)))
+
+(define (B189 a) (Type 0) (inst B188 (+ a 16777216)))
+
+(define (B190 a) (Type 0) (inst B189 (+ a 16777216)))
+
+(define (B191 a) (Type 0) (inst B190 (+ a 16777216)))
+
+(define (B192 a) (Type 0) (inst B191 (+ a 16777216)))
+
+(define (B193 a) (Type 0) (inst B192 (+ a 16777216)))
+
+(define (B194 a) (Type 0) (inst B193 (+ a 16777216)))
+
+(define (B195 a) (Type 0) (inst B194 (+ a 16777216)))
+
+(define (B196 a) (Type 0) (inst B195 (+ a 16777216)))
+
+(define (B197 a) (Type 0) (inst B196 (+ a 16777216)))
+
+(define (B198 a) (Type 0) (inst B197 (+ a 16777216)))
+
+(define (B199 a) (Type 0) (inst B198 (+ a 16777216)))
+
+(define (B200 a) (Type 0) (inst B199 (+ a 16777216)))
+
+(define (B201 a) (Type 0) (inst B200 (+ a 16777216)))
+
+(define (B202 a) (Type 0) (inst B201 (+ a 16777216)))
+
+(define (B203 a) (Type 0) (inst B202 (+ a 16777216)))
+
+(define (B204 a) (Type 0) (inst B203 (+ a 16777216)))
+
+(define (B205 a) (Type 0) (inst B204 (+ a 16777216)))
+
+(define (B206 a) (Type 0) (inst B205 (+ a 16777216)))
+
+(define (B207 a) (Type 0) (inst B206 (+ a 16777216)))
+
+(define (B208 a) (Type 0) (inst B207 (+ a 16777216)))
+
+(define (B209 a) (Type 0) (inst B208 (+ a 16777216)))
+
+(define (B210 a) (Type 0) (inst B209 (+ a 16777216)))
+
+(define (B211 a) (Type 0) (inst B210 (+ a 16777216)))
+
+(define (B212 a) (Type 0) (inst B211 (+ a 16777216)))
+
+(define (B213 a) (Type 0) (inst B212 (+ a 16777216)))
+
+(define (B214 a) (Type 0) (inst B213 (+ a 16777216)))
+
+(define (B215 a) (Type 0) (inst B214 (+ a 16777216)))
+
+(define (B216 a) (Type 0) (inst B215 (+ a 16777216)))
+
+(define (B217 a) (Type 0) (inst B216 (+ a 16777216)))
+
+(define (B218 a) (Type 0) (inst B217 (+ a 16777216)))
+
+(define (B219 a) (Type 0) (inst B218 (+ a 16777216)))
+
+(define (B220 a) (Type 0) (inst B219 (+ a 16777216)))
+
+(define (B221 a) (Type 0) (inst B220 (+ a 16777216)))
+
+(define (B222 a) (Type 0) (inst B221 (+ a 16777216)))
+
+(define (B223 a) (Type 0) (inst B222 (+ a 16777216)))
+
+(define (B224 a) (Type 0) (inst B223 (+ a 16777216)))
+
+(define (B225 a) (Type 0) (inst B224 (+ a 16777216)))
+
+(define (B226 a) (Type 0) (inst B225 (+ a 16777216)))
+
+(define (B227 a) (Type 0) (inst B226 (+ a 16777216)))
+
+(define (B228 a) (Type 0) (inst B227 (+ a 16777216)))
+
+(define (B229 a) (Type 0) (inst B228 (+ a 16777216)))
+
+(define (B230 a) (Type 0) (inst B229 (+ a 16777216)))
+
+(define (B231 a) (Type 0) (inst B230 (+ a 16777216)))
+
+(define (B232 a) (Type 0) (inst B231 (+ a 16777216)))
+
+(define (B233 a) (Type 0) (inst B232 (+ a 16777216)))
+
+(define (B234 a) (Type 0) (inst B233 (+ a 16777216)))
+
+(define (B235 a) (Type 0) (inst B234 (+ a 16777216)))
+
+(define (B236 a) (Type 0) (inst B235 (+ a 16777216)))
+
+(define (B237 a) (Type 0) (inst B236 (+ a 16777216)))
+
+(define (B238 a) (Type 0) (inst B237 (+ a 16777216)))
+
+(define (B239 a) (Type 0) (inst B238 (+ a 16777216)))
+
+(define (B240 a) (Type 0) (inst B239 (+ a 16777216)))
+
+(define (B241 a) (Type 0) (inst B240 (+ a 16777216)))
+
+(define (B242 a) (Type 0) (inst B241 (+ a 16777216)))
+
+(define (B243 a) (Type 0) (inst B242 (+ a 16777216)))
+
+(define (B244 a) (Type 0) (inst B243 (+ a 16777216)))
+
+(define (B245 a) (Type 0) (inst B244 (+ a 16777216)))
+
+(define (B246 a) (Type 0) (inst B245 (+ a 16777216)))
+
+(define (B247 a) (Type 0) (inst B246 (+ a 16777216)))
+
+(define (B248 a) (Type 0) (inst B247 (+ a 16777216)))
+
+(define (B249 a) (Type 0) (inst B248 (+ a 16777216)))
+
+(define (B250 a) (Type 0) (inst B249 (+ a 16777216)))
+
+(define (B251 a) (Type 0) (inst B250 (+ a 16777216)))
+
+(define (B252 a) (Type 0) (inst B251 (+ a 16777216)))
+
+(define (B253 a) (Type 0) (inst B252 (+ a 16777216)))
+
+(define (B254 a) (Type 0) (inst B253 (+ a 16777216)))
+
+(define (B255 a) (Type 0) (inst B254 (+ a 16777216)))
+
+(define (B256 a) (Type 0) (inst B255 (+ a 16777216)))
+
+(define (t) (-> ((_ : (inst B256 0))) (inst B0 0)) (lambda (x) x))

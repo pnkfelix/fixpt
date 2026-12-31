@@ -1,0 +1,58 @@
+;; expect: accept
+;; stage: K3
+;; nf: capBeta
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Composition at a universe does not reduce: `hcom 0 1 (Type 0) [j = 0 ↦ z. P @ z] A` IS a type,
+;; the formal composite (docs/kernel/universe.md "Formal composite types"), equal to its cap type
+;; A when 0 = 1 (never) and to the tube's far end B under j = 0. Its elements are boxes: a cap in
+;; A with a side in B on j = 0 that coerces back along the tube to the cap — written carrying its
+;; type's data, the cap type and the tube each side lives in (docs/kernel/universe.md "Unstable
+;; formers as input"); `cap` projects the cap (β), and under the face a box is its side and the
+;; composite is B (`compFace`, `boxFace`).
+
+(define (Comp)
+  (-> ((A : (Type 0)) (B : (Type 0)) (P : (path (Type 0) A B)) (j : dim))
+    (Type 0))
+  (lambda (A B P (j : dim)) (hcom 0 1 (Type 0) (((= j 0) (z) (at P z))) A)))
+
+(define (boxIn)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (P : (path (Type 0) A B))
+     (j : dim)
+     (b : B))
+    (Comp A B P j))
+  (lambda (A B P (j : dim) b)
+    (box 0 1 A (((= j 0) (z) (at P z) b)) (coe 1 0 (z) (at P z) b))))
+
+(define (capOf)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (P : (path (Type 0) A B))
+     (j : dim)
+     (_ : (Comp A B P j)))
+    A)
+  (lambda (A B P (j : dim) t) (cap 0 1 A (((= j 0) (z) (at P z))) t)))
+
+(define (capBeta)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (P : (path (Type 0) A B))
+     (j : dim)
+     (b : B))
+    (path A (capOf A B P j (boxIn A B P j b)) (coe 1 0 (z) (at P z) b)))
+  (lambda (A B P (j : dim) b) (cube (_) (coe 1 0 (z) (at P z) b))))
+
+(define (compFace)
+  (-> ((A : (Type 0)) (B : (Type 0)) (P : (path (Type 0) A B)))
+    (path (Type 0) (Comp A B P 0) B))
+  (lambda (A B P) (cube (_) B)))
+
+(define (boxFace)
+  (-> ((A : (Type 0)) (B : (Type 0)) (P : (path (Type 0) A B)) (b : B))
+    (path B (boxIn A B P 0 b) b))
+  (lambda (A B P b) (cube (_) b)))

@@ -1,0 +1,11 @@
+;; expect: accept
+;; stage: K3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; An element of the cap type.
+
+(data (Two) () () (Type 0) (a) (b))
+
+(define (ok)
+  (-> ((j : dim)) (hcom 0 j (Type 0) () Two))
+  (lambda ((j : dim)) (box 0 j Two () a)))

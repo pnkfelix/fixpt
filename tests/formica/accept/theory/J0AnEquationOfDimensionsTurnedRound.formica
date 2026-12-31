@@ -1,0 +1,17 @@
+;; expect: accept
+;; stage: K1
+;; theory: J0.4a, J0.4b, C4.1, C4.2
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J0's fourth rule with row C4: from r = s true, r and s are equal
+;; dimensions, and conversely. Equality of dimensions is symmetric, so s = r is true under r = s.
+
+(define (row)
+  (->
+    ((r : dim)
+     (s : dim)
+     (A : (Type 0))
+     (_ : (-> ((holds (= s r))) A))
+     (holds (= r s)))
+    A)
+  (lambda ((r : dim) (s : dim) A u (holds (= r s))) (u holds)))

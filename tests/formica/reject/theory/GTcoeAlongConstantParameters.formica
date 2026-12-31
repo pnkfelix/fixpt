@@ -1,0 +1,18 @@
+;; expect: reject BoundaryMismatch claim
+;; stage: K2b
+;; theory: 20
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, section 20 "What is NOT an equation": tcoe along constant parameters
+;; is not its argument.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Vec) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (vnil (target zero))
+  (vcons (n : ℕ) (_ : A) (_ : (Vec n)) (target (suc n))))
+
+(define (claim)
+  (-> ((A : (Type 0)) (r : dim) (s : dim) (n : ℕ) (v : (Vec A n)))
+    (path (Vec A n) (tcoe r s (_) (Vec A) (n) v) v))
+  (lambda (A (r : dim) (s : dim) n v) (cube (_) v)))

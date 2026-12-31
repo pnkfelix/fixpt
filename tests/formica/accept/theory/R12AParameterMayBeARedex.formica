@@ -1,0 +1,30 @@
+;; expect: accept
+;; stage: K2b
+;; theory: R12
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-data.md, row R12: a tcoe's line is written as the former applied to its parameters,
+;; which are any terms.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(data (Vec) ((A : (Type 0))) ((_ : ℕ)) (Type 0)
+  (vnil (target zero))
+  (vcons (n : ℕ) (_ : A) (_ : (Vec n)) (target (suc n))))
+
+(define (row)
+  (->
+    ((A : (-> ((_ : dim)) (Type 0)))
+     (r : dim)
+     (s : dim)
+     (n : ℕ)
+     (v : (Vec (A r) n)))
+    (Vec (A s) n))
+  (lambda (A (r : dim) (s : dim) n v)
+    (tcoe
+      r
+      s
+      (z)
+      (Vec ((the (-> ((_ : (Type 0))) (Type 0)) (lambda (X) X)) (A z)))
+      (n)
+      v)))

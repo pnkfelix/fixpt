@@ -1,0 +1,12 @@
+;; expect: reject ExtBoundaryScope bad
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; An extension type's faces are cofibrations in its OWN bound dimensions (docs/kernel/extension-types.md
+;; §1): with an ambient k in a face the type would not be Kan — coe from 1 to 0 along
+;; k. Ext (i. A) [k = 0 ↦ u] would turn an arbitrary line into one equal to u (Angiuli's
+;; counterexample for restriction types, thesis p. 67, carried over to extension types). The
+;; cubical SUBTYPE (i : 𝕀) → Sub A [k = 0 ↦ u], a pretype, says this.
+(define (bad)
+  (-> ((A : (Type 0)) (u : A) (k : dim)) (Type 0))
+  (lambda (A u (k : dim)) (ext (i) A ((= k 0) u))))

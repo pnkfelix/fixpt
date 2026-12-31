@@ -1,0 +1,13 @@
+;; expect: reject TypeMismatch claim
+;; stage: K1
+;; theory: J5.i
+;; twin: accept/theory/J5TheCofibrationMayBeRespelled.core.antt; broken: the λ assumes χ, a variable that has nothing to do with the form's φ ∧ ψ
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J5: [φ] ↦ t is the element of {φ}J. The raw λ keeps its φ, and it is held
+;; to the form's.
+
+(define (claim)
+  (-> ((φ : cof) (ψ : cof) (χ : cof) (A : (Type 0)) (a : A) (holds (and φ ψ)))
+    A)
+  (lambda ((φ : cof) (ψ : cof) (χ : cof) A a (holds χ)) a))

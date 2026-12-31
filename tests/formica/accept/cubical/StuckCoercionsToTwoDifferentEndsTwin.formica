@@ -1,0 +1,11 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; Under i = j the two ends are one.
+
+(define (ok)
+  (-> ((A : (Type 0)) (a : A) (i : dim) (j : dim) (holds (= i j)))
+    (path A (coe 0 i (z) A a) (coe 0 j (z) A a)))
+  (lambda (A a (i : dim) (j : dim) (holds (= i j)))
+    (cube (_) (coe 0 i (z) A a))))

@@ -1,0 +1,12 @@
+;; expect: accept
+;; stage: K1
+;; theory: H2, H4.1, H5.1, R5, T6
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row H2: coe takes a : A(r) into {A(s) ∣ r = s ↪ a}. So it is its argument
+;; where r = s (H5). The line is a variable at a level parameter (H4, T6).
+
+(define (row α)
+  (-> ((A : (-> ((_ : dim)) (Type α))) (r : dim) (s : dim) (a : (A r)))
+    (sub (A s) ((= r s) a)))
+  (lambda (A (r : dim) (s : dim) a) (in-sub (coe r s (i) (A i) a))))

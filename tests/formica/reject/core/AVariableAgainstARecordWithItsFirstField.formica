@@ -1,0 +1,16 @@
+;; expect: reject TypeMismatch claim
+;; stage: K2a
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The first field decides only where BOTH sides are stuck. The right side is a record, whose second field is zero.
+;; Twin: accept/core/AVariableAgainstARecordWithItsFirstFieldTwin.core.antt.
+
+(data (ℕ) () () (Type 0) (zero) (suc (_ : ℕ)))
+
+(define (claim)
+  (->
+    ((x : (productof (a ℕ) (b ℕ)))
+     (Q : (-> ((_ : (productof (a ℕ) (b ℕ)))) (Type 0)))
+     (_ : (Q x)))
+    (Q (product (a (extract x a)) (b zero))))
+  (lambda (x Q h) h))

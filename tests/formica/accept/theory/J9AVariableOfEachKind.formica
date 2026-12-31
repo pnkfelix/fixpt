@@ -1,0 +1,17 @@
+;; expect: accept
+;; stage: K1
+;; theory: J9.v1, J9.v2, J9.v3
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, J9: a variable has what the context gives it. x : A stands as an element
+;; of A, i : 𝕀 as a dimension and α : 𝔽 as a cofibration, each under its own binder.
+
+(define (row)
+  (->
+    ((A : (Type 0))
+     (f : (-> ((_ : A) (i : dim) (α : cof)) A))
+     (_ : A)
+     (i : dim)
+     (α : cof))
+    A)
+  (lambda (A f x (i : dim) (α : cof)) (f x i α)))

@@ -1,0 +1,16 @@
+;; expect: accept
+;; stage: K1
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; The two systems are compared "extensionally on the cover at `A`" (docs/kernel/extension-types.md §3), A being the family
+;; THERE: under i = 0 ∧ j = 0 the family P @ i is X → X, where f and λ x. f x are equal by η. At a generic i it is no
+;; function type, and f would not even be an element of it.
+
+(define (ok)
+  (->
+    ((X : (Type 0))
+     (P : (path (Type 0) (-> ((_ : X)) X) (-> ((_ : X)) X)))
+     (f : (-> ((_ : X)) X))
+     (_ : (ext (i j) (at P i) ((and (= i 0) (= j 0)) f))))
+    (ext (i j) (at P i) ((and (= i 0) (= j 0)) (lambda (x) (f x)))))
+  (lambda (X P f s) s))

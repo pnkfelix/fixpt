@@ -1,0 +1,45 @@
+;; expect: reject TypeMismatch claim
+;; stage: K3
+;; theory: HV1
+;; twin: accept/theory/HV1WithTwoTubesOfTwoBodies.core.antt; broken: the right side has another second tube
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory-universe.md, row HV1: every tube of a composition at V enters its value. t1 and t1' agree at
+;; y = r, so both compositions stand over one cap. Elsewhere they are two variables, so the two compositions, which
+;; differ on the second face alone, are not equal.
+
+(define (claim)
+  (->
+    ((A : (Type 0))
+     (B : (Type 0))
+     (e : ((inst equiv 0) A B))
+     (x : dim)
+     (r : dim)
+     (s : dim)
+     (k : dim)
+     (t0 : (-> ((_ : dim)) (V x A B e)))
+     (t1 : (-> ((_ : dim)) (V x A B e)))
+     (t1* : (-> ((y : dim)) (sub (V x A B e) ((= y r) (t1 r)))))
+     (c
+       :
+       (sub
+         (V x A B e)
+         ((or (= k 0) (= k 1)) (system ((= k 0) (t0 r)) ((= k 1) (t1 r))))))
+     (P : (-> ((_ : (V x A B e))) (Type 0)))
+     (_
+       :
+       (P
+         (hcom
+           r
+           s
+           (V x A B e)
+           (((= k 0) (y) (t0 y)) ((= k 1) (y) (t1 y)))
+           (out-sub c)))))
+    (P
+      (hcom
+        r
+        s
+        (V x A B e)
+        (((= k 0) (y) (t0 y)) ((= k 1) (y) (out-sub (t1* y))))
+        (out-sub c))))
+  (lambda (A B e (x : dim) (r : dim) (s : dim) (k : dim) t0 t1 t1* c P p) p))

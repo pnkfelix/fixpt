@@ -1,0 +1,11 @@
+;; expect: accept
+;; stage: K1
+;; theory: J6.f, J6.i, J6.e, J6.β
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; docs/kernel/theory.md, row J6: out_s(in_s(t)) = t, at a cofibration variable.
+
+(define (row)
+  (-> ((φ : cof) (A : (Type 0)) (a : A))
+    (path A (out-sub (the (sub A (φ a)) (in-sub a))) a))
+  (lambda ((φ : cof) A a) (cube (_) a)))

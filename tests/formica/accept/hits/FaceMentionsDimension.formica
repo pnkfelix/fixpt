@@ -1,0 +1,65 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; A path constructor whose FACES mention its own dimension inside an external argument:
+;; `seg h i` has faces `pt (h @ i)` at i = 0 and i = 1, i.e. `pt (h @ 0)` and
+;; `pt (h @ 1)`, where the field `h` belongs to `Ext (j. A) []`, the extension type with no
+;; faces.
+;; (docs/kernel/signatures.md R1: "Dimension parameters are in scope in boundary terms —
+;; including their external subterms"; docs/kernel/hits.md "Scope": earlier constructors applied
+;; to external terms "which may mention the constructor's dimensions"). The eliminator's method
+;; for `seg` is then `PathP (i. P (seg A h i)) (mpt (h @ 0)) (mpt (h @ 1))` — the faces read
+;; dependently with the dimension replaced by the endpoint (docs/kernel/eliminators.md; hits.md
+;; "This stage": ⟦m₀⟧ᴰ, ⟦m₁⟧ᴰ) — so `ind` below, which states that type by hand, checks only if
+;; the derivation agrees; `seg A h ε ≡ pt (h @ ε)` by computation, so `⟨i⟩ seg A h i` is a path
+;; from `pt (h @ 0)` to `pt (h @ 1)`; and ι on `seg` at a variable dimension holds by refl.
+;; Reject twin (the method's endpoints swapped): fixtures/reject/hits/FaceMentionsDimensionWrongMethod.core.antt.
+
+(data (L) ((A : (Type 0))) () (Type 0)
+  (pt (_ : A))
+  (seg
+    (h : (ext (j) A))
+    (i : dim)
+    ((= i 0) (pt (at h i)))
+    ((= i 1) (pt (at h i)))))
+
+(define (line)
+  (-> ((A : (Type 0)) (h : (ext (j) A)))
+    (path (L A) (pt (at h 0)) (pt (at h 1))))
+  (lambda (A h) (cube (i) (seg A h i))))
+
+(define (ind)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (L A))) (Type 0)))
+     (mpt : (-> ((a : A)) (P (pt a))))
+     (mseg
+       :
+       (-> ((h : (ext (j) A)))
+         (path-over (i) (P (seg A h i)) (mpt (at h 0)) (mpt (at h 1)))))
+     (x : (L A)))
+    (P x))
+  (lambda (A P mpt mseg x) ((eliminator L 0) A P mpt mseg x)))
+
+;; ι on seg at a variable dimension, by refl
+(define (ind-seg)
+  (->
+    ((A : (Type 0))
+     (P : (-> ((_ : (L A))) (Type 0)))
+     (mpt : (-> ((a : A)) (P (pt a))))
+     (mseg
+       :
+       (-> ((h : (ext (j) A)))
+         (path-over (i) (P (seg A h i)) (mpt (at h 0)) (mpt (at h 1)))))
+     (h : (ext (j) A))
+     (i : dim))
+    (path (P (seg A h i)) (ind A P mpt mseg (seg A h i)) (at (mseg h) i)))
+  (lambda (A P mpt mseg h (i : dim)) (cube (_) (at (mseg h) i))))
+
+;; a path in A gives a path in L A through seg; its endpoints reduce through the face's external
+;; term (h @ 0 = p @ 0 = a)
+(define (ofPath)
+  (-> ((A : (Type 0)) (a : A) (b : A) (p : (path A a b)))
+    (path (L A) (pt a) (pt b)))
+  (lambda (A a b p) (cube (i) (seg A (cube (j) (at p j)) i))))

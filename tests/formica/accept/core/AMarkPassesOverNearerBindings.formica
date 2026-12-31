@@ -1,0 +1,58 @@
+;; expect: accept
+;; stage: K2b
+;; Copyright 2026 Anthropic PBC
+;; SPDX-License-Identifier: Apache-2.0
+;; source: docs/listing.md ("What a name means in core text"): x@k means the binding of the spelling x after k nearer ones have been passed over: the locals, innermost first; then the top-level item; then the built-in. Each item with a mark is well typed only under that reading. (A declaration's own sorts, and constructors as one binding: MarksInDataDeclarationsAndGroups, AMarkPassesOverAllConstructorsOfANameAtOnce.)
+(data (N) () () (Type 0) (zero))
+
+(data (B) () () (Type 0) (tt))
+
+(data (IsN) () ((_ : N)) (Type 0) (isn (target zero)))
+
+(define (x) N zero)
+
+(define (outer-local)
+  (-> ((x : B) (x : N) (_ : (IsN x))) B)
+  (lambda (x x~1 p) x))
+
+(define (past-two-locals)
+  (-> ((x~1 : B) (x~1 : B)) (IsN x))
+  (lambda (x x) isn))
+
+(define (past-a-label) (Type 0) (productof (x x~1 B) (p (IsN x))))
+
+(data (IsB) () ((_ : B)) (Type 0) (isb (target tt)))
+
+(define (outer-label)
+  (Type 0)
+  (productof (x B) (q (productof (x x~1 N) (p (IsB x))))))
+
+(record (PastAField) () (Type 0) (x x~1 B) (p (IsN x)))
+
+(define (past-a-let) (IsN x) (let ((x~1 : B tt)) (the (IsN x) isn)))
+
+(define (a-sort) (-> ((N~1 : B)) N) (lambda (N) zero))
+
+(define (a-constructor) (-> ((zero~1 : B)) (IsN zero)) (lambda (zero) isn))
+
+(define (by-its-sort) (-> ((N : B)) (IsN zero)) (lambda (N) isn))
+
+(define (a-projection)
+  (-> ((r : (productof (f N))) (r : B)) N)
+  (lambda (r r~1) (extract r f)))
+
+(define (a-quoted-name)
+  (-> ((|a b| : N) (|a b| : B)) N)
+  (lambda (|a b| |a b~1|) |a b|))
+
+(define (the-proof)
+  (-> ((P : (-> ((holds #t)) (Type 0))) (* : (Type 0)) (holds #t)) (Type 0))
+  (lambda (P * (holds #t)) *))
+
+(define (Equiv) N zero)
+
+(define (the-built-in) (Type 0) ((inst equiv 0) N N))
+
+(define (the-built-in-past-a-local-too)
+  (-> ((Equiv : B)) (Type 0))
+  (lambda (Equiv) ((inst equiv 0) N N)))
